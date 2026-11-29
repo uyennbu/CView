@@ -1,43 +1,53 @@
-
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import AuthLayout, {
+  AuthDivider,
+  AuthInputField,
+  GoogleAuthButton,
+} from '../components/auth/AuthLayout'
+import RoleSelectModal from '../components/auth/RoleSelectModal'
 import { apiRequest } from '../services/api'
 
 export default function RegisterPage() {
   const [fullName, setFullName] = useState('')
-  const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [agreedTerms, setAgreedTerms] = useState(false)
+  const [isRoleModalOpen, setIsRoleModalOpen] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
 
-  // Tự động gợi ý username từ phần đầu email nếu người dùng chưa nhập
-  const handleEmailChange = (val) => {
-    setEmail(val)
-
-    if (!username && val.includes('@')) {
-      const suggested = val
-        .split('@')[0]
-        .replace(/[^a-zA-Z0-9_]/g, '')
-
-      if (suggested.length >= 3) {
-        setUsername(suggested)
-      }
-    }
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const handleSubmit = async (event) => {
+    event.preventDefault()
     setError('')
     setSuccess('')
+
+    if (password !== confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.')
+      return
+    }
+
+    if (!agreedTerms) {
+      setError(
+        'Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật của CView.'
+      )
+      return
+    }
+
     setLoading(true)
 
+    const cleanEmail = email.trim().toLowerCase()
+    const rawPrefix = cleanEmail
+      .split('@')[0]
+      .replace(/[^a-zA-Z0-9_]/g, '')
     const finalUsername =
-      username.trim() ||
-      email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')
+      rawPrefix.length >= 3
+        ? rawPrefix
+        : `user_${Date.now().toString().slice(-6)}`
 
     try {
       await apiRequest('/auth/candidate/register', {
@@ -45,13 +55,17 @@ export default function RegisterPage() {
         body: JSON.stringify({
           full_name: fullName.trim(),
           username: finalUsername,
-          email: email.trim().toLowerCase(),
-          password: password,
+          email: cleanEmail,
+          password,
         }),
       })
 
-      alert('Đăng ký thành công!')
-      navigate('/login')
+      setSuccess(
+        'Tạo tài khoản ứng viên thành công! Đang chuyển đến trang đăng nhập...'
+      )
+      setTimeout(() => {
+        navigate('/login')
+      }, 1000)
     } catch (err) {
       setError(
         err.message ||
@@ -62,163 +76,151 @@ export default function RegisterPage() {
     }
   }
 
-  const inputClass =
-    'w-full min-w-0 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#4CAF50] focus:ring-2 focus:ring-[#4CAF50]/20'
-
-  const labelClass =
-    'mb-2 block text-sm font-semibold text-gray-700'
-
   return (
-    <main className="flex min-h-[calc(100svh-100px)] w-full items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
-      <div className="w-full max-w-md rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-8">
-
-        {/* Tiêu đề */}
-        <div className="mb-6 text-center sm:mb-8">
-          <h1 className="text-2xl font-extrabold leading-tight text-[#1E5631] sm:text-3xl">
-            Đăng ký Ứng viên
+    <AuthLayout
+      variant="candidate"
+      backLinkTo="/"
+      backLinkText="Về trang chủ"
+      headerPromptText="Bạn là nhà tuyển dụng?"
+      headerActionText="Đăng nhập tại đây ↗"
+      headerActionTo="/recruiter/register"
+    >
+      <div className="space-y-3.5">
+        <div>
+          <h1 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em] text-[#332b2a] sm:text-[26px]">
+            Tạo tài khoản ứng viên
           </h1>
-
-          <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-gray-600 sm:max-w-none">
-            Tạo tài khoản để bắt đầu chấm điểm CV và nhận gợi ý việc làm
+          <p className="mt-1 text-[12.5px] leading-[1.55] text-[#746d69]">
+            Bắt đầu hành trình tìm việc phù hợp cùng CView.
           </p>
         </div>
 
-        {/* Thông báo lỗi */}
+        <GoogleAuthButton label="Đăng ký với Google" />
+        <AuthDivider text="hoặc đăng ký bằng email" />
+
         {error && (
           <div
             role="alert"
-            className="mb-5 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700"
+            className="rounded-[12px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-red-700"
           >
             {error}
           </div>
         )}
 
-        {/* Thông báo thành công */}
         {success && (
           <div
             role="status"
-            className="mb-5 break-words rounded-xl border border-green-200 bg-green-50 p-3 text-sm leading-relaxed text-green-700"
+            className="rounded-[12px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-emerald-700"
           >
             {success}
           </div>
         )}
 
-        {/* Form đăng ký */}
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <AuthInputField
+            id="candidate-fullname"
+            label="Họ và tên"
+            icon="user"
+            type="text"
+            autoComplete="name"
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            placeholder="Nhập họ và tên của bạn"
+          />
 
-          {/* Họ và tên */}
-          <div className="min-w-0">
-            <label htmlFor="fullName" className={labelClass}>
-              Họ và tên
-            </label>
+          <AuthInputField
+            id="candidate-email"
+            label="Email"
+            icon="mail"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="Nhập địa chỉ email của bạn"
+          />
 
+          <AuthInputField
+            id="candidate-password"
+            label="Mật khẩu"
+            icon="lock"
+            type="password"
+            minLength={6}
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Nhập mật khẩu"
+            hint="Tối thiểu 8 ký tự, bao gồm chữ và số."
+          />
+
+          <AuthInputField
+            id="candidate-confirm-password"
+            label="Xác nhận mật khẩu"
+            icon="lock"
+            type="password"
+            minLength={6}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            placeholder="Nhập lại mật khẩu"
+          />
+
+          <label className="flex cursor-pointer items-start gap-2 pt-0.5 text-[11.5px] leading-[1.45] text-[#746d69]">
             <input
-              id="fullName"
-              type="text"
-              required
-              autoComplete="name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="VD: Nguyễn Văn An"
-              className={inputClass}
+              type="checkbox"
+              checked={agreedTerms}
+              onChange={(event) => setAgreedTerms(event.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-[#c6beb5] accent-[#332b2a]"
             />
-          </div>
+            <span>
+              Tôi đồng ý với{' '}
+              <span className="font-semibold text-[#332b2a] underline">
+                Điều khoản sử dụng
+              </span>{' '}
+              và{' '}
+              <span className="font-semibold text-[#332b2a] underline">
+                Chính sách bảo mật
+              </span>{' '}
+              của CView.
+            </span>
+          </label>
 
-          {/* Email */}
-          <div className="min-w-0">
-            <label htmlFor="email" className={labelClass}>
-              Địa chỉ Email
-            </label>
-
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => handleEmailChange(e.target.value)}
-              placeholder="VD: nguyenvana@gmail.com"
-              className={inputClass}
-            />
-          </div>
-
-          {/* Tên đăng nhập */}
-          <div className="min-w-0">
-            <label htmlFor="username" className={labelClass}>
-              Tên đăng nhập{' '}
-              <span className="text-xs font-normal text-gray-400">
-                (từ 3 ký tự)
-              </span>
-            </label>
-
-            <input
-              id="username"
-              type="text"
-              required
-              minLength={3}
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="VD: nguyenvana"
-              className={inputClass}
-            />
-          </div>
-
-          {/* Mật khẩu */}
-          <div className="min-w-0">
-            <label htmlFor="password" className={labelClass}>
-              Mật khẩu{' '}
-              <span className="text-xs font-normal text-gray-400">
-                (tối thiểu 6 ký tự)
-              </span>
-            </label>
-
-            <input
-              id="password"
-              type="password"
-              required
-              minLength={6}
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className={inputClass}
-            />
-          </div>
-
-          {/* Nút đăng ký */}
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[#FF4B6E] px-4 py-3.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#ed3d60] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-1 flex w-full items-center justify-center gap-2 rounded-[28px] bg-[#332b2a] px-5 py-3 text-[13.5px] font-semibold text-white transition hover:bg-[#4a3f3d] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading ? 'Đang khởi tạo tài khoản...' : 'Đăng ký ngay'}
+            <span>
+              {loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản miễn phí'}
+            </span>
+            {!loading && <span aria-hidden="true">→</span>}
           </button>
         </form>
 
-        {/* Điều hướng */}
-        <div className="mt-6 space-y-4 text-center text-sm text-gray-600">
-          <p>
-            Đã có tài khoản?{' '}
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-[12.5px] text-[#746d69]">
+          <div>
+            <span>Đã có tài khoản? </span>
             <Link
               to="/login"
-              className="font-bold text-[#1E5631] transition hover:underline"
+              className="font-semibold text-[#332b2a] underline underline-offset-2 transition hover:text-[#245c4d]"
             >
               Đăng nhập
             </Link>
-          </p>
-
-          <div className="border-t border-gray-100 pt-4">
-            <Link
-              to="/"
-              className="inline-block text-xs font-medium text-gray-500 transition hover:text-[#1E5631] sm:text-sm"
-            >
-              ← Quay về Trang chủ
-            </Link>
           </div>
+          <span>·</span>
+          <button
+            type="button"
+            onClick={() => setIsRoleModalOpen(true)}
+            className="font-medium text-[#746d69] underline underline-offset-2 transition hover:text-[#332b2a]"
+          >
+            Đổi vai trò
+          </button>
         </div>
-
       </div>
-    </main>
+
+      <RoleSelectModal
+        isOpen={isRoleModalOpen}
+        onClose={() => setIsRoleModalOpen(false)}
+      />
+    </AuthLayout>
   )
 }
