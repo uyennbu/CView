@@ -21,12 +21,13 @@
   --color-cview-primary: #1E5631;
   --color-cview-green: #4CAF50;
   --color-cview-accent: #FF4B6E;
-  --color-cview-dark: #1A241E;
-  --color-cview-background: #FEFFFA;
-  --color-cview-mint: #E6FADD;
+  --color-cview-dark: #332B2A;
+  --color-cview-background: #FFF9ED;
+  --color-cview-mint: #D4EEE5;
   --color-cview-yellow: #F9FACA;
 
-  --font-sans: 'Manrope', sans-serif;
+  --font-sans: 'Poppins', 'Manrope', sans-serif;
+  --font-serif: 'Crimson Text', Georgia, serif;
 }
 
 /* ==============================
@@ -85,21 +86,23 @@ body {
    MEDIA RESPONSIVE
 ================================ */
 
-img,
-video,
-svg,
-canvas,
-iframe {
-  max-width: 100%;
-}
+@layer base {
+  img,
+  video,
+  svg,
+  canvas,
+  iframe {
+    max-width: 100%;
+  }
 
-img,
-video {
-  height: auto;
-}
+  img,
+  video {
+    height: auto;
+  }
 
-img {
-  display: block;
+  img {
+    display: block;
+  }
 }
 
 button,
@@ -130,24 +133,16 @@ select {
 
 /* Ngăn nội dung dài làm vỡ layout */
 
-p,
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  overflow-wrap: break-word;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: 'Manrope', sans-serif;
-  font-weight: 800;
+@layer base {
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    overflow-wrap: break-word;
+  }
 }
 
 /* ==============================

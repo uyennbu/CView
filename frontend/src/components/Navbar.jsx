@@ -1,13 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import logoCView from '../assets/logo-cview.png'
-
-const navItems = [
-  { label: 'Trang chủ', path: '/' },
-  { label: 'Phân tích CV', path: '/cv-analysis' },
-  { label: 'Tìm việc', path: '/jobs' },
-]
 
 export default function Navbar() {
   const { user, isAuthenticated, loading, logout } = useAuth()
@@ -27,6 +20,16 @@ export default function Navbar() {
   const accountPath = isRecruiter
     ? '/recruiter/dashboard'
     : '/candidate/account'
+
+  const navItems = [
+    { label: 'Trang chủ', path: '/' },
+    { label: 'Phân tích CV', path: '/cv-analysis' },
+    { label: 'Việc làm mới', path: '/jobs' },
+    {
+      label: 'Đăng tuyển',
+      path: isRecruiter ? '/recruiter/dashboard' : '/recruiter/login',
+    },
+  ]
 
   const closeMenu = () => setIsMenuOpen(false)
 
@@ -49,12 +52,12 @@ export default function Navbar() {
           onClick={closeMenu}
           aria-current={isActive ? 'page' : undefined}
           className={`
-            relative py-1.5 font-semibold transition-colors
-            ${mobile ? 'block w-full rounded-lg px-4 text-sm' : 'whitespace-nowrap text-[15px] lg:text-[16px]'}
+            relative py-1.5 transition-colors
+            ${mobile ? 'block w-full rounded-lg px-4 text-sm' : 'whitespace-nowrap text-[15px]'}
             ${
               isActive
-                ? 'text-[#1E5631]'
-                : 'text-[#1A241E] hover:text-[#4CAF50]'
+                ? 'font-semibold text-[#332b2a]'
+                : 'font-normal text-[#332b2a]/80 hover:text-[#332b2a]'
             }
           `}
         >
@@ -63,11 +66,11 @@ export default function Navbar() {
           {isActive && (
             <span
               className={`
-                absolute rounded-full bg-[#4CAF50]
+                absolute rounded-full bg-[#332b2a]
                 ${
                   mobile
                     ? 'bottom-1 left-4 h-0.5 w-8'
-                    : 'bottom-0 left-0 h-[3px] w-full'
+                    : 'bottom-0 left-0 h-[2px] w-full'
                 }
               `}
             />
@@ -97,16 +100,16 @@ export default function Navbar() {
           <Link
             to={accountPath}
             onClick={closeMenu}
-            className="flex items-center gap-2 rounded-full bg-[#E6FADD] px-3.5 py-1.5 border border-[#4CAF50]/30 shadow-sm transition hover:bg-[#d8f5cb]"
+            className="flex items-center gap-2.5 rounded-full border border-[#332b2a]/15 bg-white px-3.5 py-1.5 shadow-xs transition hover:bg-[#f5eee0]"
           >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E5631] text-xs font-bold text-white uppercase">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#332b2a] text-xs font-bold text-white uppercase">
               {(user?.full_name || user?.username || 'U')[0]}
             </div>
             <div className="min-w-0 text-left">
-              <div className="truncate text-xs font-bold text-[#1E5631] leading-tight">
+              <div className="truncate text-xs font-bold leading-tight text-[#332b2a]">
                 {user?.full_name || user?.username}
               </div>
-              <div className="text-[10px] text-gray-500 font-medium">
+              <div className="text-[10px] font-medium text-[#777]">
                 {user?.roles?.join(', ') || 'Ứng viên'}
               </div>
             </div>
@@ -116,7 +119,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={handleLogout}
-            className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
+            className="rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
           >
             Đăng xuất
           </button>
@@ -135,71 +138,50 @@ export default function Navbar() {
           }
         `}
       >
-        {/* Khi chưa đăng nhập */}
         <Link
           to="/login"
           onClick={closeMenu}
-          className={`rounded-xl border border-[#1E5631] font-semibold text-[#1A241E] transition-colors hover:bg-[#E6FADD] ${
-            mobile ? 'px-4 py-2.5 text-center text-sm' : 'px-4 py-2 text-[14px]'
+          className={`inline-flex items-center justify-center rounded-full bg-[#332b2a] font-medium !text-white shadow-xs transition hover:bg-[#4a3f3d] ${
+            mobile
+              ? 'h-10 w-full px-4 text-xs'
+              : 'h-[40px] min-w-[162px] px-5 text-[13.5px]'
           }`}
         >
-          Đăng nhập
-        </Link>
-
-        <Link
-          to="/register"
-          onClick={closeMenu}
-          className={`rounded-xl bg-[#FF4B5C] font-semibold text-white transition-colors hover:bg-[#ed3d50] ${
-            mobile ? 'px-4 py-2.5 text-center text-sm' : 'px-4 py-2 text-[14px]'
-          }`}
-        >
-          Đăng ký
-        </Link>
-
-        <Link
-          to="/recruiter/login"
-          onClick={closeMenu}
-          className={`rounded-xl bg-[#1A241E] font-semibold !text-white transition-colors hover:bg-[#1E5631] ${
-            mobile ? 'px-4 py-2.5 text-center text-sm' : 'px-4 py-2 text-[14px]'
-          }`}
-        >
-          Tuyển dụng
+          Đăng nhập/ Đăng ký
         </Link>
       </div>
     )
   }
 
   return (
-    <header className="relative z-50 w-full bg-transparent">
+    <header className="relative z-50 w-full bg-[#fff9ed]">
       <nav
         aria-label="Điều hướng chính"
-        className="mx-auto flex max-w-[1200px] items-center justify-between px-6 py-3 md:px-10 lg:px-12"
+        className="mx-auto flex max-w-[1380px] items-center justify-between px-6 py-3.5 md:px-10 lg:px-[72px]"
       >
-        {/* Logo */}
-        <Link
-          to="/"
-          onClick={closeMenu}
-          aria-label="CView - Trang chủ"
-          className="shrink-0"
-        >
-          <img
-            src={logoCView}
-            alt="CView"
-            className="w-[115px] h-auto object-contain"
-          />
-        </Link>
+        <div className="flex items-center gap-10 lg:gap-16">
+          {/* Logo Wordmark */}
+          <Link
+            to="/"
+            onClick={closeMenu}
+            aria-label="CView - Trang chủ"
+            className="shrink-0 text-[24.5px] font-bold leading-none tracking-tight text-[#332b2a]"
+          >
+            CView.
+          </Link>
 
-        {/* Navigation Items (Nằm ngang như cũ trên màn hình >= md) */}
-        <div className="hidden md:flex items-center gap-8 lg:gap-10">
-          {renderNavLinks(false)}
+          {/* Navigation Items */}
+          <div className="hidden md:flex items-center gap-7 lg:gap-11">
+            {renderNavLinks(false)}
+          </div>
         </div>
 
-        {/* Account Actions (Nằm ngang như cũ trên màn hình >= md) */}
+        {/* Account Actions */}
         <div className="hidden md:flex items-center gap-2.5">
           {renderAccountActions(false)}
         </div>
 
-        {/* Nút Menu Hamburger (Chỉ hiện khi màn hình bị nhỏ < md) */}
+        {/* Nút Menu Hamburger (< md) */}
         <button
           type="button"
           onClick={() => setIsMenuOpen((prev) => !prev)}
@@ -208,11 +190,11 @@ export default function Navbar() {
           aria-controls="mobile-navigation"
           className="
             flex h-10 w-10 shrink-0 items-center justify-center
-            rounded-xl border border-[#1E5631]/20
-            bg-white text-[#1E5631] shadow-sm
-            transition-colors hover:bg-[#E6FADD]
+            rounded-xl border border-[#332b2a]/20
+            bg-white text-[#332b2a] shadow-xs
+            transition-colors hover:bg-[#f5eee0]
             focus-visible:outline-none focus-visible:ring-2
-            focus-visible:ring-[#4CAF50] focus-visible:ring-offset-2
+            focus-visible:ring-[#332b2a] focus-visible:ring-offset-2
             md:hidden
           "
         >
@@ -258,8 +240,8 @@ export default function Navbar() {
         id="mobile-navigation"
         className={`
           absolute left-0 right-0 top-full
-          border-t border-[#1E5631]/10
-          bg-[#FEFFFA] shadow-lg
+          border-t border-[#332b2a]/10
+          bg-[#fff9ed] shadow-lg
           transition-all duration-200 md:hidden
           ${
             isMenuOpen
@@ -268,15 +250,13 @@ export default function Navbar() {
           }
         `}
       >
-        <div className="mx-auto flex w-full max-w-[1366px] flex-col gap-2 px-6 pb-5 pt-3">
-          {/* Navigation Links */}
+        <div className="mx-auto flex w-full max-w-[1380px] flex-col gap-2 px-6 pb-5 pt-3">
           <div className="flex flex-col gap-1">
             {renderNavLinks(true)}
           </div>
 
-          <div className="my-2 border-t border-[#1E5631]/10" />
+          <div className="my-2 border-t border-[#332b2a]/10" />
 
-          {/* Account Actions */}
           {renderAccountActions(true)}
         </div>
       </div>
