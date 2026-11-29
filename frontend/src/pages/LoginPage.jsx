@@ -1,39 +1,69 @@
-
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import AuthLayout, {
+  AuthDivider,
+  AuthInputField,
+  GoogleAuthButton,
+} from '../components/auth/AuthLayout'
+import RoleSelectModal from '../components/auth/RoleSelectModal'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 
 export default function LoginPage() {
+  const [searchParams] = useSearchParams()
   const [usernameOrEmail, setUsernameOrEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(true)
+  const [isRoleModalOpen, setIsRoleModalOpen] = useState(
+    () => searchParams.get('selectRole') === '1'
+  )
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   const { login } = useAuth()
   const navigate = useNavigate()
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const handleSubmit = async (event) => {
+    event.preventDefault()
     setError('')
     setLoading(true)
 
-    try {
-      const data = await apiRequest('/auth/candidate/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          username_or_email: usernameOrEmail.trim(),
-          password: password,
-        }),
-      })
+    const payload = {
+      username_or_email: usernameOrEmail.trim(),
+      password,
+    }
 
-      await login(data)
-      alert('Đăng nhập thành công!')
-      navigate('/')
+    try {
+      let data
+      let isRecruiterAccount = false
+
+      try {
+        data = await apiRequest('/auth/candidate/login', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+      } catch (candidateErr) {
+        try {
+          data = await apiRequest('/auth/recruiter/login', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          })
+          isRecruiterAccount = true
+        } catch {
+          throw candidateErr
+        }
+      }
+
+      const profile = await login(data)
+      if (isRecruiterAccount || profile?.roles?.includes('RECRUITER')) {
+        navigate('/recruiter/dashboard')
+      } else {
+        navigate('/')
+      }
     } catch (err) {
       setError(
         err.message ||
-          'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.'
+          'Đăng nhập không thành công. Vui lòng kiểm tra lại email và mật khẩu.'
       )
     } finally {
       setLoading(false)
@@ -41,120 +71,111 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-[calc(100svh-100px)] w-full items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
-      <div className="w-full max-w-md rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-8">
-        {/* Tiêu đề */}
-        <div className="mb-6 text-center sm:mb-8">
-          <h1 className="text-2xl font-extrabold leading-tight text-[#1E5631] sm:text-3xl">
-            Đăng nhập Ứng viên
+    <AuthLayout
+      variant="login"
+      backLinkTo="/jobs"
+      backLinkText="Quay lại tìm việc"
+    >
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em] text-[#332b2a] sm:text-[26px]">
+            Chào mừng bạn trở lại!
           </h1>
-
-          <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-gray-600 sm:max-w-none">
-            Khám phá cơ hội việc làm và chấm điểm CV cùng CView
+          <p className="mt-1.5 text-[12.5px] leading-[1.55] text-[#746d69]">
+            Đăng nhập để tiếp tục tìm kiếm công việc và những cơ hội dành riêng cho bạn.
           </p>
         </div>
 
-        {/* Thông báo lỗi */}
+        <GoogleAuthButton label="Tiếp tục với Google" />
+        <AuthDivider text="hoặc đăng nhập bằng email" />
+
         {error && (
           <div
             role="alert"
-            className="mb-5 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700"
+            className="rounded-[12px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-red-700"
           >
             {error}
           </div>
         )}
 
-        {/* Form đăng nhập */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Email hoặc tên đăng nhập */}
-          <div className="min-w-0">
-            <label
-              htmlFor="usernameOrEmail"
-              className="mb-2 block text-sm font-semibold text-gray-700"
-            >
-              Email hoặc Tên đăng nhập
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <AuthInputField
+            id="login-email"
+            label="Email"
+            icon="mail"
+            type="text"
+            autoComplete="username"
+            value={usernameOrEmail}
+            onChange={(event) => setUsernameOrEmail(event.target.value)}
+            placeholder="Nhập địa chỉ email của bạn"
+          />
+
+          <AuthInputField
+            id="login-password"
+            label="Mật khẩu"
+            icon="lock"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Nhập mật khẩu"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[12px]">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-[#332b2a]">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(event) => setRememberMe(event.target.checked)}
+                className="h-3.5 w-3.5 rounded border-[#c6beb5] accent-[#332b2a]"
+              />
+              <span>Ghi nhớ đăng nhập</span>
             </label>
 
-            <input
-              id="usernameOrEmail"
-              type="text"
-              required
-              autoComplete="username"
-              value={usernameOrEmail}
-              onChange={(e) => setUsernameOrEmail(e.target.value)}
-              placeholder="VD: candidate01@gmail.com"
-              className="w-full min-w-0 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#4CAF50] focus:ring-2 focus:ring-[#4CAF50]/20"
-            />
-          </div>
-
-          {/* Mật khẩu */}
-          <div className="min-w-0">
-            <label
-              htmlFor="password"
-              className="mb-2 block text-sm font-semibold text-gray-700"
+            <button
+              type="button"
+              onClick={() =>
+                setError('Vui lòng liên hệ bộ phận hỗ trợ CView để đặt lại mật khẩu.')
+              }
+              className="font-semibold text-[#332b2a] transition hover:underline"
             >
-              Mật khẩu
-            </label>
-
-            <input
-              id="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full min-w-0 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#4CAF50] focus:ring-2 focus:ring-[#4CAF50]/20"
-            />
+              Quên mật khẩu?
+            </button>
           </div>
 
-          {/* Nút đăng nhập */}
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[#1E5631] px-4 py-3.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#2b7a46] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-1 flex w-full items-center justify-center gap-2 rounded-[28px] bg-[#332b2a] px-5 py-3 text-[13.5px] font-semibold text-white transition hover:bg-[#4a3f3d] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading ? 'Đang xử lý...' : 'Đăng nhập'}
+            <span>{loading ? 'Đang xử lý...' : 'Đăng nhập'}</span>
+            {!loading && <span aria-hidden="true">→</span>}
           </button>
         </form>
 
-        {/* Tài khoản mẫu */}
-        <div className="mt-5 rounded-xl border border-gray-100 bg-gray-50 p-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
-          <p className="font-semibold text-[#1E5631]">
-            Tài khoản mẫu
-          </p>
-
-          <p className="mt-1 break-all">
-            Email: candidate01@gmail.com
-          </p>
-
-          <p className="break-all">
-            Mật khẩu: Password@123
-          </p>
+        <div className="pt-1 text-center text-[12.5px] text-[#746d69]">
+          <span>Chưa có tài khoản? </span>
+          <button
+            type="button"
+            onClick={() => setIsRoleModalOpen(true)}
+            className="font-semibold text-[#332b2a] underline underline-offset-2 transition hover:text-[#245c4d]"
+          >
+            Đăng ký tại đây
+          </button>
         </div>
 
-        {/* Điều hướng */}
-        <div className="mt-6 space-y-4 text-center text-sm text-gray-600">
-          <p>
-            Chưa có tài khoản?{' '}
-            <Link
-              to="/register"
-              className="font-bold text-[#FF4B6E] transition hover:underline"
-            >
-              Đăng ký ngay
-            </Link>
-          </p>
-
-          <div className="border-t border-gray-100 pt-4">
-            <Link
-              to="/"
-              className="inline-block text-xs font-medium text-gray-500 transition hover:text-[#1E5631] sm:text-sm"
-            >
-              ← Quay về Trang chủ
-            </Link>
-          </div>
-        </div>
+        <p className="text-center text-[11px] leading-[1.45] text-[#8f8782]">
+          Bằng việc tiếp tục, bạn đồng ý với{' '}
+          <span className="underline">Điều khoản sử dụng</span> và{' '}
+          <span className="underline">Chính sách bảo mật</span> của CView.
+        </p>
       </div>
-    </main>
+
+      <RoleSelectModal
+        isOpen={isRoleModalOpen}
+        onClose={() => setIsRoleModalOpen(false)}
+        onSelectLogin={() => setIsRoleModalOpen(false)}
+      />
+    </AuthLayout>
   )
 }
