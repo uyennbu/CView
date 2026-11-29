@@ -8,9 +8,16 @@ export default function Navbar() {
   const navigate = useNavigate()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
-  // Ẩn Navbar chung khi đang ở trang Dashboard chuyên biệt của Nhà tuyển dụng
+  // Ẩn Navbar chung khi đang ở trang Dashboard chuyên biệt của Nhà tuyển dụng hoặc các trang Đăng nhập/Đăng ký có header riêng
+  const isAuthPage =
+    location.pathname === '/login'
+    || location.pathname === '/register'
+    || location.pathname === '/recruiter/login'
+    || location.pathname === '/recruiter/register'
+
   if (
-    location.pathname === '/recruiter/dashboard'
+    isAuthPage
+    || location.pathname === '/recruiter/dashboard'
     || location.pathname.startsWith('/recruiter/dashboard/')
   ) {
     return null
