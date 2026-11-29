@@ -1,34 +1,57 @@
-
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import AuthLayout, {
+  AuthDivider,
+  AuthInputField,
+  GoogleAuthButton,
+} from '../components/auth/AuthLayout'
+import RoleSelectModal from '../components/auth/RoleSelectModal'
 import { apiRequest } from '../services/api'
 
 export default function RecruiterRegisterPage() {
   const [fullName, setFullName] = useState('')
-  const [gender, setGender] = useState('Nam')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
-  const [jobTitle, setJobTitle] = useState('')
   const [companyName, setCompanyName] = useState('')
+  const [workEmail, setWorkEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [agreedTerms, setAgreedTerms] = useState(false)
+  const [isRoleModalOpen, setIsRoleModalOpen] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const handleSubmit = async (event) => {
+    event.preventDefault()
     setError('')
     setSuccess('')
+
+    if (password !== confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.')
+      return
+    }
+
+    if (!agreedTerms) {
+      setError(
+        'Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật của CView.'
+      )
+      return
+    }
+
     setLoading(true)
 
-    const cleanEmail = email.trim().toLowerCase()
+    const cleanEmail = workEmail.trim().toLowerCase()
+    const rawPrefix = cleanEmail
+      .split('@')[0]
+      .replace(/[^a-zA-Z0-9_]/g, '')
     const autoUsername =
-      cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') ||
-      `recruiter_${Date.now()}`
+      rawPrefix.length >= 3
+        ? rawPrefix
+        : `recruiter_${Date.now().toString().slice(-6)}`
 
-    // Tạm thời tự sinh mã số thuế 10 số ngẫu nhiên ngầm ở backend để đáp ứng schema
+    // Tự sinh mã số thuế 10 số ngẫu nhiên ngầm để đáp ứng schema backend
     const autoTaxCode = String(
       Math.floor(1000000000 + Math.random() * 9000000000)
     )
@@ -39,11 +62,11 @@ export default function RecruiterRegisterPage() {
         body: JSON.stringify({
           full_name: fullName.trim(),
           email: cleanEmail,
-          password: password,
+          password,
           username: autoUsername,
           work_email: cleanEmail,
           phone_number: phoneNumber.trim() || null,
-          job_title: jobTitle.trim(),
+          job_title: 'HR Recruiter',
           company_name: companyName.trim(),
           tax_code: autoTaxCode,
           industry: 'Công nghệ Thông tin',
@@ -57,8 +80,8 @@ export default function RecruiterRegisterPage() {
       )
 
       setTimeout(() => {
-        navigate('/recruiter/login')
-      }, 1500)
+        navigate('/login')
+      }, 1200)
     } catch (err) {
       setError(
         err.message ||
@@ -69,221 +92,185 @@ export default function RecruiterRegisterPage() {
     }
   }
 
-  const inputClass =
-    'w-full min-w-0 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#1A241E] focus:ring-2 focus:ring-[#1A241E]/20'
-
-  const labelClass =
-    'mb-2 block text-sm font-semibold text-gray-700'
-
   return (
-    <main className="flex min-h-[calc(100svh-100px)] w-full items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
-      <div className="w-full max-w-2xl rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-7 lg:p-8">
-
-        {/* Tiêu đề */}
-        <div className="mb-6 text-center sm:mb-8">
-          <div className="mb-3 inline-flex items-center rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#1A241E]">
-            Đăng Ký Tuyển Dụng
-          </div>
-
-          <h1 className="break-words text-2xl font-extrabold leading-tight text-[#1A241E] sm:text-3xl">
-            Tạo tài khoản Doanh nghiệp
+    <AuthLayout
+      variant="employer"
+      backLinkTo="/"
+      backLinkText="Về trang chủ"
+      headerPromptText="Bạn là ứng viên?"
+      headerActionText="Đăng ký tại đây ↗"
+      headerActionTo="/register"
+    >
+      <div className="space-y-3.5">
+        <div>
+          <h1 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em] text-[#332b2a] sm:text-[26px]">
+            Đăng ký nhà tuyển dụng
           </h1>
-
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-gray-600">
-            Đăng tin tuyển dụng và kết nối nhanh chóng với các ứng viên phù hợp
+          <p className="mt-1 text-[12.5px] leading-[1.55] text-[#746d69]">
+            Khởi tạo tài khoản và kết nối với nhân tài phù hợp.
           </p>
         </div>
 
-        {/* Thông báo lỗi */}
+        <GoogleAuthButton label="Đăng ký với Google" />
+        <AuthDivider text="hoặc đăng ký bằng email" />
+
         {error && (
           <div
             role="alert"
-            className="mb-5 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700"
+            className="rounded-[12px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-red-700"
           >
             {error}
           </div>
         )}
 
-        {/* Thông báo thành công */}
         {success && (
           <div
             role="status"
-            className="mb-5 break-words rounded-xl border border-green-200 bg-green-50 p-3 text-sm leading-relaxed text-green-700"
+            className="rounded-[12px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-emerald-700"
           >
             {success}
           </div>
         )}
 
-        {/* Form đăng ký */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-
-          {/* Họ tên và giới tính */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-
-            <div className="min-w-0 sm:col-span-2">
-              <label htmlFor="fullName" className={labelClass}>
-                Họ và tên *
-              </label>
-
-              <input
-                id="fullName"
-                type="text"
-                required
-                autoComplete="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="VD: Nguyễn Tuyển Dụng"
-                className={inputClass}
-              />
-            </div>
-
-            <div className="min-w-0">
-              <label htmlFor="gender" className={labelClass}>
-                Giới tính
-              </label>
-
-              <select
-                id="gender"
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-                className={inputClass}
-              >
-                <option value="Nam">Nam</option>
-                <option value="Nữ">Nữ</option>
-                <option value="Khác">Khác</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Email và mật khẩu */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-            <div className="min-w-0">
-              <label htmlFor="email" className={labelClass}>
-                Email công vụ *
-              </label>
-
-              <input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="hr@congty.com"
-                className={inputClass}
-              />
-            </div>
-
-            <div className="min-w-0">
-              <label htmlFor="password" className={labelClass}>
-                Mật khẩu *
-              </label>
-
-              <input
-                id="password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className={inputClass}
-              />
-            </div>
-          </div>
-
-          {/* Số điện thoại và chức vụ */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-            <div className="min-w-0">
-              <label htmlFor="phoneNumber" className={labelClass}>
-                Số điện thoại *
-              </label>
-
-              <input
-                id="phoneNumber"
-                type="tel"
-                required
-                autoComplete="tel"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder="VD: 0912345678"
-                className={inputClass}
-              />
-            </div>
-
-            <div className="min-w-0">
-              <label htmlFor="jobTitle" className={labelClass}>
-                Chức vụ / Vị trí *
-              </label>
-
-              <input
-                id="jobTitle"
-                type="text"
-                required
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
-                placeholder="VD: HR Manager, Lead Recruiter"
-                className={inputClass}
-              />
-            </div>
-          </div>
-
-          {/* Tên công ty */}
-          <div className="min-w-0">
-            <label htmlFor="companyName" className={labelClass}>
-              Tên công ty / Doanh nghiệp *
-            </label>
-
-            <input
-              id="companyName"
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {/* Hàng 1: Họ và tên + Điện thoại liên hệ */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <AuthInputField
+              id="recruiter-fullname"
+              label="Họ và tên"
+              icon="user"
               type="text"
-              required
-              autoComplete="organization"
-              value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="VD: Cty Cổ Phần Công Nghệ CView"
-              className={inputClass}
+              autoComplete="name"
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              placeholder="Nhập họ và tên"
+            />
+
+            <AuthInputField
+              id="recruiter-phone"
+              label="Điện thoại liên hệ"
+              icon="phone"
+              type="tel"
+              autoComplete="tel"
+              value={phoneNumber}
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              placeholder="Nhập số điện thoại"
             />
           </div>
 
-          {/* Nút đăng ký */}
+          <AuthInputField
+            id="recruiter-company"
+            label="Tên công ty"
+            icon="building"
+            type="text"
+            autoComplete="organization"
+            value={companyName}
+            onChange={(event) => setCompanyName(event.target.value)}
+            placeholder="Nhập tên doanh nghiệp"
+          />
+
+          <AuthInputField
+            id="recruiter-email"
+            label="Email công việc"
+            icon="mail"
+            type="email"
+            autoComplete="email"
+            value={workEmail}
+            onChange={(event) => setWorkEmail(event.target.value)}
+            placeholder="Nhập email công việc của bạn"
+          />
+
+          {/* Hàng 4: Mật khẩu + Xác nhận mật khẩu */}
+          <div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <AuthInputField
+                id="recruiter-password"
+                label="Mật khẩu"
+                icon="lock"
+                type="password"
+                minLength={6}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Nhập mật khẩu"
+              />
+
+              <AuthInputField
+                id="recruiter-confirm-password"
+                label="Xác nhận mật khẩu"
+                icon="lock"
+                type="password"
+                minLength={6}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="Nhập lại mật khẩu"
+              />
+            </div>
+            <p className="mt-1 text-[11px] text-[#8f8782]">
+              Tối thiểu 8 ký tự, bao gồm chữ và số.
+            </p>
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-2 pt-0.5 text-[11.5px] leading-[1.45] text-[#746d69]">
+            <input
+              type="checkbox"
+              checked={agreedTerms}
+              onChange={(event) => setAgreedTerms(event.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-[#c6beb5] accent-[#332b2a]"
+            />
+            <span>
+              Tôi đồng ý với{' '}
+              <span className="font-semibold text-[#332b2a] underline">
+                Điều khoản sử dụng
+              </span>{' '}
+              và{' '}
+              <span className="font-semibold text-[#332b2a] underline">
+                Chính sách bảo mật
+              </span>{' '}
+              của CView.
+            </span>
+          </label>
+
           <button
             type="submit"
             disabled={loading}
-            className="mt-2 w-full rounded-xl bg-[#1A241E] px-4 py-3.5 text-sm font-bold text-white shadow-md transition-all hover:bg-[#1E5631] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-1 flex w-full items-center justify-center gap-2 rounded-[28px] bg-[#332b2a] px-5 py-3 text-[13.5px] font-semibold text-white transition hover:bg-[#4a3f3d] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading
-              ? 'Đang tạo hồ sơ doanh nghiệp...'
-              : 'Đăng ký Tuyển dụng'}
+            <span>
+              {loading
+                ? 'Đang tạo tài khoản...'
+                : 'Tạo tài khoản tuyển dụng'}
+            </span>
+            {!loading && <span aria-hidden="true">→</span>}
           </button>
         </form>
 
-        {/* Điều hướng */}
-        <div className="mt-6 space-y-4 text-center text-sm text-gray-600">
-          <p>
-            Đã có tài khoản Nhà tuyển dụng?{' '}
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1 text-[12.5px] text-[#746d69]">
+          <div>
+            <span>Đã có tài khoản doanh nghiệp? </span>
             <Link
-              to="/recruiter/login"
-              className="font-bold text-[#1A241E] transition hover:text-[#1E5631] hover:underline"
+              to="/login"
+              className="font-semibold text-[#332b2a] underline underline-offset-2 transition hover:text-[#245c4d]"
             >
-              Đăng nhập ngay
-            </Link>
-          </p>
-
-          <div className="border-t border-gray-100 pt-4">
-            <Link
-              to="/"
-              className="inline-block text-xs font-medium text-gray-500 transition hover:text-[#1A241E] sm:text-sm"
-            >
-              ← Quay về Trang chủ
+              Đăng nhập
             </Link>
           </div>
+          <span>·</span>
+          <button
+            type="button"
+            onClick={() => setIsRoleModalOpen(true)}
+            className="font-medium text-[#746d69] underline underline-offset-2 transition hover:text-[#332b2a]"
+          >
+            Đổi vai trò
+          </button>
         </div>
-
       </div>
-    </main>
+
+      <RoleSelectModal
+        isOpen={isRoleModalOpen}
+        onClose={() => setIsRoleModalOpen(false)}
+      />
+    </AuthLayout>
   )
 }
