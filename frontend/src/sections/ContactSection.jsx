@@ -1,252 +1,195 @@
+import { Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 
-import mascotContact from '../assets/contact/mascot-contact.png'
-import envelope from '../assets/contact/envelope.png'
-import speechBubble from '../assets/contact/speech-bubble.png'
-import contactCard from '../assets/contact/contact-card.png'
-import lightbulb from '../assets/contact/lightbulb.png'
-import facebook from '../assets/contact/facebook.png'
-import instagram from '../assets/contact/instagram.png'
-import ScrollReveal from '../components/ScrollReveal'
-
-function PhoneIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
-      <path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.19 2.46.56 3.58a1 1 0 01-.25 1.01l-2.19 2.2z" />
-    </svg>
-  )
-}
-
-function MailIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-      <rect
-        x="3"
-        y="5"
-        width="18"
-        height="14"
-        rx="2"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <path
-        d="M4 7l8 6 8-6"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function LocationIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
-      <path d="M12 2a8 8 0 00-8 8c0 5.5 8 12 8 12s8-6.5 8-12a8 8 0 00-8-8zm0 11a3 3 0 110-6 3 3 0 010 6z" />
-    </svg>
-  )
-}
-
-function GithubIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-9 w-9">
-      <path d="M12 .9a11.1 11.1 0 00-3.51 21.63c.56.1.76-.24.76-.54v-2.1c-3.1.68-3.76-1.32-3.76-1.32-.5-1.3-1.24-1.64-1.24-1.64-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.71 2.62 1.22 3.26.93.1-.72.39-1.22.71-1.5-2.48-.28-5.09-1.24-5.09-5.52 0-1.22.44-2.21 1.16-2.99-.12-.28-.5-1.42.11-2.95 0 0 .95-.3 3.05 1.14a10.6 10.6 0 015.55 0c2.1-1.44 3.04-1.14 3.04-1.14.61 1.53.23 2.67.12 2.95.72.78 1.15 1.77 1.15 2.99 0 4.29-2.61 5.23-5.1 5.51.4.35.76 1.03.76 2.08v3.09c0 .3.2.65.77.54A11.1 11.1 0 0012 .9z" />
-    </svg>
-  )
-}
-
-const contactItems = [
-  {
-    icon: PhoneIcon,
-    value: '0825630210',
-    href: 'tel:0825630210',
-    label: 'Điện thoại',
-  },
-  {
-    icon: MailIcon,
-    value: 'cview@gmail.com',
-    href: 'mailto:cview@gmail.com',
-    label: 'Email',
-  },
-  {
-    icon: LocationIcon,
-    value: '336 Nguyen Trai, Thanh Xuan, Ha Noi',
-    href: 'https://www.google.com/maps/search/?api=1&query=336+Nguyen+Trai+Thanh+Xuan+Ha+Noi',
-    label: 'Địa chỉ',
-  },
+const socialLinks = [
+  { label: 'LinkedIn', href: '#linkedin', widthClass: 'min-w-[136.2px]' },
+  { label: 'Facebook', href: '#facebook', widthClass: 'min-w-[152.7px]' },
+  { label: 'Instagram', href: '#instagram', widthClass: 'min-w-[158.9px]' },
 ]
 
 function ContactSection() {
+  const { user } = useAuth()
+  const isRecruiter = user?.roles?.includes('RECRUITER')
+  const recruiterPostPath = isRecruiter ? '/recruiter/dashboard' : '/recruiter/login'
+
   return (
-    <section
+    <footer
       id="lien-he"
-      className="relative isolate w-full overflow-hidden bg-transparent px-4 py-12 sm:px-6 sm:py-16 md:px-10 lg:px-[6%] lg:py-20"
+      className="relative isolate w-full overflow-hidden bg-[#59637c] text-[#e0e5ef]"
     >
-      {/* Decorative background */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-24 -top-28 h-64 w-64 rounded-full border border-[#A7DFA0]/70"
-      />
+      <div className="mx-auto max-w-[1380px] px-6 pb-10 pt-16 md:px-10 lg:px-[72px] lg:pt-[66px]">
+        {/* Top 4-Column Grid */}
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-[1.85fr_0.85fr_0.85fr_0.85fr] lg:gap-8">
+          {/* Column 1: Brand & Contact Info (1848:592) */}
+          <div className="max-w-[493px]">
+            <Link
+              to="/"
+              className="inline-block text-[37.16px] font-bold leading-[1.3] text-white"
+            >
+              CView.
+            </Link>
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-28 top-24 h-44 w-44 rounded-full bg-[#F9FACA]/70 blur-2xl"
-      />
+            <p className="mt-3 text-[15.5px] font-normal leading-[1.65] text-[#e0e5ef] sm:text-[16.31px]">
+              Kết nối tiềm năng của bạn với các cơ hội.
+              <br />
+              Tìm kiếm vị trí công việc tiếp theo, bắt đầu từ bản CV của bạn.
+            </p>
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-36 left-[28%] h-72 w-96 rounded-full bg-[#E6FADD]/70 blur-3xl"
-      />
+            <h3 className="mt-8 font-serif text-[22.71px] font-bold leading-snug text-white">
+              Liên hệ với chúng tôi
+            </h3>
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-36 right-[-8%] h-64 w-96 rounded-full bg-[#F0FDE1]/80 blur-3xl"
-      />
-
-      {/* Main content */}
-      <div className="relative mx-auto grid w-full max-w-[1140px] grid-cols-1 items-center gap-8 px-2 sm:gap-10 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
-
-        {/* Left: contact information */}
-        <div className="relative z-20 flex min-w-0 flex-col justify-center">
-          {/* Heading */}
-          <ScrollReveal direction="up">
-            <h2 className="mb-7 text-center text-[clamp(1.7rem,4vw,3rem)] font-extrabold leading-tight tracking-tight text-[#1A241E] sm:mb-8 lg:mb-9 lg:text-left">
-              LIÊN HỆ VỚI CHÚNG TÔI
-            </h2>
-          </ScrollReveal>
-
-          {/* Contact information */}
-          <ScrollReveal direction="left" delay={100}>
-            <div className="mx-auto flex w-full max-w-[650px] flex-col gap-4 lg:mx-0 lg:gap-5">
-              {contactItems.map((item) => {
-                const Icon = item.icon
-
-                return (
-                  <a
-                    key={item.label}
-                    href={item.href}
-                    aria-label={`${item.label}: ${item.value}`}
-                    className="group flex min-h-[54px] w-full min-w-0 items-center gap-3 rounded-full border-2 border-[#4CAF50] bg-[#FEFFFA]/85 px-3 py-2 text-[#263322] shadow-sm transition duration-300 hover:-translate-y-1 hover:bg-white hover:shadow-md sm:gap-4 sm:px-4 md:min-h-[58px] md:gap-5"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#075B3D] text-white transition group-hover:bg-[#1E5631] md:h-10 md:w-10">
-                      <Icon />
-                    </span>
-
-                    <span className="min-w-0 flex-1 break-words text-center text-sm font-medium sm:text-base md:text-lg lg:text-xl">
-                      {item.value}
-                    </span>
-
-                    <span className="w-1 shrink-0 sm:w-2" />
-                  </a>
-                )
-              })}
+            <div className="mt-4 space-y-3 text-[15.69px] font-normal leading-relaxed text-[#e0e5ef]">
+              <p>
+                <span className="inline-block w-14">Email</span>
+                <a
+                  href="mailto:hello@CView.example"
+                  className="transition hover:text-white"
+                >
+                  hello@CView.example
+                </a>
+              </p>
+              <p>
+                <span className="inline-block w-14">Đ.T</span>
+                <a
+                  href="tel:+12025550148"
+                  className="transition hover:text-white"
+                >
+                  +1 (202) 555-0148
+                </a>
+              </p>
+              <div className="flex items-start">
+                <span className="inline-block w-14 shrink-0">Đ.C</span>
+                <span>
+                  123 Nguyễn Trãi, Thanh Xuân
+                  <br />
+                  Hà Nội, Việt Nam
+                </span>
+              </div>
             </div>
-          </ScrollReveal>
+          </div>
 
-          {/* Social media */}
-          <ScrollReveal direction="up" delay={200}>
-            <div className="mt-8 flex items-center justify-center gap-7 sm:mt-9 lg:justify-start">
-              <a
-                href="#"
-                aria-label="Facebook CView"
-                className="transition duration-300 hover:-translate-y-1 hover:scale-110"
-              >
-                <img
-                  src={facebook}
-                  alt=""
-                  className="h-9 w-9 object-contain md:h-10 md:w-10"
-                />
-              </a>
+          {/* Column 2: Ứng viên (1848:599) */}
+          <div className="lg:pt-3">
+            <h3 className="font-serif text-[21.67px] font-bold leading-snug text-white">
+              Ứng viên
+            </h3>
+            <ul className="mt-7 space-y-4 text-[15.69px] font-normal text-[#e0e5ef]">
+              <li>
+                <Link to="/jobs" className="transition hover:text-white">
+                  Tìm việc
+                </Link>
+              </li>
+              <li>
+                <Link to="/cv-analysis" className="transition hover:text-white">
+                  Phân tích CV
+                </Link>
+              </li>
+              <li>
+                <Link to="/jobs" className="transition hover:text-white">
+                  Công việc đã lưu
+                </Link>
+              </li>
+            </ul>
+          </div>
 
-              <a
-                href="#"
-                aria-label="Instagram CView"
-                className="transition duration-300 hover:-translate-y-1 hover:scale-110"
-              >
-                <img
-                  src={instagram}
-                  alt=""
-                  className="h-9 w-9 object-contain md:h-10 md:w-10"
-                />
-              </a>
+          {/* Column 3: Nhà tuyển dụng (1848:604) */}
+          <div className="lg:pt-3">
+            <h3 className="font-serif text-[21.67px] font-bold leading-snug text-white">
+              Nhà tuyển dụng
+            </h3>
+            <ul className="mt-7 space-y-4 text-[15.69px] font-normal text-[#e0e5ef]">
+              <li>
+                <Link to={recruiterPostPath} className="transition hover:text-white">
+                  Đăng tuyển
+                </Link>
+              </li>
+              <li>
+                <Link to={recruiterPostPath} className="transition hover:text-white">
+                  Tìm ứng viên
+                </Link>
+              </li>
+              <li>
+                <Link to="/recruiter/dashboard" className="transition hover:text-white">
+                  Dashboard
+                </Link>
+              </li>
+            </ul>
+          </div>
 
-              <a
-                href="#"
-                aria-label="GitHub CView"
-                className="text-[#075B3D] transition duration-300 hover:-translate-y-1 hover:scale-110 hover:text-[#4CAF50]"
-              >
-                <GithubIcon />
-              </a>
-            </div>
-          </ScrollReveal>
+          {/* Column 4: Giúp đỡ (1848:609) */}
+          <div className="lg:pt-3">
+            <h3 className="font-serif text-[21.67px] font-bold leading-snug text-white">
+              Giúp đỡ
+            </h3>
+            <ul className="mt-7 space-y-4 text-[15.69px] font-normal text-[#e0e5ef]">
+              <li>
+                <a href="#home" className="transition hover:text-white">
+                  Về chúng tôi
+                </a>
+              </li>
+              <li>
+                <a href="#lien-he" className="transition hover:text-white">
+                  Liên hệ
+                </a>
+              </li>
+              <li>
+                <a href="#phan-tich-cv" className="transition hover:text-white">
+                  Trung tâm trợ giúp
+                </a>
+              </li>
+              <li>
+                <a href="#danh-gia" className="transition hover:text-white">
+                  FAQs
+                </a>
+              </li>
+            </ul>
+          </div>
         </div>
 
-        {/* Right: mascot and decorations */}
-        <ScrollReveal
-          direction="right"
-          delay={150}
-          className="mx-auto w-full max-w-[420px] sm:max-w-[500px] lg:max-w-[650px]"
-        >
-          <div className="relative flex w-full items-center justify-center lg:min-h-[500px]">
-            <img
-              src={mascotContact}
-              alt="Mascot CView đang làm việc bên laptop"
-              className="relative z-10 w-full object-contain"
-            />
-
-            <img
-              src={speechBubble}
-              alt=""
-              aria-hidden="true"
-              className="absolute -top-2 right-[18%] z-20 w-[38%] max-w-[240px] object-contain sm:-top-5 sm:w-[42%] md:-top-8"
-            />
-
-            <img
-              src={envelope}
-              alt=""
-              aria-hidden="true"
-              className="absolute right-[5%] top-[8%] z-20 w-8 object-contain sm:w-10 md:w-12"
-            />
-
-            <img
-              src={contactCard}
-              alt=""
-              aria-hidden="true"
-              className="absolute left-[48%] top-[15%] z-20 w-10 object-contain sm:w-12 md:w-16"
-            />
-
-            <img
-              src={lightbulb}
-              alt=""
-              aria-hidden="true"
-              className="absolute left-[13%] top-[23%] z-20 w-9 object-contain sm:w-11 md:w-14"
-            />
+        {/* Follow CView Row (1848:615 - 1848:621) */}
+        <div className="mt-10 grid grid-cols-1 lg:grid-cols-[1.85fr_2.55fr] lg:gap-8">
+          <div className="hidden lg:block" />
+          <div>
+            <p className="text-[16.51px] font-semibold text-white">
+              Follow CView
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              {socialLinks.map((social) => (
+                <a
+                  key={social.label}
+                  href={social.href}
+                  className={`inline-flex h-[45.4px] items-center justify-center rounded-[22.707px] border-[1.239px] border-[#919bb0] px-6 text-[14.86px] font-medium text-white transition hover:border-white hover:bg-white/10 ${social.widthClass}`}
+                >
+                  {social.label}
+                </a>
+              ))}
+            </div>
           </div>
-        </ScrollReveal>
+        </div>
+
+        {/* Footer Divider (1848:622) */}
+        <div className="mt-10 h-[1.239px] w-full bg-[#8690a6]" />
+
+        {/* Copyright & Legal Links (1848:623 - 1848:624) */}
+        <div className="mt-7 flex flex-col items-center justify-between gap-4 text-[14.04px] text-[#e0e5ef] sm:flex-row">
+          <p>© 2026 CView. All rights reserved.</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a href="#privacy" className="transition hover:text-white">
+              Quyền riêng tư
+            </a>
+            <span aria-hidden="true">•</span>
+            <a href="#terms" className="transition hover:text-white">
+              Điều khoản sử dụng
+            </a>
+            <span aria-hidden="true">•</span>
+            <a href="#cookies" className="transition hover:text-white">
+              Cookies
+            </a>
+          </div>
+        </div>
       </div>
-
-      {/* Bottom decorative curves */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1440 120"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute bottom-0 left-0 h-16 w-full opacity-70 sm:h-20 md:h-28"
-      >
-        <path
-          d="M-20 65 C180 -15 280 120 470 70 S760 15 930 65 S1240 120 1460 45"
-          fill="none"
-          stroke="#A7DFA0"
-          strokeWidth="1.5"
-        />
-
-        <path
-          d="M-20 88 C180 20 310 140 510 90 S790 35 960 85 S1260 140 1460 70"
-          fill="none"
-          stroke="#D8EFA9"
-          strokeWidth="1.5"
-        />
-      </svg>
-    </section>
+    </footer>
   )
 }
 
