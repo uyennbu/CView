@@ -1,15 +1,19 @@
 import HeroSection from '../sections/HeroSection'
 import CVAnalysisSection from '../sections/CVAnalysisSection'
-import JobConnectionSection from '../sections/JobConnectionSection'
+import {
+  FeaturedJobsSection,
+  JobNetworkSection,
+} from '../sections/JobConnectionSection'
 import TestimonialsSection from '../sections/TestimonialsSection'
 import ContactSection from '../sections/ContactSection'
 
 export default function HomePage() {
   return (
-    <main>
+    <main className="w-full overflow-x-clip bg-[#fff9ed]">
       <HeroSection />
+      <FeaturedJobsSection />
       <CVAnalysisSection />
-      <JobConnectionSection />
+      <JobNetworkSection />
       <TestimonialsSection />
       <ContactSection />
     </main>
