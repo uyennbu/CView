@@ -1,176 +1,237 @@
-import { Link } from 'react-router-dom'
-import heroMascot from '../assets/mascot/characters/hero-mascot.png'
-import sparkle from '../assets/mascot/decorations/sparkle.png'
-import searchIcon from '../assets/mascot/decorations/search-icon.png'
-import documentIcon from '../assets/mascot/decorations/document-icon.png'
-import briefcaseIcon from '../assets/mascot/decorations/briefcase-icon.png'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import heroPerson from '../assets/homepage/hero-person.svg'
+import heroStarburst from '../assets/homepage/hero-starburst.svg'
+import figmaSprite from '../assets/homepage/figma-sprite.png'
 import ScrollReveal from '../components/ScrollReveal'
 
-const benefits = [
+const skillRows = [
+  ['nft art', 'ui designer', 'ux designer', 'Graphics Designer'],
+  ['Product designer', 'Marketing', 'Font-end', '3d Illustrator'],
+]
+
+const candidateStories = [
   {
-    id: 'explore',
-    title: 'Khám phá cơ hội',
-    description: 'công việc phù hợp',
-    bgClass: 'bg-[#DFF9D6] text-[#1A8D3C]',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="11" cy="11" r="6.5" />
-        <path d="m16 16 4.2 4.2" />
-      </svg>
-    ),
+    id: 'nam-anh',
+    name: 'Nguyễn Nam Anh',
+    quote:
+      'Một nền tảng giúp bạn cải thiện hồ sơ của mình. Tại đây, bạn sẽ tìm thấy mọi thứ cần thiết để xây dựng sự nghiệp thành công. Trang web tìm việc làm tốt nhất.',
+    cardClass: 'bg-[#f0ebfa]/60',
+    quoteColor: 'text-[#d2c8df]',
+    avatarCrop: 'h-[14124.14%] left-[-2841.38%] top-[-420.69%] w-[3737.93%]',
   },
   {
-    id: 'resume',
-    title: 'Hoàn thiện CV',
-    description: 'chuyên nghiệp',
-    bgClass: 'bg-[#FFF5BE] text-[#8F7C00]',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" />
-        <path d="M14 2v5h5" />
-        <path d="M9 13h6" />
-        <path d="M9 17h4" />
-      </svg>
-    ),
+    id: 'phuong-thao',
+    name: 'Vũ Phương Thảo',
+    quote:
+      'Từ những nhận xét từ CV, tôi đã cải thiện rất nhiều. Nhờ CView tôi đã tìm được công việc ứng ý. Thật tuyệt vời',
+    cardClass: 'bg-[#d8fff3]',
+    quoteColor: 'text-[#7bd9c1]',
+    avatarCrop: 'h-[14124.14%] left-[-2841.38%] top-[-865.52%] w-[3737.93%]',
   },
   {
-    id: 'career',
-    title: 'Phát triển sự nghiệp',
-    description: 'bền vững',
-    bgClass: 'bg-[#E2F2FF] text-[#1D73D8]',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m4 14 5-5 4 4 7-7" />
-        <path d="M15 6h5v5" />
-        <path d="M5 20v-3" />
-        <path d="M10 20v-5" />
-        <path d="M15 20v-4" />
-        <path d="M20 20v-8" />
-      </svg>
-    ),
+    id: 'thi-ha',
+    name: 'Nguyễn Thị Hà',
+    quote:
+      'Một nền tảng kết nối tuyệt vời giữa nhà tuyển dụng và ứng viên. Tôi đã tìm được những nhân sự tuyệt vời một cách nhanh chóng!',
+    cardClass: 'bg-[#fcebd8]/55',
+    quoteColor: 'text-[#d2c8df]',
+    avatarCrop: 'h-[14124.14%] left-[-2841.38%] top-[-1317.24%] w-[3737.93%]',
+  },
+]
+
+const partnerLogos = [
+  {
+    name: 'Airtable',
+    boxClass: 'h-[54.488px] w-[152.567px]',
+    imgClass: 'h-[10240%] left-[-78.57%] top-[-1452.5%] w-[967.86%]',
+  },
+  {
+    name: 'Sketch',
+    boxClass: 'h-[54.488px] w-[149.843px]',
+    imgClass: 'h-[10240%] left-[-229.09%] top-[-1452.5%] w-[985.45%]',
+  },
+  {
+    name: 'dribbble',
+    boxClass: 'h-[59.937px] w-[143.032px]',
+    imgClass: 'h-[9309.09%] left-[-392.38%] top-[-1315.91%] w-[1032.38%]',
+  },
+  {
+    name: 'Slack',
+    boxClass: 'h-[57.213px] w-[136.221px]',
+    imgClass: 'h-[9752.38%] left-[-565%] top-[-1380.95%] w-[1084%]',
+  },
+  {
+    name: 'LiveChat',
+    boxClass: 'h-[54.488px] w-[151.205px]',
+    imgClass: 'h-[10240%] left-[-650.45%] top-[-1452.5%] w-[976.58%]',
+  },
+  {
+    name: 'GitLab',
+    boxClass: 'h-[54.488px] w-[152.567px]',
+    imgClass: 'h-[10240%] left-[-793.75%] top-[-1452.5%] w-[967.86%]',
   },
 ]
 
 function HeroSection() {
+  const [keyword, setKeyword] = useState('')
+  const navigate = useNavigate()
+
+  const handleSearchSubmit = (event) => {
+    event.preventDefault()
+    const trimmed = keyword.trim()
+    if (trimmed) {
+      navigate(`/jobs?keyword=${encodeURIComponent(trimmed)}`)
+    } else {
+      navigate('/jobs')
+    }
+  }
+
+  const handleSkillClick = (skill) => {
+    navigate(`/jobs?keyword=${encodeURIComponent(skill)}`)
+  }
+
   return (
-    <section
-      id="home"
-      className="relative isolate w-full overflow-hidden bg-transparent"
-    >
-      <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-6 px-6 pb-8 pt-2 sm:px-8 sm:pb-10 sm:pt-3 md:grid-cols-[1.15fr_0.85fr] md:gap-6 lg:gap-10 lg:px-12 lg:pb-12 lg:pt-4">
+    <section id="home" className="relative isolate w-full overflow-hidden bg-[#fff9ed]">
+      {/* Main Hero Area */}
+      <div className="mx-auto max-w-[1380px] px-6 pb-8 pt-2 md:px-10 lg:px-[72px] lg:pb-0 lg:pt-3">
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[1.08fr_0.72fr_0.46fr] lg:items-start lg:gap-3">
+          {/* Left Column: Heading, Search & Skills */}
+          <ScrollReveal direction="left" className="relative z-10 pt-2 lg:pt-5">
+            {/* Decorative Starburst */}
+            <img
+              src={heroStarburst}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-5 left-[150px] h-[64px] w-[64px] select-none object-contain sm:left-[185px] sm:h-[76px] sm:w-[76px]"
+            />
 
-        {/* Left content */}
-        <ScrollReveal
-          direction="left"
-          className="relative z-10 mx-auto w-full max-w-[650px] text-center md:mx-0 md:text-left"
-        >
-          <h1 className="text-[clamp(1.6rem,3.3vw,2.75rem)] font-extrabold leading-[1.2] tracking-tight text-[#1A241E]">
-            <span className="sm:whitespace-nowrap">KẾT NỐI CÔNG VIỆC MƠ ƯỚC</span>
-            <br />
-            BỨT PHÁ SỰ NGHIỆP
-          </h1>
+            <h1 className="relative font-serif text-[clamp(2rem,3.4vw,3.1rem)] font-bold leading-[1.03] tracking-tight text-[#332b2a]">
+              Tìm việc làm nhanh,
+              <br />
+              Việc làm phù hợp
+            </h1>
 
-          <p className="mx-auto mt-3.5 max-w-[520px] text-xs leading-relaxed text-[#1A241E] sm:text-sm md:mx-0 md:text-[15.5px]">
-            Tìm kiếm công việc phù hợp dựa trên CV của bạn, chấm
-            điểm độ phù hợp trên kỹ năng, kinh nghiệm
-          </p>
+            <p className="mt-4 max-w-[490px] text-[13.5px] font-normal leading-[1.6] text-[#777] sm:text-[14px]">
+              Chúng tôi giúp bạn tìm ra công việc phù hợp một cách nhanh chóng
+              <br className="hidden sm:inline" />
+              mà không cần phải đọc hàng trăm JD tuyển dụng!
+            </p>
 
-          {/* Benefits */}
-          <div className="mx-auto mt-5 flex max-w-[560px] flex-wrap justify-center gap-x-5 gap-y-3 md:mx-0 md:justify-start">
-            {benefits.map((benefit) => (
-              <div
-                key={benefit.id}
-                className="flex min-w-0 items-center gap-2 text-left"
+            {/* Search Jobs Input Bar */}
+            <form
+              onSubmit={handleSearchSubmit}
+              className="mt-6 flex h-[46px] w-full max-w-[420px] items-stretch overflow-hidden rounded-full border border-[#b3b3b3] bg-white pl-5 shadow-2xs transition focus-within:border-[#332b2a]"
+            >
+              <input
+                type="text"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="Nhập tên công việc"
+                aria-label="Nhập tên công việc"
+                className="min-w-0 flex-1 bg-transparent pr-3 text-[13px] text-[#332b2a] placeholder-[#999] outline-none"
+              />
+              <button
+                type="submit"
+                className="-my-px -mr-px flex shrink-0 items-center justify-center rounded-full bg-[#332b2a] px-6 text-[13.5px] font-medium text-white transition hover:bg-[#4a3f3d] sm:w-[146px]"
               >
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-xs sm:h-9 sm:w-9 ${benefit.bgClass}`}
-                >
-                  {benefit.icon}
-                </span>
+                Tìm việc
+              </button>
+            </form>
 
-                <div className="text-[11px] leading-snug text-[#1A241E] sm:text-xs">
-                  <p className="font-bold">{benefit.title}</p>
-                  <p className="font-medium text-[#26352B]">{benefit.description}</p>
+            {/* Skill Filter Pills */}
+            <div className="mt-7 flex flex-col gap-2.5">
+              {skillRows.map((row, rowIdx) => (
+                <div key={rowIdx} className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                  {row.map((skill) => (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() => handleSkillClick(skill)}
+                      className="h-[29px] shrink-0 whitespace-nowrap rounded-full border border-[#aaa49c] bg-[#fff9ed] px-3.5 text-[11px] font-normal text-[#777] transition hover:border-[#332b2a] hover:bg-[#f5ebd6] hover:text-[#332b2a]"
+                    >
+                      {skill}
+                    </button>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </ScrollReveal>
 
-          {/* Main CTA */}
-          <Link
-            to="/cv-analysis"
-            className="mx-auto mt-6 inline-flex max-w-full items-center justify-center gap-3 rounded-2xl bg-[#FF4B5C] px-6 py-3 text-sm font-extrabold !text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#ed3d50] sm:gap-4 sm:px-7 sm:py-3.5 sm:text-base md:mx-0 md:text-[17px]"
+          {/* Center Column: Standing Job Seeker Illustration (Căn giữa & đế giày tràn nhẹ xuống mép dưới) */}
+          <ScrollReveal
+            direction="up"
+            delay={120}
+            className="relative z-20 mx-auto flex w-full items-end justify-center lg:-mb-4 lg:-ml-4 lg:mt-0"
           >
-            <span>BẮT ĐẦU PHÂN TÍCH CV</span>
-            <span className="text-lg leading-none sm:text-xl">⟶</span>
-          </Link>
+            <img
+              src={heroPerson}
+              alt="Ứng viên tìm việc trên CView"
+              className="h-auto w-[260px] select-none object-contain sm:w-[300px] lg:w-[335px] xl:w-[355px]"
+            />
+          </ScrollReveal>
 
-          {/* Feature tags */}
-          <div className="mt-3 flex flex-wrap justify-center gap-2.5 sm:gap-3 md:justify-start">
-            {['Chấm điểm', 'Góp ý', 'Đề xuất việc làm'].map((item) => (
-              <span
-                key={item}
-                className="rounded-xl bg-[#43A948] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-xs sm:px-4 sm:text-xs"
-              >
-                {item}
-              </span>
-            ))}
-          </div>
-        </ScrollReveal>
+          {/* Right Column: Candidate Success Stories Stack (Nhỏ lại, kéo dịch lên, chữ nhỏ hơn) */}
+          <ScrollReveal
+            direction="right"
+            delay={200}
+            className="relative z-20 mx-auto w-full max-w-[232px] lg:-mt-2 lg:ml-auto lg:mr-0"
+          >
+            <div className="flex flex-col gap-1 rounded-[11px] border border-[#ffdfc5] bg-white p-1 shadow-xs">
+              {candidateStories.map((story) => (
+                <article
+                  key={story.id}
+                  className={`relative flex min-h-[126px] flex-col justify-between rounded-[8px] px-3.5 py-2.5 transition ${story.cardClass}`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="relative h-[30px] w-[30px] shrink-0 overflow-hidden rounded-full bg-[#e5e0d8]">
+                      <img
+                        src={figmaSprite}
+                        alt={story.name}
+                        className={`pointer-events-none absolute max-w-none ${story.avatarCrop}`}
+                      />
+                    </div>
 
-        {/* Right mascot */}
-        <ScrollReveal
-          direction="right"
-          delay={200}
-          className="relative mx-auto flex w-full max-w-[420px] items-center justify-center md:-translate-y-2"
-        >
-          {/* Background glow */}
-          <div className="absolute h-[200px] w-[200px] rounded-full bg-gradient-to-br from-[#E6FADD] to-[#F9FACA] blur-2xl sm:h-[260px] sm:w-[260px] md:h-[310px] md:w-[310px] lg:h-[360px] lg:w-[360px]" />
+                    <span
+                      aria-hidden="true"
+                      className={`font-sans text-[26px] font-bold leading-none select-none ${story.quoteColor}`}
+                    >
+                      ❝
+                    </span>
+                  </div>
 
-          {/* Main mascot */}
-          <img
-            src={heroMascot}
-            alt="Mascot tắc kè CView cầm CV"
-            className="relative z-10 w-full max-w-[230px] object-contain drop-shadow-sm sm:max-w-[290px] md:max-w-[340px] lg:max-w-[390px]"
-          />
+                  <p className="mt-1.5 text-[8.3px] font-normal leading-[1.5] text-[#777]">
+                    {story.quote}
+                  </p>
 
-          {/* Decorations */}
-          <img
-            src={sparkle}
-            alt=""
-            aria-hidden="true"
-            className="absolute left-[10%] top-[6%] z-20 w-8 object-contain sm:w-10 md:w-12"
-          />
+                  <p className="mt-1.5 text-[9.3px] font-semibold leading-snug text-[#332b2a]">
+                    {story.name}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </ScrollReveal>
+        </div>
+      </div>
 
-          <img
-            src={searchIcon}
-            alt=""
-            aria-hidden="true"
-            className="absolute left-[2%] top-[48%] z-20 w-7 object-contain sm:w-9 md:w-10"
-          />
-
-          <img
-            src={documentIcon}
-            alt=""
-            aria-hidden="true"
-            className="absolute right-[4%] top-[34%] z-20 w-7 object-contain sm:w-9 md:w-10"
-          />
-
-          <img
-            src={briefcaseIcon}
-            alt=""
-            aria-hidden="true"
-            className="absolute bottom-[10%] left-0 z-20 w-8 object-contain sm:w-10 md:w-11"
-          />
-
-          <span className="absolute right-4 top-6 z-20 text-xl text-[#F5D34F] sm:text-2xl md:top-10 md:text-3xl">
-            ✦
-          </span>
-
-          <span className="absolute bottom-6 left-4 z-20 text-xl text-[#4CAF50] sm:text-2xl md:bottom-10">
-            ✦
-          </span>
-        </ScrollReveal>
+      {/* Partner Logos Bar (1848:232) */}
+      <div className="relative z-10 w-full bg-[#59637c]">
+        <div className="mx-auto flex min-h-[116px] max-w-[1380px] flex-wrap items-center justify-center gap-x-8 gap-y-4 px-6 py-5 md:justify-between md:px-10 lg:px-[90px]">
+          {partnerLogos.map((partner) => (
+            <div
+              key={partner.name}
+              title={partner.name}
+              aria-label={partner.name}
+              className={`relative shrink-0 overflow-hidden opacity-95 transition hover:opacity-100 ${partner.boxClass}`}
+            >
+              <img
+                src={figmaSprite}
+                alt={partner.name}
+                className={`pointer-events-none absolute max-w-none ${partner.imgClass}`}
+              />
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   )

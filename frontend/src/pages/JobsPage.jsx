@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
 const sampleJobs = [
@@ -66,7 +67,12 @@ const initialFilters = {
 const JOBS_PER_PAGE = 8
 
 export default function JobsPage() {
-  const [filters, setFilters] = useState(initialFilters)
+  const [searchParams] = useSearchParams()
+
+  const [filters, setFilters] = useState(() => ({
+    ...initialFilters,
+    keyword: searchParams.get('keyword') || '',
+  }))
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedJob, setSelectedJob] = useState(null)
 
