@@ -57,11 +57,11 @@ export function GoogleAuthButton({ label, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center justify-center gap-2.5 rounded-[28px] border border-[#d9d2ca] bg-white px-4 py-[12px] text-[13px] font-medium text-[#332b2a] transition hover:bg-[#faf4e8]"
+      className="flex w-full items-center justify-center gap-2 rounded-[26px] border border-[#d9d2ca] bg-white px-4 py-2 text-[12.5px] font-medium text-[#332b2a] transition hover:bg-[#faf4e8]"
     >
       <svg
-        width="18"
-        height="18"
+        width="16"
+        height="16"
         viewBox="0 0 18 18"
         fill="none"
         aria-hidden="true"
@@ -100,13 +100,13 @@ export function AuthDivider({ text }) {
 
 const INPUT_ICONS = {
   user: (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
       <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
       <circle cx="12" cy="7" r="4" />
     </svg>
   ),
   mail: (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
       <rect width="20" height="16" x="2" y="4" rx="2" />
       <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
     </svg>
@@ -117,7 +117,7 @@ const INPUT_ICONS = {
     </svg>
   ),
   building: (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
       <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
       <path d="M9 22v-4h6v4" />
       <path d="M8 6h.01" />
@@ -132,7 +132,7 @@ const INPUT_ICONS = {
     </svg>
   ),
   lock: (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#746d69" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
       <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </svg>
@@ -160,11 +160,11 @@ export function AuthInputField({
     <div>
       <label
         htmlFor={id}
-        className="mb-1 block text-[12px] font-semibold text-[#332b2a]"
+        className="mb-1 block text-[11.5px] font-semibold text-[#332b2a]"
       >
         {label}
       </label>
-      <div className="flex items-center gap-2.5 rounded-[12px] border border-[#d9d2ca] bg-white px-3.5 py-2.5 focus-within:border-[#332b2a]">
+      <div className="flex items-center gap-2 rounded-[11px] border border-[#d9d2ca] bg-white px-3 py-2 focus-within:border-[#332b2a]">
         {INPUT_ICONS[icon]}
         <input
           id={id}
@@ -175,7 +175,7 @@ export function AuthInputField({
           value={value}
           onChange={onChange}
           placeholder={placeholder}
-          className="w-full min-w-0 bg-transparent text-[13px] text-[#332b2a] outline-none placeholder:text-[#a29b95]"
+          className="w-full min-w-0 bg-transparent text-[12.5px] text-[#332b2a] outline-none placeholder:text-[#a29b95]"
         />
         {isPassword && (
           <button
@@ -184,14 +184,14 @@ export function AuthInputField({
             aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
             className="shrink-0 text-[#a29b95] transition hover:text-[#332b2a]"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
               <circle cx="12" cy="12" r="3" />
             </svg>
           </button>
         )}
       </div>
-      {hint && <p className="mt-1 text-[11px] text-[#8f8782]">{hint}</p>}
+      {hint && <p className="mt-0.5 text-[10.5px] text-[#8f8782]">{hint}</p>}
     </div>
   )
 }
@@ -209,24 +209,24 @@ export default function AuthLayout({
   const theme = PANEL_THEMES[variant] || PANEL_THEMES.login
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-[#fff9ed] text-[#332b2a]">
+    <div className="flex min-h-svh flex-col justify-between bg-[#fff9ed] text-[#332b2a] lg:h-svh lg:overflow-hidden">
       {/* Authentication Header */}
-      <header className="mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8 lg:px-10">
-        <div className="flex items-center gap-6 sm:gap-9">
+      <header className="mx-auto flex w-full max-w-[1320px] shrink-0 flex-wrap items-center justify-between gap-4 px-5 py-2.5 sm:px-8 lg:px-10">
+        <div className="flex items-center gap-6 sm:gap-8">
           <Link
             to="/"
-            className="text-[22px] font-bold leading-none tracking-[-0.02em] text-[#332b2a]"
+            className="text-[21px] font-bold leading-none tracking-[-0.02em] text-[#332b2a]"
           >
             CView.
           </Link>
 
           <Link
             to={backLinkTo}
-            className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#746d69] transition hover:text-[#332b2a]"
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#746d69] transition hover:text-[#332b2a]"
           >
             <svg
-              width="15"
-              height="15"
+              width="14"
+              height="14"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -268,50 +268,50 @@ export default function AuthLayout({
       </header>
 
       {/* Main 2-column Auth Workspace */}
-      <main className="mx-auto grid w-full max-w-[1320px] flex-1 grid-cols-1 items-center gap-8 px-5 py-3 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:px-10">
+      <main className="mx-auto grid w-full max-w-[1260px] flex-1 grid-cols-1 items-center gap-6 px-5 py-1.5 sm:px-8 lg:min-h-0 lg:grid-cols-12 lg:gap-10 lg:px-10">
         {/* Cột trái: Career / Employer Welcome Panel */}
         <section
           aria-label="Giới thiệu CView"
-          className={`flex flex-col justify-between rounded-[28px] p-6 sm:p-8 lg:col-span-6 lg:px-10 lg:py-8 ${theme.bgClass}`}
+          className={`flex h-full max-h-[calc(100svh-104px)] flex-col justify-between rounded-[24px] p-5 sm:p-6 lg:col-span-6 lg:px-8 lg:py-6 ${theme.bgClass}`}
         >
-          <div>
+          <div className="shrink-0">
             {theme.eyebrow && (
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.04em] text-[#245c4d]">
+              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-[#245c4d]">
                 {theme.eyebrow}
               </p>
             )}
-            <h2 className="font-serif text-[30px] font-bold leading-[1.08] tracking-[-0.02em] text-[#332b2a] sm:text-[36px] lg:text-[40px]">
+            <h2 className="font-serif text-[26px] font-bold leading-[1.08] tracking-[-0.02em] text-[#332b2a] sm:text-[30px] xl:text-[34px]">
               {theme.titleLines.map((line) => (
                 <span key={line} className="block">
                   {line}
                 </span>
               ))}
             </h2>
-            <p className="mt-2.5 max-w-[460px] text-[13px] leading-[1.55] text-[#746d69]">
+            <p className="mt-1.5 max-w-[440px] text-[12px] leading-[1.5] text-[#746d69]">
               {theme.subtitle}
             </p>
           </div>
 
-          {/* Khung ảnh minh họa */}
-          <div className="my-5 flex h-[230px] w-full items-center justify-center overflow-hidden rounded-[22px] bg-[#fff9ed] p-4 sm:h-[270px] lg:h-[295px]">
+          {/* Khung ảnh minh họa co giãn vừa khung màn hình */}
+          <div className="my-3 flex min-h-[150px] flex-1 items-center justify-center overflow-hidden rounded-[20px] bg-[#fff9ed] p-3 lg:max-h-[245px]">
             <img
               src={theme.illustration}
               alt={theme.illustrationAlt}
-              className="max-h-full max-w-full object-contain"
+              className="h-full max-h-[215px] w-auto max-w-full object-contain"
             />
           </div>
 
           {/* Danh sách 3 lợi ích */}
-          <ul className="space-y-2.5">
+          <ul className="shrink-0 space-y-1.5">
             {theme.benefits.map((item) => (
               <li
                 key={item}
-                className="flex items-center gap-2.5 text-[12px] font-medium text-[#332b2a]"
+                className="flex items-center gap-2 text-[11.5px] font-medium text-[#332b2a]"
               >
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[#245c4d]/35 text-[#245c4d]">
                   <svg
-                    width="10"
-                    height="10"
+                    width="9"
+                    height="9"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -330,15 +330,15 @@ export default function AuthLayout({
         </section>
 
         {/* Cột phải: Nội dung Form Đăng nhập / Đăng ký */}
-        <section className="mx-auto w-full max-w-[520px] lg:col-span-6">
+        <section className="mx-auto w-full max-w-[480px] lg:col-span-6">
           {children}
         </section>
       </main>
 
       {/* Authentication Footer */}
-      <footer className="mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-3 px-5 py-4 text-[11px] text-[#746d69] sm:px-8 lg:px-10">
+      <footer className="mx-auto flex w-full max-w-[1320px] shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-[10.5px] text-[#746d69] sm:px-8 lg:px-10">
         <span>{theme.footerTagline}</span>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <span>Điều khoản sử dụng</span>
           <span>·</span>
           <span>Chính sách bảo mật</span>

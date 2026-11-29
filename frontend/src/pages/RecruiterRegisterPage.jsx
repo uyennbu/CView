@@ -101,12 +101,12 @@ export default function RecruiterRegisterPage() {
       headerActionText="Đăng ký tại đây ↗"
       headerActionTo="/register"
     >
-      <div className="space-y-3.5">
+      <div className="space-y-2.5">
         <div>
-          <h1 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.025em] text-[#332b2a] sm:text-[26px]">
+          <h1 className="text-[22px] font-semibold leading-[1.15] tracking-[-0.025em] text-[#332b2a] sm:text-[24px]">
             Đăng ký nhà tuyển dụng
           </h1>
-          <p className="mt-1 text-[12.5px] leading-[1.55] text-[#746d69]">
+          <p className="mt-0.5 text-[12px] leading-[1.45] text-[#746d69]">
             Khởi tạo tài khoản và kết nối với nhân tài phù hợp.
           </p>
         </div>
@@ -117,7 +117,7 @@ export default function RecruiterRegisterPage() {
         {error && (
           <div
             role="alert"
-            className="rounded-[12px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-red-700"
+            className="rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-relaxed text-red-700"
           >
             {error}
           </div>
@@ -126,13 +126,13 @@ export default function RecruiterRegisterPage() {
         {success && (
           <div
             role="status"
-            className="rounded-[12px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-emerald-700"
+            className="rounded-[10px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] leading-relaxed text-emerald-700"
           >
             {success}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-2">
           {/* Hàng 1: Họ và tên + Điện thoại liên hệ */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <AuthInputField
@@ -235,7 +235,7 @@ export default function RecruiterRegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-1 flex w-full items-center justify-center gap-2 rounded-[28px] bg-[#332b2a] px-5 py-3 text-[13.5px] font-semibold text-white transition hover:bg-[#4a3f3d] disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-1 flex w-full items-center justify-center gap-2 rounded-[26px] bg-[#332b2a] px-5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#4a3f3d] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span>
               {loading
