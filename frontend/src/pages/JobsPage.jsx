@@ -74,7 +74,6 @@ export default function JobsPage() {
   const [jobs, setJobs] = useState([])
   const [totalJobs, setTotalJobs] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [isBackendConnected, setIsBackendConnected] = useState(true)
   const [domains, setDomains] = useState([])
 
   // Tải danh mục lĩnh vực từ backend
@@ -87,7 +86,6 @@ export default function JobsPage() {
   // Tìm kiếm việc làm từ Backend API
   useEffect(() => {
     let isMounted = true
-    setLoading(true)
 
     // Chuẩn hóa query params cho API /jobs/search
     const queryParams = new URLSearchParams()
@@ -122,11 +120,14 @@ export default function JobsPage() {
     queryParams.append('page', String(currentPage))
     queryParams.append('limit', String(JOBS_PER_PAGE))
 
-    apiRequest(`/jobs/search?${queryParams.toString()}`)
+    Promise.resolve()
+      .then(() => {
+        if (isMounted) setLoading(true)
+        return apiRequest(`/jobs/search?${queryParams.toString()}`)
+      })
       .then((res) => {
         if (!isMounted) return
 
-        setIsBackendConnected(true)
         setTotalJobs(res.total || 0)
 
         // Map backend response sang format UI
@@ -178,7 +179,6 @@ export default function JobsPage() {
           err
         )
 
-        setIsBackendConnected(false)
         setJobs(sampleJobs)
         setTotalJobs(sampleJobs.length)
       })
