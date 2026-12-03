@@ -30,9 +30,12 @@ export default function Navbar() {
   }
 
   const isRecruiter = user?.roles?.includes('RECRUITER')
-  const accountPath = isRecruiter
-    ? '/recruiter/dashboard'
-    : '/candidate/account'
+  const isAdmin = user?.roles?.includes('ADMIN')
+  const accountPath = isAdmin
+    ? '/admin/dashboard'
+    : isRecruiter
+      ? '/recruiter/dashboard'
+      : '/candidate/account'
   const visibleNavItems = isAuthenticated && isRecruiter ? recruiterNavItems : navItems
 
   const closeMenu = () => setIsMenuOpen(false)
