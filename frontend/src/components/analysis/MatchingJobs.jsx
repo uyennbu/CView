@@ -1,6 +1,7 @@
 
 import { useMemo, useState } from 'react'
 import JobMatchCard from './JobMatchCard'
+import { JobDetailMatchModal } from './JobMatchModals'
 
 const sampleJobs = [
   {
@@ -83,6 +84,15 @@ export default function MatchingJobs({
   onViewDetails,
 }) {
   const [activeCategory, setActiveCategory] = useState('Tất cả')
+  const [selectedJobDetail, setSelectedJobDetail] = useState(null)
+
+  const handleViewDetails = (job) => {
+    if (onViewDetails) {
+      onViewDetails(job)
+    } else {
+      setSelectedJobDetail(job)
+    }
+  }
 
   const filteredJobs = useMemo(() => {
     if (activeCategory === 'Tất cả') return jobs
@@ -188,7 +198,7 @@ export default function MatchingJobs({
             <div key={job.id} className="w-full min-w-0">
               <JobMatchCard
                 job={job}
-                onViewDetails={onViewDetails}
+                onViewDetails={handleViewDetails}
               />
             </div>
           ))
@@ -228,6 +238,12 @@ export default function MatchingJobs({
       ">
         * Danh sách và tỷ lệ phù hợp hiện tại là dữ liệu minh họa phục vụ kiểm thử giao diện.
       </p>
+
+      {/* Modal Chi tiết công việc */}
+      <JobDetailMatchModal
+        job={selectedJobDetail}
+        onClose={() => setSelectedJobDetail(null)}
+      />
     </section>
   )
 }

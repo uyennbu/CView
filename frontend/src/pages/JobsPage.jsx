@@ -74,7 +74,6 @@ export default function JobsPage() {
   const [jobs, setJobs] = useState([])
   const [totalJobs, setTotalJobs] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [isBackendConnected, setIsBackendConnected] = useState(true)
   const [domains, setDomains] = useState([])
 
   // Tải danh mục lĩnh vực từ backend
@@ -87,7 +86,6 @@ export default function JobsPage() {
   // Tìm kiếm việc làm từ Backend API
   useEffect(() => {
     let isMounted = true
-    setLoading(true)
 
     // Chuẩn hóa query params cho API /jobs/search
     const queryParams = new URLSearchParams()
@@ -122,11 +120,14 @@ export default function JobsPage() {
     queryParams.append('page', String(currentPage))
     queryParams.append('limit', String(JOBS_PER_PAGE))
 
-    apiRequest(`/jobs/search?${queryParams.toString()}`)
+    Promise.resolve()
+      .then(() => {
+        if (isMounted) setLoading(true)
+        return apiRequest(`/jobs/search?${queryParams.toString()}`)
+      })
       .then((res) => {
         if (!isMounted) return
 
-        setIsBackendConnected(true)
         setTotalJobs(res.total || 0)
 
         // Map backend response sang format UI
@@ -178,7 +179,6 @@ export default function JobsPage() {
           err
         )
 
-        setIsBackendConnected(false)
         setJobs(sampleJobs)
         setTotalJobs(sampleJobs.length)
       })
@@ -243,20 +243,20 @@ export default function JobsPage() {
     }`
 
   return (
-    <main className="mx-auto min-h-[70vh] w-full max-w-[1440px] px-4 py-7 sm:px-6 sm:py-9 lg:px-14 lg:py-10">
+    <main className="mx-auto min-h-[70vh] w-full max-w-[1140px] px-6 py-5 sm:px-8 sm:py-7 lg:px-12 lg:py-8">
       {/* Tiêu đề */}
-      <section className="mb-7">
-        <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#E6FADD] px-3 py-1 text-sm font-semibold text-[#1E5631]">
+      <section className="mb-5">
+        <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#E6FADD] px-3 py-1 text-xs font-semibold text-[#1E5631] sm:text-sm">
           <span>✦</span>
           Việc làm
         </div>
 
-        <h1 className="break-words text-[clamp(1.5rem,5vw,2.5rem)] font-extrabold leading-tight text-[#1A241E]">
+        <h1 className="break-words text-[clamp(1.4rem,3.6vw,2.2rem)] font-extrabold leading-tight text-[#1A241E]">
           TÌM CÔNG VIỆC{' '}
           <span className="text-[#43A047]">PHÙ HỢP VỚI BẠN</span>
         </h1>
 
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-600 sm:text-base">
+        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-gray-600 sm:text-sm md:text-base">
           Khám phá cơ hội việc làm từ hàng nghìn doanh nghiệp uy tín trên hệ thống CView.
         </p>
       </section>

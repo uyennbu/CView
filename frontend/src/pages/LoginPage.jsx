@@ -18,22 +18,44 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
 
-    try {
-      const data = await apiRequest('/auth/candidate/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          username_or_email: usernameOrEmail.trim(),
-          password: password,
-        }),
-      })
+    const payload = {
+      username_or_email: usernameOrEmail.trim(),
+      password,
+    }
 
-      await login(data)
-      alert('Đăng nhập thành công!')
-      navigate('/')
+    try {
+      let data
+      let isAdminAccount = false
+
+      try {
+        data = await apiRequest('/auth/candidate/login', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+      } catch (candidateErr) {
+        try {
+          data = await apiRequest('/auth/admin/login', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          })
+          isAdminAccount = true
+        } catch {
+          throw candidateErr
+        }
+      }
+
+      const profile = await login(data)
+      if (isAdminAccount || profile?.roles?.includes('ADMIN')) {
+        navigate('/admin/dashboard')
+      } else if (profile?.roles?.includes('RECRUITER')) {
+        navigate('/recruiter/dashboard')
+      } else {
+        navigate('/')
+      }
     } catch (err) {
       setError(
         err.message ||
-          'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.'
+        'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.'
       )
     } finally {
       setLoading(false)
@@ -46,11 +68,11 @@ export default function LoginPage() {
         {/* Tiêu đề */}
         <div className="mb-6 text-center sm:mb-8">
           <h1 className="text-2xl font-extrabold leading-tight text-[#1E5631] sm:text-3xl">
-            Đăng nhập Ứng viên
+            Đăng nhập
           </h1>
 
           <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-gray-600 sm:max-w-none">
-            Khám phá cơ hội việc làm và chấm điểm CV cùng CView
+            Khám phá cơ hội việc làm, chấm điểm CV cùng CView
           </p>
         </div>
 
