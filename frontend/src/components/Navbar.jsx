@@ -9,6 +9,12 @@ const navItems = [
   { label: 'Tìm việc', path: '/jobs' },
 ]
 
+const recruiterNavItems = [
+  { label: 'Trang chủ', path: '/' },
+  { label: 'Tổng quan', path: '/recruiter/dashboard' },
+  { label: 'Đăng tuyển', path: '/recruiter/post-job' },
+]
+
 export default function Navbar() {
   const { user, isAuthenticated, loading, logout } = useAuth()
   const location = useLocation()
@@ -27,6 +33,7 @@ export default function Navbar() {
   const accountPath = isRecruiter
     ? '/recruiter/dashboard'
     : '/candidate/account'
+  const visibleNavItems = isAuthenticated && isRecruiter ? recruiterNavItems : navItems
 
   const closeMenu = () => setIsMenuOpen(false)
 
@@ -37,10 +44,11 @@ export default function Navbar() {
   }
 
   const renderNavLinks = (mobile = false) =>
-    navItems.map((item) => {
-      const isActive = item.path === '/'
+    visibleNavItems.map((item) => {
+      const targetPathname = item.path.split('?')[0]
+      const isActive = targetPathname === '/'
         ? location.pathname === '/'
-        : location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
+        : location.pathname === targetPathname || location.pathname.startsWith(`${targetPathname}/`)
 
       return (
         <Link
