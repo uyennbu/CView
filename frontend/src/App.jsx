@@ -7,6 +7,8 @@ import RegisterPage from './pages/RegisterPage'
 import RecruiterLoginPage from './pages/RecruiterLoginPage'
 import RecruiterRegisterPage from './pages/RecruiterRegisterPage'
 import RecruiterDashboardPage from './pages/RecruiterDashboardPage'
+import RecruiterPostJobPage from './pages/RecruiterPostJobPage'
+import AdminDashboardPage from './pages/AdminDashboardPage'
 import CandidateAccountPage from './pages/CandidateAccountPage'
 import CVAnalysisPage from './pages/CVAnalysisPage'
 import JobsPage from './pages/JobsPage'
@@ -27,6 +29,8 @@ function App() {
             <Route path="/recruiter/login" element={<RecruiterLoginPage />} />
             <Route path="/recruiter/register" element={<RecruiterRegisterPage />} />
             <Route path="/recruiter/dashboard" element={<RecruiterDashboardPage />} />
+            <Route path="/recruiter/post-job" element={<RecruiterPostJobPage />} />
+            <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
           </Routes>
         </div>
       </AuthProvider>
