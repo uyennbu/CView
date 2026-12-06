@@ -98,9 +98,13 @@ jobs:
           pip install -r backend/requirements.txt
           pip install pip-audit
 
-      - name: Initialize PostgreSQL schema
+      - name: Initialize PostgreSQL schema & seed data
         run: |
-          PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -f database/01_init_schema.sql
+          PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/01_init_schema.sql
+          PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/demomini/02_seed_system_table.sql
+          PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/demomini/03_seed_company_table.sql
+          PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/demomini/04_seed_job_table.sql
+          PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/demomini/01_seed_notification.sql
 
       - name: Check Python syntax (compileall)
         working-directory: backend
