@@ -120,7 +120,7 @@ function toCsvCell(value) {
 
 export default function AdminModerationPage() {
   const { user, isAuthenticated, loading } = useAuth()
-  const isAdmin = true // Dùng để test giao diện local
+  const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
 
   const stats = mockModerationStats
   const [jobsList, setJobsList] = useState(mockModerationStats.queueItems)
