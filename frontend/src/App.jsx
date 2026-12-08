@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import Navbar from './components/Navbar'
 import HomePage from './pages/HomePage'
@@ -9,16 +9,24 @@ import RecruiterRegisterPage from './pages/RecruiterRegisterPage'
 import RecruiterDashboardPage from './pages/RecruiterDashboardPage'
 import RecruiterPostJobPage from './pages/RecruiterPostJobPage'
 import AdminDashboardPage from './pages/AdminDashboardPage'
+import AdminModerationPage from './pages/AdminModerationPage'
 import CandidateAccountPage from './pages/CandidateAccountPage'
 import CVAnalysisPage from './pages/CVAnalysisPage'
 import JobsPage from './pages/JobsPage'
+
+// ẩn Navbar khi vào URL /admin:
+function HeaderNavbar() {
+  const location = useLocation()
+  if (location.pathname.startsWith('/admin')) return null
+  return <Navbar />
+}
 
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <div className="cview-page-background text-cview-dark min-h-screen">
-          <Navbar />
+          <HeaderNavbar />
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/cv-analysis" element={<CVAnalysisPage />} />
@@ -31,6 +39,7 @@ function App() {
             <Route path="/recruiter/dashboard" element={<RecruiterDashboardPage />} />
             <Route path="/recruiter/post-job" element={<RecruiterPostJobPage />} />
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+            <Route path="/admin/moderation" element={<AdminModerationPage />} />
           </Routes>
         </div>
       </AuthProvider>
