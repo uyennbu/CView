@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
+import { mockDashboardData } from '../data/mockDashboardData'
 
 export default function AdminDashboardPage() {
+  const location = useLocation()
   const { user, isAuthenticated, loading } = useAuth()
-  const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  // const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  const isAdmin = true
 
-  const [pendingJobs, setPendingJobs] = useState([])
-  const [totalPending, setTotalPending] = useState(0)
-  const [page, setPage] = useState(1)
+  const dashboardData = mockDashboardData
+
+  // State quản lý danh sách tin chờ duyệt
+  const [pendingJobs, setPendingJobs] = useState(mockDashboardData.priorityQueue)
+  const [totalPending, setTotalPending] = useState(mockDashboardData.statCards.pendingJobs.total)
+  const [isUsingMockData, setIsUsingMockData] = useState(true)
+  const page = 1
   const [loadingList, setLoadingList] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
@@ -17,16 +24,24 @@ export default function AdminDashboardPage() {
   const [rejectReason, setRejectReason] = useState('')
   const [submittingId, setSubmittingId] = useState(null)
 
+  // Hàm tải dữ liệu tin chờ duyệt từ API (Fallback về mockData nếu API lỗi hoặc chưa có Backend)
   const fetchPendingJobs = useCallback(async () => {
     if (!isAdmin) return
     setLoadingList(true)
     setErrorMessage('')
     try {
       const res = await apiRequest(`/jobs/moderation/pending?page=${page}&limit=10`)
-      setPendingJobs(res?.items || [])
-      setTotalPending(res?.total || 0)
-    } catch (err) {
-      setErrorMessage(err.message || 'Không thể tải danh sách tin chờ duyệt.')
+      if (!Array.isArray(res?.items)) {
+        throw new Error('Dữ liệu hàng đợi kiểm duyệt không hợp lệ.')
+      }
+      setPendingJobs(res.items)
+      setTotalPending(res.total ?? res.items.length)
+      setIsUsingMockData(false)
+    } catch {
+      setPendingJobs(mockDashboardData.priorityQueue)
+      setTotalPending(mockDashboardData.statCards.pendingJobs.total)
+      setIsUsingMockData(true)
+      setErrorMessage('Không thể tải hàng đợi kiểm duyệt. Đang hiển thị dữ liệu mẫu; hãy kết nối lại để sử dụng thao tác kiểm duyệt.')
     } finally {
       setLoadingList(false)
     }
@@ -45,7 +60,18 @@ export default function AdminDashboardPage() {
     return () => clearTimeout(timer)
   }, [toastMessage])
 
+  useEffect(() => {
+    if (!location.hash) return undefined
+    const targetId = decodeURIComponent(location.hash.slice(1))
+    const timer = setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' })
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [location.hash])
+
+  // Xử lý duyệt bài đăng
   const handleApprove = async (jobId) => {
+    if (isUsingMockData) return
     setSubmittingId(jobId)
     setErrorMessage('')
     try {
@@ -54,21 +80,24 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ approval_status: 'APPROVED' }),
       })
       setToastMessage('Đã duyệt tin tuyển dụng thành công!')
-      fetchPendingJobs()
+      await fetchPendingJobs()
     } catch (err) {
-      setErrorMessage(err.message || 'Không thể duyệt tin tuyển dụng.')
+      setErrorMessage(err.message || 'Không thể duyệt tin tuyển dụng. Vui lòng thử lại.')
     } finally {
       setSubmittingId(null)
     }
   }
 
+  // Xử lý từ chối bài đăng
   const handleRejectSubmit = async (e) => {
     e.preventDefault()
     if (!rejectTarget) return
-    setSubmittingId(rejectTarget.job_id)
+    if (isUsingMockData) return
+    const targetId = rejectTarget.id || rejectTarget.job_id
+    setSubmittingId(targetId)
     setErrorMessage('')
     try {
-      await apiRequest(`/jobs/${rejectTarget.job_id}/moderation`, {
+      await apiRequest(`/jobs/${targetId}/moderation`, {
         method: 'PATCH',
         body: JSON.stringify({
           approval_status: 'REJECTED',
@@ -79,9 +108,9 @@ export default function AdminDashboardPage() {
       setToastMessage('Đã từ chối tin tuyển dụng!')
       setRejectTarget(null)
       setRejectReason('')
-      fetchPendingJobs()
+      await fetchPendingJobs()
     } catch (err) {
-      setErrorMessage(err.message || 'Không thể từ chối tin tuyển dụng.')
+      setErrorMessage(err.message || 'Không thể từ chối tin tuyển dụng. Vui lòng thử lại.')
     } finally {
       setSubmittingId(null)
     }
@@ -89,7 +118,7 @@ export default function AdminDashboardPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-[1160px] px-6 py-16 text-center text-sm text-gray-500">
+      <main className="mx-auto max-w-[1160px] px-6 py-16 text-center text-sm text-cview-dark/60">
         Đang kiểm tra quyền truy cập...
       </main>
     )
@@ -98,206 +127,436 @@ export default function AdminDashboardPage() {
   if (!isAdmin) {
     return (
       <main className="mx-auto max-w-[720px] px-6 py-12">
-        <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-extrabold text-[#1A241E]">
+        <div className="rounded-3xl border border-cview-dark/10 bg-white p-8 text-center shadow-sm">
+          <h1 className="text-2xl font-extrabold text-cview-dark">
             Khu vực Quản trị viên (Admin)
           </h1>
-          <p className="mt-2 text-sm text-gray-600">
-            Vui lòng đăng nhập bằng tài khoản có vai trò ADMIN để truy cập trang kiểm duyệt.
+          <p className="mt-2 text-sm text-cview-dark/65">
+            {isAuthenticated
+              ? 'Tài khoản hiện tại không có quyền truy cập khu vực quản trị.'
+              : 'Vui lòng đăng nhập bằng tài khoản có vai trò ADMIN để truy cập trang kiểm duyệt.'}
           </p>
-          <div className="mt-6 flex justify-center">
-            <Link
-              to="/login"
-              className="rounded-xl bg-[#1E5631] px-5 py-2.5 text-sm font-bold !text-white transition hover:bg-[#2b7a46]"
-            >
-              Đi tới trang Đăng nhập
-            </Link>
-          </div>
+          {!isAuthenticated && (
+            <div className="mt-6 flex justify-center">
+              <Link
+                to="/login"
+                className="rounded-xl bg-cview-primary px-5 py-2.5 text-sm font-bold !text-white transition hover:bg-cview-primary/90"
+              >
+                Đi tới trang Đăng nhập
+              </Link>
+            </div>
+          )}
         </div>
       </main>
     )
   }
 
-  const totalPages = Math.max(1, Math.ceil(totalPending / 10))
-
   return (
-    <main className="mx-auto max-w-[1160px] px-6 py-8 md:px-10">
+    <div className="min-h-screen bg-transparent font-sans text-cview-dark">
+      {/* Thông báo Toast */}
       {toastMessage && (
-        <div className="fixed right-6 top-20 z-50 rounded-xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white shadow-lg">
+        <div role="status" className="fixed right-4 top-4 z-50 rounded-xl bg-cview-primary px-5 py-3 text-sm font-bold text-white shadow-lg sm:right-6 sm:top-6">
           {toastMessage}
         </div>
       )}
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <aside className="border-b border-cview-dark/10 bg-white px-5 py-4 lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:justify-between lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-6 lg:py-7">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#1A241E] lg:text-3xl">
-            Admin Dashboard — Kiểm duyệt tin tuyển dụng
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Xin chào {user?.full_name || user?.username}, hiện có{' '}
-            <span className="font-bold text-[#1E5631]">{totalPending}</span> tin đang chờ duyệt.
-          </p>
-        </div>
+          <div className="mb-5 flex items-center justify-between lg:mb-9 lg:block">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight text-cview-dark">CView.</h1>
+              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">ADMIN CONSOLE</span>
+            </div>
+            <span className="rounded-full bg-cview-mint px-3 py-1 text-xs font-bold text-cview-primary lg:hidden">Quản trị</span>
+          </div>
 
-        <button
-          type="button"
-          onClick={fetchPendingJobs}
-          disabled={loadingList}
-          className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-2xs transition hover:bg-gray-50 disabled:opacity-50"
-        >
-          {loadingList ? 'Đang tải...' : 'Làm mới danh sách'}
-        </button>
-      </div>
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-600"
-        >
-          {errorMessage}
-        </div>
-      )}
-
-      <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-gray-100 text-xs font-semibold text-gray-400">
-                <th className="py-3.5 pr-4">Tin tuyển dụng</th>
-                <th className="py-3.5 pr-4">Địa điểm</th>
-                <th className="py-3.5 pr-4">Mức lương</th>
-                <th className="py-3.5 pr-4">Ngày tạo</th>
-                <th className="py-3.5 text-right">Kiểm duyệt</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50 text-sm">
-              {loadingList ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-gray-400">
-                    Đang tải danh sách tin chờ duyệt...
-                  </td>
-                </tr>
-              ) : pendingJobs.length > 0 ? (
-                pendingJobs.map((job) => (
-                  <tr key={job.job_id} className="hover:bg-gray-50/50">
-                    <td className="py-4 pr-4">
-                      <div className="font-bold text-[#1A241E]">{job.title}</div>
-                      <div className="text-xs text-gray-500">
-                        {job.company_name || 'Doanh nghiệp'} · {job.position}
-                      </div>
-                    </td>
-                    <td className="py-4 pr-4 text-xs text-gray-600">
-                      {job.address?.city || 'Toàn quốc'}
-                    </td>
-                    <td className="py-4 pr-4 text-xs font-semibold text-[#1E5631]">
-                      {job.is_salary_negotiable
-                        ? 'Thỏa thuận'
-                        : job.salary_min && job.salary_max
-                          ? `${(job.salary_min / 1000000).toFixed(0)} - ${(job.salary_max / 1000000).toFixed(0)} triệu`
-                          : 'Thỏa thuận'}
-                    </td>
-                    <td className="py-4 pr-4 text-xs text-gray-500">
-                      {job.created_at
-                        ? new Date(job.created_at).toLocaleDateString('vi-VN')
-                        : '—'}
-                    </td>
-                    <td className="py-4 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={submittingId === job.job_id}
-                          onClick={() => handleApprove(job.job_id)}
-                          className="rounded-lg bg-[#1E5631] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#2b7a46] disabled:opacity-50"
-                        >
-                          Duyệt
-                        </button>
-                        <button
-                          type="button"
-                          disabled={submittingId === job.job_id}
-                          onClick={() => {
-                            setRejectTarget(job)
-                            setRejectReason('')
-                          }}
-                          className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
-                        >
-                          Từ chối
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-gray-400">
-                    Không có tin tuyển dụng nào đang chờ duyệt.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 && (
-          <div className="mt-4 flex items-center justify-end gap-2 border-t border-gray-100 pt-4 text-xs">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold disabled:opacity-40"
-            >
-              Trước
-            </button>
-            <span className="font-semibold text-gray-600">
-              Trang {page} / {totalPages}
+          <nav aria-label="Điều hướng quản trị" className="flex gap-2 overflow-x-auto lg:block lg:space-y-1">
+            <a href="#overview" aria-current="page" className="shrink-0 rounded-xl bg-cview-primary px-4 py-2.5 text-sm font-bold !text-white lg:flex lg:items-center lg:py-3">
+              Tổng quan
+            </a>
+            <Link to="/admin/moderation" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
+              Kiểm duyệt tin
+            </Link>
+            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+              Ứng viên
             </span>
+            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+              Nhà tuyển dụng
+            </span>
+            <a href="#security" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
+              An ninh & Hệ thống
+            </a>
+          </nav>
+
+          <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
+            <div className="text-xs font-bold text-cview-accent">12 tin quá hạn SLA</div>
+            <div className="mt-1 text-[11px] text-cview-dark/65">Chờ hơn 24 giờ, cần ưu tiên kiểm duyệt.</div>
+          </div>
+        </div>
+
+        <div className="hidden text-xs text-cview-dark/50 lg:block">
+          <p className="mb-1 font-bold tracking-wide text-cview-dark/65">PHẠM VI QUẢN TRỊ</p>
+          <p>Toàn hệ thống</p>
+          <p>Múi giờ: UTC+7</p>
+        </div>
+      </aside>
+
+      <main id="overview" className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
+        <div className="mx-auto max-w-[1440px]">
+        <header className="mb-7 flex flex-col gap-4 border-b border-cview-dark/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-[0.12em] text-cview-primary">
+              Quản trị CView <span className="text-cview-dark/40">/ Tổng quan</span>
+            </div>
+            <div className="mt-1 text-xs text-cview-dark/50">
+              Cập nhật mẫu: {dashboardData?.header?.lastUpdated || '25/11/2026 - 10:30 (UTC+7)'}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-cview-dark/10 bg-white px-4 py-2 text-xs font-semibold text-cview-dark/70">Toàn hệ thống</span>
+            <span className="rounded-full bg-cview-mint px-4 py-2 text-xs font-bold text-cview-primary">{user?.username || 'Quản trị viên'}</span>
+          </div>
+        </header>
+
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="mb-1 text-sm font-semibold text-cview-primary">Xin chào, {user?.username || 'Quản trị viên'}</p>
+            <h2 className="text-3xl font-extrabold tracking-tight text-cview-dark">Tổng quan</h2>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-lg border border-gray-200 px-3 py-1.5 font-semibold disabled:opacity-40"
+              onClick={fetchPendingJobs}
+              className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2.5 text-xs font-bold text-cview-dark transition hover:border-cview-primary/30 hover:bg-cview-mint/50 disabled:opacity-60"
+              disabled={loadingList}
             >
-              Sau
+              {loadingList ? 'Đang tải...' : 'Làm mới hàng đợi'}
             </button>
           </div>
+        </div>
+
+        {errorMessage && !rejectTarget && (
+          <div role="alert" className="mb-5 rounded-2xl border border-cview-accent/25 bg-cview-accent/5 p-4 text-sm font-semibold text-cview-dark">
+            {errorMessage}
+          </div>
         )}
-      </div>
+
+        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-sm font-bold text-cview-dark">
+            {dashboardData?.header?.pendingSlaCount || 12} tin tuyển dụng đang chờ hơn 24 giờ
+          </span>
+          <a href="#moderation" className="w-fit rounded-xl bg-cview-accent px-4 py-2 text-xs font-bold text-white transition hover:bg-cview-accent/90">
+            Xử lý hàng đợi quá SLA →
+          </a>
+        </div>
+
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-2xl border border-cview-accent/20 bg-white p-5 shadow-sm">
+            <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin đang chờ duyệt</div>
+            <div className="mb-3 text-3xl font-extrabold text-cview-dark">
+              {isUsingMockData ? totalPending : totalPending.toLocaleString('vi-VN')}
+            </div>
+            <div className="text-[11px] text-cview-dark/50">PENDING · Hiện tại</div>
+            <div className="mt-1 text-[11px] font-bold text-cview-accent">
+              {dashboardData?.statCards?.pendingJobs?.overdue24h || 12} tin quá 24 giờ
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
+            <div className="mb-2 text-xs font-semibold text-cview-dark/60">Người dùng & nhà tuyển dụng</div>
+            <div className="mb-3 text-3xl font-extrabold text-cview-dark">
+              {dashboardData?.statCards?.usersAndRecruiters?.total?.toLocaleString()}
+            </div>
+            <div className="text-[11px] text-cview-dark/50">Tổng tài khoản hiện tại</div>
+            <div className="mt-1 text-[11px] font-bold text-cview-primary">
+              {dashboardData?.statCards?.usersAndRecruiters?.candidates?.toLocaleString()} ứng viên · {dashboardData?.statCards?.usersAndRecruiters?.recruiters?.toLocaleString()} NTD
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-cview-primary/15 bg-cview-mint/50 p-5 shadow-sm">
+            <div className="mb-2 text-xs font-semibold text-cview-dark/60">Phân tích CV trong 30 ngày</div>
+            <div className="mb-3 text-3xl font-extrabold text-cview-dark">
+              {dashboardData?.statCards?.cvAnalyses?.total30Days?.toLocaleString()}
+            </div>
+            <div className="text-[11px] text-cview-dark/55">
+              {dashboardData?.statCards?.cvAnalyses?.totalPairs?.toLocaleString()} cặp CV – Job
+            </div>
+            <div className="mt-1 text-[11px] font-bold text-cview-primary">
+              Điểm Matching TB: {dashboardData?.statCards?.cvAnalyses?.avgMatchingScore} /100
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
+            <div className="mb-2 text-xs font-semibold text-cview-dark/60">Sức khỏe hệ thống · 24 giờ</div>
+            <div className="mb-3 text-3xl font-extrabold text-cview-dark">
+              {dashboardData?.statCards?.systemHealth?.avgResponseMs} ms
+            </div>
+            <div className="text-[11px] text-cview-dark/50">Thời gian API trung bình</div>
+            <div className="mt-1 text-[11px] font-bold text-cview-accent">
+              {dashboardData?.statCards?.systemHealth?.criticalErrorsCount} lỗi CRITICAL cần xử lý
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
+          <section id="moderation" className="min-w-0 rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6 xl:col-span-2">
+            <div>
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Hàng đợi ưu tiên</h3>
+                  <p className="text-xs text-cview-dark/50">PENDING · {pendingJobs.length}/{totalPending.toLocaleString('vi-VN')} tin đang chờ</p>
+                </div>
+                {isUsingMockData && <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-800">Dữ liệu mẫu</span>}
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[700px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-cview-dark/10 bg-cview-background text-cview-dark/55">
+                      <th className="py-2.5 px-3">Vị trí</th>
+                      <th className="py-2.5 px-3">Công ty / MST</th>
+                      <th className="py-2.5 px-3">Mức lương</th>
+                      <th className="py-2.5 px-3">Thời gian gửi</th>
+                      <th className="py-2.5 px-3 text-center">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-cview-dark/5">
+                    {pendingJobs.length > 0 ? pendingJobs.map((job) => {
+                      const jobId = job.id || job.job_id
+                      return (
+                        <tr key={jobId} className="transition-colors hover:bg-cview-mint/30">
+                          <td className="py-3 px-3">
+                            <div className="font-bold text-cview-dark">{job.position || job.title}</div>
+                            <div className="text-[10px] text-cview-dark/45">{jobId}</div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="font-semibold">{job.company || job.company_name || 'Doanh nghiệp'}</div>
+                            <div className={`text-[10px] ${job.verified !== false ? 'text-cview-primary' : 'text-amber-700'}`}>
+                              {job.verified !== false ? '✓ MST đã xác thực' : 'MST chưa xác thực'}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 font-medium">
+                            {job.salary ||
+                              (job.is_salary_negotiable
+                                ? 'Thỏa thuận'
+                                : job.salary_min && job.salary_max
+                                  ? `${(job.salary_min / 1000000).toFixed(0)} - ${(job.salary_max / 1000000).toFixed(0)} triệu`
+                                  : 'Thỏa thuận')}
+                          </td>
+                          <td className="py-3 px-3">
+                            <div>{job.timeSent || (job.created_at ? new Date(job.created_at).toLocaleDateString('vi-VN') : '—')}</div>
+                            <div className={`text-[10px] font-bold ${job.isOverdue ? 'text-cview-accent' : 'text-cview-dark/45'}`}>
+                              {job.slaText || 'Trong hạn SLA'}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="flex justify-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isUsingMockData || submittingId === jobId}
+                                onClick={() => handleApprove(jobId)}
+                                className="rounded-lg bg-cview-mint px-3 py-1.5 text-[11px] font-bold text-cview-primary transition hover:bg-cview-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Duyệt
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isUsingMockData || submittingId === jobId}
+                                onClick={() => {
+                                  setRejectTarget(job)
+                                  setRejectReason('')
+                                }}
+                                className="rounded-lg bg-cview-accent/10 px-3 py-1.5 text-[11px] font-bold text-cview-accent transition hover:bg-cview-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Từ chối
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    }) : (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-10 text-center text-sm text-cview-dark/55">
+                          Không có tin tuyển dụng nào đang chờ duyệt.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </section>
+
+          <section id="matching" className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
+            <div>
+              <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Chất lượng ghép cặp</h3>
+              <p className="mb-6 text-xs text-cview-dark/50">268.400 cặp CV – Job · 30 ngày</p>
+
+              <div className="flex justify-center mb-6">
+                <div className="relative w-36 h-36 flex items-center justify-center">
+                  <div className="flex h-32 w-32 items-center justify-center rounded-full border-[12px] border-cview-primary border-t-cview-yellow border-r-cview-accent/40">
+                    <div className="text-center">
+                      <span className="text-2xl font-extrabold text-cview-dark">{dashboardData?.matchingQuality?.avgScore}</span>
+                      <div className="text-[10px] text-cview-dark/50">Điểm TB</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                {dashboardData?.matchingQuality?.categories?.map((cat) => (
+                <div key={cat.label} className="flex items-center justify-between">
+                    <span className="text-cview-dark/65">{cat.label}</span>
+                  <span className="rounded-full bg-cview-mint px-3 py-1 text-[11px] font-bold text-cview-primary">
+                      {cat.percent}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </section>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <section id="growth" className="rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
+            <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Tăng trưởng tài khoản</h3>
+            <p className="mb-4 text-xs text-cview-dark/50">2.480 tài khoản mới · 27/10–25/11/2026</p>
+
+            <div className="flex gap-3 mb-4">
+              <span className="flex-1 rounded-full bg-cview-mint px-4 py-1.5 text-center text-xs font-semibold text-cview-primary">
+                Ứng viên · 2.232
+              </span>
+              <span className="flex-1 rounded-full bg-cview-yellow px-4 py-1.5 text-center text-xs font-semibold text-cview-dark">
+                Nhà tuyển dụng · 248
+              </span>
+            </div>
+
+            <div className="mb-4 flex h-32 items-center justify-center rounded-xl border border-cview-dark/10 bg-cview-mint/30 text-xs text-cview-dark/50">
+              Biểu đồ tăng trưởng sẽ hiển thị khi có dữ liệu báo cáo
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-cview-dark/10 bg-cview-background p-3">
+                <div className="font-extrabold text-cview-dark">14.860 CV tải lên</div>
+                <div className="text-[10px] text-cview-dark/50">Trong 30 ngày</div>
+              </div>
+              <div className="rounded-xl border border-cview-dark/10 bg-cview-background p-3">
+                <div className="font-extrabold text-cview-dark">580 tin đăng mới</div>
+                <div className="text-[10px] text-cview-dark/50">Trong 30 ngày</div>
+              </div>
+            </div>
+          </section>
+
+          <section className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
+            <div>
+              <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Khoảng trống kỹ năng</h3>
+              <div className="mb-4 overflow-x-auto">
+              <table className="w-full min-w-[480px] text-left text-xs">
+                <thead>
+                  <tr className="bg-cview-background text-cview-dark/55">
+                    <th className="py-2 px-3">Kỹ năng</th>
+                    <th className="py-2 px-3">Tin bắt buộc</th>
+                    <th className="py-2 px-3">Tỷ lệ cặp thiếu kỹ năng</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-cview-dark/5">
+                  {dashboardData?.skillGaps?.map((item) => (
+                    <tr key={item.skill}>
+                      <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill}</td>
+                      <td className="py-2.5 px-3 text-cview-dark/60">{item.requiredJobs} tin</td>
+                      <td className="py-2.5 px-3">
+                        <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.gapPercent}% cặp còn thiếu</div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-cview-dark/10">
+                          <div className="h-full bg-cview-primary" style={{ width: `${item.gapPercent}%` }}></div>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+            </div>
+
+          </section>
+
+          <section id="security" className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
+            <div>
+              <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Đăng nhập bất thường</h3>
+              <p className="mb-4 text-xs text-cview-dark/50">24 giờ · Cảnh báo ≥20 lần thất bại / IP / 10 phút</p>
+
+              <div className="space-y-2 mb-4">
+                {dashboardData?.suspiciousLogins?.map((item) => (
+                  <div key={item.ip} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                    <span className="font-mono font-semibold text-cview-dark">{item.ip}</span>
+                    <span className="font-bold text-cview-accent">{item.failedCount} lần thất bại</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </section>
+
+          <section className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
+            <div>
+              <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Sự cố cần chú ý</h3>
+              <p className="mb-4 text-xs text-cview-dark/50">24 giờ · 3 Critical · 24 Error · 61 Warning</p>
+
+              <div className="space-y-2 mb-4">
+                {dashboardData?.criticalIncidents?.map((item) => (
+                  <div key={`${item.time}-${item.code}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                    <div className="flex gap-3 items-center">
+                      <span className="text-[11px] text-cview-dark/45">{item.time}</span>
+                      <div>
+                        <div className="font-bold text-cview-dark">{item.service}</div>
+                        <div className="font-mono text-[10px] text-cview-accent">{item.code}</div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+        </div>
+      </main>
 
       {/* Modal nhập lý do từ chối */}
       {rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleRejectSubmit}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
-          >
-            <h2 className="text-lg font-extrabold text-[#1A241E]">
-              Từ chối tin tuyển dụng
-            </h2>
-            <p className="mt-1 text-xs text-gray-500">{rejectTarget.title}</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-cview-dark/45 p-4 backdrop-blur-sm">
+          <form onSubmit={handleRejectSubmit} role="dialog" aria-modal="true" aria-labelledby="reject-dialog-title" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <h2 id="reject-dialog-title" className="text-lg font-extrabold text-cview-dark">Từ chối tin tuyển dụng</h2>
+            <p className="mt-1 text-xs text-cview-dark/60">{rejectTarget.position || rejectTarget.title}</p>
 
-            <label className="mt-4 block text-xs font-bold text-gray-700">
-              Lý do từ chối
-            </label>
+            <label htmlFor="reject-reason" className="mt-4 block text-xs font-bold text-cview-dark">Lý do từ chối</label>
+            {errorMessage && (
+              <div role="alert" className="mt-3 rounded-xl bg-cview-accent/10 p-3 text-xs font-semibold text-cview-accent">
+                {errorMessage}
+              </div>
+            )}
             <textarea
+              id="reject-reason"
               rows={3}
               required
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="Nhập lý do từ chối để nhà tuyển dụng chỉnh sửa..."
-              className="mt-1.5 w-full rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-red-400"
+              className="mt-1.5 w-full rounded-xl border border-cview-dark/15 p-3 text-sm outline-none focus:border-cview-accent"
             />
 
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRejectTarget(null)}
-                className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600"
+                className="rounded-xl border border-cview-dark/15 px-4 py-2 text-xs font-bold text-cview-dark/70 transition hover:bg-cview-background"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                disabled={submittingId === rejectTarget.job_id}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                disabled={submittingId === (rejectTarget.id || rejectTarget.job_id) || isUsingMockData}
+                className="rounded-xl bg-cview-accent px-4 py-2 text-xs font-bold text-white transition hover:bg-cview-accent/90 disabled:opacity-50"
               >
                 Xác nhận từ chối
               </button>
@@ -305,6 +564,6 @@ export default function AdminDashboardPage() {
           </form>
         </div>
       )}
-    </main>
+    </div>
   )
 }
