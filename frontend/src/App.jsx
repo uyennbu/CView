@@ -10,6 +10,7 @@ import RecruiterDashboardPage from './pages/RecruiterDashboardPage'
 import RecruiterPostJobPage from './pages/RecruiterPostJobPage'
 import AdminDashboardPage from './pages/AdminDashboardPage'
 import AdminModerationPage from './pages/AdminModerationPage'
+import AdminSecurityPage from './pages/AdminSecurityPage'
 import CandidateAccountPage from './pages/CandidateAccountPage'
 import CVAnalysisPage from './pages/CVAnalysisPage'
 import JobsPage from './pages/JobsPage'
@@ -40,6 +41,7 @@ function App() {
             <Route path="/recruiter/post-job" element={<RecruiterPostJobPage />} />
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
             <Route path="/admin/moderation" element={<AdminModerationPage />} />
+            <Route path="/admin/security" element={<AdminSecurityPage />} />
           </Routes>
         </div>
       </AuthProvider>
