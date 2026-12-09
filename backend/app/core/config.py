@@ -13,9 +13,11 @@ class Settings(BaseSettings):
     # PostgreSQL Database (VM3)
     POSTGRES_USER: str = "cview_user"
     POSTGRES_PASSWORD: str = "cview_password"
-    POSTGRES_HOST: str = "localhost"
+    POSTGRES_HOST: str = "127.0.0.1"
+    POSTGRES_DB: str = "Cview"
+    # POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
-    POSTGRES_DB: str = "cview_db"
+    # POSTGRES_DB: str = "cview_db"
     DATABASE_URL: str | None = None
 
     # JWT Security
