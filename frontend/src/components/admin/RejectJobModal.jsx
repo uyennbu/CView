@@ -1,11 +1,30 @@
 import { useEffect, useState } from 'react'
 
 const REJECT_REASON_GROUPS = [
-  'Nội dung JD chưa rõ ràng',
-  'Thông tin doanh nghiệp thiếu',
-  'Mức lương không hợp lệ',
-  'Nội dung trùng lặp / vi phạm',
-  'Lý do khác',
+  {
+    value: 'Nội dung & mô tả công việc',
+    hint: 'Ví dụ: mô tả chưa rõ, thiếu nhiệm vụ chính hoặc nội dung bị trùng lặp.',
+  },
+  {
+    value: 'Yêu cầu & điều kiện tuyển dụng',
+    hint: 'Ví dụ: yêu cầu chưa cụ thể, không phù hợp vị trí hoặc có điều kiện tuyển dụng không phù hợp.',
+  },
+  {
+    value: 'Thông tin doanh nghiệp & liên hệ',
+    hint: 'Ví dụ: thiếu thông tin doanh nghiệp, thông tin liên hệ hoặc dữ liệu xác thực chưa khớp.',
+  },
+  {
+    value: 'Lương, phúc lợi & địa điểm làm việc',
+    hint: 'Ví dụ: mức lương chưa hợp lệ, quyền lợi chưa rõ hoặc địa điểm làm việc không nhất quán.',
+  },
+  {
+    value: 'Tính xác thực & tuân thủ chính sách',
+    hint: 'Ví dụ: thông tin gây hiểu nhầm, nội dung vi phạm chính sách hoặc quy định hiện hành.',
+  },
+  {
+    value: 'Lý do khác',
+    hint: 'Chọn nhóm này nếu vấn đề chưa phù hợp với các nhóm phía trên.',
+  },
 ]
 
 export default function RejectJobModal({
@@ -16,7 +35,7 @@ export default function RejectJobModal({
   submittingId = null,
   errorMessage = '',
 }) {
-  const [reasonGroup, setReasonGroup] = useState(REJECT_REASON_GROUPS[0])
+  const [reasonGroup, setReasonGroup] = useState(REJECT_REASON_GROUPS[0].value)
   const [detailReason, setDetailReason] = useState('')
 
   const jobId = job ? job.id || job.job_id : null
@@ -25,6 +44,7 @@ export default function RejectJobModal({
   const isSubmitting = Boolean(job && submittingId === jobId)
   const trimmedDetail = detailReason.trim()
   const isDisabled = isUsingMockData || isSubmitting || !onSubmit
+  const selectedReasonGroup = REJECT_REASON_GROUPS.find((group) => group.value === reasonGroup)
 
   useEffect(() => {
     if (!job) return undefined
@@ -85,21 +105,25 @@ export default function RejectJobModal({
         {/* Dropdown Nhóm lý do */}
         <div className="mt-5">
           <label htmlFor="reject-reason-group" className="block text-xs font-extrabold text-cview-dark">
-            Nhóm lý do <span className="text-cview-accent">*</span>
+            Nhóm vấn đề <span className="text-cview-accent">*</span>
           </label>
           <select
             id="reject-reason-group"
+            aria-describedby="reject-reason-group-hint"
             value={reasonGroup}
             onChange={(e) => setReasonGroup(e.target.value)}
             disabled={isSubmitting}
             className="mt-2 w-full rounded-2xl border border-cview-dark/15 bg-white px-4 py-3 text-xs font-medium text-cview-dark outline-none focus:border-cview-primary"
           >
             {REJECT_REASON_GROUPS.map((group) => (
-              <option key={group} value={group}>
-                {group}
+              <option key={group.value} value={group.value}>
+                {group.value}
               </option>
             ))}
           </select>
+          <p id="reject-reason-group-hint" className="mt-2 text-[11px] leading-relaxed text-cview-dark/55">
+            {selectedReasonGroup?.hint}
+          </p>
         </div>
 
         {/* Textarea Lý do chi tiết */}
