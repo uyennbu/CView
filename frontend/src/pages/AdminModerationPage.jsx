@@ -122,8 +122,8 @@ function toCsvCell(value) {
 
 export default function AdminModerationPage() {
   const { user, isAuthenticated, loading } = useAuth()
-  // const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
-  const isAdmin = true
+  const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  // const isAdmin = true
 
   const stats = mockModerationStats
   const [jobsList, setJobsList] = useState(mockModerationStats.queueItems)
