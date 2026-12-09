@@ -688,6 +688,7 @@ export default function AdminModerationPage() {
       )}
       {rejectTarget && (
         <RejectJobModal
+          key={rejectTarget.id || rejectTarget.job_id}
           job={rejectTarget}
           onClose={() => {
             setRejectTarget(null)
