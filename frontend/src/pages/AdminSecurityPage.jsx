@@ -137,8 +137,8 @@ function toCsvCell(value) {
 
 export default function AdminSecurityPage() {
   const { user, isAuthenticated, loading } = useAuth()
-  //const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
-  const isAdmin = true
+  const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  // const isAdmin = true
 
   const [securityData, setSecurityData] = useState(mockSecurityData)
   const [isUsingMockData, setIsUsingMockData] = useState(true)

@@ -8,8 +8,8 @@ import RejectJobModal from '../components/admin/RejectJobModal'
 export default function AdminDashboardPage() {
   const location = useLocation()
   const { user, isAuthenticated, loading } = useAuth()
-  // const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
-  const isAdmin = true
+  const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  // const isAdmin = true
 
   const dashboardData = mockDashboardData
 
