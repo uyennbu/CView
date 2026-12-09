@@ -14,9 +14,10 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -377,3 +378,147 @@ class JobNotification(Base):
 
     candidate: Mapped["CandidateProfile"] = relationship("CandidateProfile")
     job_post: Mapped["JobPost"] = relationship("JobPost", lazy="joined")
+
+
+class Resume(Base):
+    """Bảng 17: resumes."""
+
+    __tablename__ = "resumes"
+
+    resume_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    candidate_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("candidate_profiles.candidate_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    candidate: Mapped["CandidateProfile"] = relationship("CandidateProfile")
+    skills: Mapped[list["ResumeSkill"]] = relationship(
+        "ResumeSkill", back_populates="resume", cascade="all, delete-orphan"
+    )
+    analyses: Mapped[list["CVAnalysis"]] = relationship(
+        "CVAnalysis", back_populates="resume", cascade="all, delete-orphan"
+    )
+
+
+class ResumeSkill(Base):
+    """Bảng 18: resume_skills."""
+
+    __tablename__ = "resume_skills"
+
+    resume_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("resumes.resume_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    skill_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("skills.skill_id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    years_experience: Mapped[Decimal | None] = mapped_column(
+        Numeric(3, 1), nullable=True
+    )
+    proficiency_level: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="MEDIUM"
+    )
+    confidence_score: Mapped[Decimal] = mapped_column(
+        Numeric(4, 3), nullable=False, default=Decimal("1.000")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    resume: Mapped["Resume"] = relationship("Resume", back_populates="skills")
+    skill: Mapped["Skill"] = relationship("Skill", lazy="joined")
+
+
+class CVAnalysis(Base):
+    """Bảng 23: cv_analyses."""
+
+    __tablename__ = "cv_analyses"
+
+    analysis_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    resume_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("resumes.resume_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    target_position_title: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+    target_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    target_domain_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("domains.domain_id", ondelete="SET NULL"), nullable=True
+    )
+    target_job_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    target_workplace_type: Mapped[str | None] = mapped_column(
+        String(20), nullable=True
+    )
+    target_min_salary: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    target_experience_years: Mapped[Decimal | None] = mapped_column(
+        Numeric(3, 1), nullable=True
+    )
+    target_job_level: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING")
+    total_jobs_scanned: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    matched_jobs_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    execution_time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    resume: Mapped["Resume"] = relationship("Resume", back_populates="analyses")
+    target_domain: Mapped["Domain | None"] = relationship("Domain", lazy="joined")
+    matched_results: Mapped[list["MatchedResult"]] = relationship(
+        "MatchedResult", back_populates="analysis", cascade="all, delete-orphan"
+    )
+
+
+class MatchedResult(Base):
+    """Bảng 24: matched_results."""
+
+    __tablename__ = "matched_results"
+    __table_args__ = (
+        UniqueConstraint("analysis_id", "job_post_id", name="uq_matched_results"),
+    )
+
+    match_id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, autoincrement=True
+    )
+    analysis_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("cv_analyses.analysis_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    job_post_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("job_posts.job_post_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    overall_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    skill_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    experience_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    education_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    missing_skills: Mapped[list | dict | None] = mapped_column(JSONB, nullable=True)
+    ai_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    analysis: Mapped["CVAnalysis"] = relationship(
+        "CVAnalysis", back_populates="matched_results"
+    )
+    job_post: Mapped["JobPost"] = relationship("JobPost", lazy="joined")
+
