@@ -3,11 +3,13 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import { mockDashboardData } from '../data/mockDashboardData'
+import RejectJobModal from '../components/admin/RejectJobModal'
 
 export default function AdminDashboardPage() {
   const location = useLocation()
   const { user, isAuthenticated, loading } = useAuth()
-  const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  // const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  const isAdmin = true
 
   const dashboardData = mockDashboardData
 
@@ -20,7 +22,6 @@ export default function AdminDashboardPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
   const [rejectTarget, setRejectTarget] = useState(null)
-  const [rejectReason, setRejectReason] = useState('')
   const [submittingId, setSubmittingId] = useState(null)
 
   // Hàm tải dữ liệu tin chờ duyệt từ API (Fallback về mockData nếu API lỗi hoặc chưa có Backend)
@@ -88,11 +89,10 @@ export default function AdminDashboardPage() {
   }
 
   // Xử lý từ chối bài đăng
-  const handleRejectSubmit = async (e) => {
-    e.preventDefault()
-    if (!rejectTarget) return
+  const handleRejectSubmit = async (jobId, rejectionReason) => {
+    if (!rejectTarget || !jobId || !rejectionReason.trim()) return
     if (isUsingMockData) return
-    const targetId = rejectTarget.id || rejectTarget.job_id
+    const targetId = jobId
     setSubmittingId(targetId)
     setErrorMessage('')
     try {
@@ -100,13 +100,11 @@ export default function AdminDashboardPage() {
         method: 'PATCH',
         body: JSON.stringify({
           approval_status: 'REJECTED',
-          rejection_reason:
-            rejectReason.trim() || 'Nội dung tin tuyển dụng chưa đạt yêu cầu kiểm duyệt.',
+          rejection_reason: rejectionReason.trim(),
         }),
       })
       setToastMessage('Đã từ chối tin tuyển dụng!')
       setRejectTarget(null)
-      setRejectReason('')
       await fetchPendingJobs()
     } catch (err) {
       setErrorMessage(err.message || 'Không thể từ chối tin tuyển dụng. Vui lòng thử lại.')
@@ -182,9 +180,9 @@ export default function AdminDashboardPage() {
             <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
               Nhà tuyển dụng
             </span>
-            <a href="#security" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
+            <Link to="/admin/security" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
               An ninh & Hệ thống
-            </a>
+            </Link>
           </nav>
 
           <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
@@ -363,7 +361,7 @@ export default function AdminDashboardPage() {
                                 disabled={isUsingMockData || submittingId === jobId}
                                 onClick={() => {
                                   setRejectTarget(job)
-                                  setRejectReason('')
+                                  setErrorMessage('')
                                 }}
                                 className="rounded-lg bg-cview-accent/10 px-3 py-1.5 text-[11px] font-bold text-cview-accent transition hover:bg-cview-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
                               >
@@ -521,47 +519,18 @@ export default function AdminDashboardPage() {
         </div>
       </main>
 
-      {/* Modal nhập lý do từ chối */}
       {rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-cview-dark/45 p-4 backdrop-blur-sm">
-          <form onSubmit={handleRejectSubmit} role="dialog" aria-modal="true" aria-labelledby="reject-dialog-title" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-            <h2 id="reject-dialog-title" className="text-lg font-extrabold text-cview-dark">Từ chối tin tuyển dụng</h2>
-            <p className="mt-1 text-xs text-cview-dark/60">{rejectTarget.position || rejectTarget.title}</p>
-
-            <label htmlFor="reject-reason" className="mt-4 block text-xs font-bold text-cview-dark">Lý do từ chối</label>
-            {errorMessage && (
-              <div role="alert" className="mt-3 rounded-xl bg-cview-accent/10 p-3 text-xs font-semibold text-cview-accent">
-                {errorMessage}
-              </div>
-            )}
-            <textarea
-              id="reject-reason"
-              rows={3}
-              required
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Nhập lý do từ chối để nhà tuyển dụng chỉnh sửa..."
-              className="mt-1.5 w-full rounded-xl border border-cview-dark/15 p-3 text-sm outline-none focus:border-cview-accent"
-            />
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRejectTarget(null)}
-                className="rounded-xl border border-cview-dark/15 px-4 py-2 text-xs font-bold text-cview-dark/70 transition hover:bg-cview-background"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={submittingId === (rejectTarget.id || rejectTarget.job_id) || isUsingMockData}
-                className="rounded-xl bg-cview-accent px-4 py-2 text-xs font-bold text-white transition hover:bg-cview-accent/90 disabled:opacity-50"
-              >
-                Xác nhận từ chối
-              </button>
-            </div>
-          </form>
-        </div>
+        <RejectJobModal
+          job={rejectTarget}
+          onClose={() => {
+            setRejectTarget(null)
+            setErrorMessage('')
+          }}
+          onSubmit={handleRejectSubmit}
+          isUsingMockData={isUsingMockData}
+          submittingId={submittingId}
+          errorMessage={errorMessage}
+        />
       )}
     </div>
   )

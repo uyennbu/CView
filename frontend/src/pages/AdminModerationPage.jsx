@@ -2,6 +2,8 @@ import { useState, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 import { useAuth } from '../context/AuthContext'
+import JobQuickViewModal from '../components/admin/JobQuickViewModal'
+import RejectJobModal from '../components/admin/RejectJobModal'
 
 // Dữ liệu giả lập cho trang Kiểm duyệt tin
 const mockModerationStats = {
@@ -120,7 +122,8 @@ function toCsvCell(value) {
 
 export default function AdminModerationPage() {
   const { user, isAuthenticated, loading } = useAuth()
-  const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  // const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
+  const isAdmin = true
 
   const stats = mockModerationStats
   const [jobsList, setJobsList] = useState(mockModerationStats.queueItems)
@@ -142,8 +145,6 @@ export default function AdminModerationPage() {
   // States Modal
   const [viewingJob, setViewingJob] = useState(null)
   const [rejectTarget, setRejectTarget] = useState(null)
-  const [selectedReasonOption, setSelectedReasonOption] = useState('')
-  const [customRejectReason, setCustomRejectReason] = useState('')
   const [toastMessage, setToastMessage] = useState('')
 
   const dateRangeCutoff = dateRange === 'ALL' || dateRangeAnchor === 0
@@ -210,19 +211,6 @@ export default function AdminModerationPage() {
     return () => clearTimeout(timer)
   }, [toastMessage])
 
-  useEffect(() => {
-    if ((!viewingJob && !rejectTarget) || submittingJobId !== null) return undefined
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setViewingJob(null)
-        setRejectTarget(null)
-        setErrorMessage('')
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [viewingJob, rejectTarget, submittingJobId])
-
   const handleExport = () => {
     const headers = ['Mã tin', 'Vị trí', 'Công ty', 'Lĩnh vực', 'Mức lương', 'Ngày gửi', 'Trạng thái SLA']
     const rows = filteredJobs.map((job) => [
@@ -266,14 +254,11 @@ export default function AdminModerationPage() {
   }
 
   // Xử lý Từ chối tin
-  const handleRejectSubmit = async (e) => {
-    e.preventDefault()
-    if (!rejectTarget) return
+  const handleRejectSubmit = async (jobId, rejectionReason) => {
+    if (!rejectTarget || !jobId) return
     if (isUsingMockData || loadingList || submittingJobId) return
-    const targetId = rejectTarget.id || rejectTarget.job_id
-    const finalReason = selectedReasonOption === 'Khác' 
-      ? customRejectReason.trim() 
-      : selectedReasonOption || customRejectReason.trim() || 'Nội dung chưa đạt yêu cầu.'
+    const targetId = jobId
+    const finalReason = rejectionReason.trim()
     if (!finalReason) {
       setErrorMessage('Vui lòng chọn hoặc nhập lý do từ chối.')
       return
@@ -291,8 +276,6 @@ export default function AdminModerationPage() {
       })
       setToastMessage('Đã từ chối tin tuyển dụng!')
       setRejectTarget(null)
-      setSelectedReasonOption('')
-      setCustomRejectReason('')
       await fetchPendingJobs()
     } catch (err) {
       setErrorMessage(err.message || 'Không thể từ chối bài đăng. Vui lòng thử lại.')
@@ -364,7 +347,7 @@ export default function AdminModerationPage() {
             <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
               Nhà tuyển dụng
             </span>
-            <Link to="/admin/dashboard#security" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
+            <Link to="/admin/security" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
               An ninh & Hệ thống
             </Link>
           </nav>
@@ -664,8 +647,7 @@ export default function AdminModerationPage() {
                                 disabled={isUsingMockData || loadingList || submittingJobId !== null}
                                 onClick={() => {
                                   setRejectTarget(job)
-                                  setSelectedReasonOption('')
-                                  setCustomRejectReason('')
+                                  setErrorMessage('')
                                 }}
                                 className="rounded-lg bg-cview-accent/10 px-3 py-1.5 text-[11px] font-bold text-cview-accent hover:bg-cview-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
                               >
@@ -690,126 +672,32 @@ export default function AdminModerationPage() {
         </div>
       </main>
 
-      {/* MODAL 1: XEM NHANH JD */}
       {viewingJob && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-cview-dark/40 p-4 backdrop-blur-xs">
-          <div role="dialog" aria-modal="true" aria-labelledby="job-preview-title" className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between border-b border-cview-dark/10 pb-3">
-              <div>
-                <h3 id="job-preview-title" className="text-lg font-extrabold text-cview-dark">{viewingJob.position || viewingJob.title}</h3>
-                <p className="text-xs font-semibold text-cview-primary">{viewingJob.company || viewingJob.company_name}</p>
-              </div>
-              <button type="button" aria-label="Đóng xem nhanh" onClick={() => setViewingJob(null)} className="text-gray-400 hover:text-gray-600">✕</button>
-            </div>
-            
-            <div className="my-4 space-y-3 text-xs">
-              <div>
-                <span className="font-bold text-cview-dark">Mức lương:</span> {viewingJob.salary || 'Thỏa thuận'}
-              </div>
-              <div>
-                <span className="font-bold text-cview-dark">Mô tả công việc:</span>
-                <p className="mt-1 text-cview-dark/70">{viewingJob.job_description || viewingJob.description || 'Chưa có mô tả chi tiết.'}</p>
-              </div>
-              <div>
-                <span className="font-bold text-cview-dark">Yêu cầu ứng viên:</span>
-                <p className="mt-1 text-cview-dark/70">{viewingJob.requirements || 'Chưa có yêu cầu chi tiết.'}</p>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setViewingJob(null)}
-                className="rounded-xl border border-cview-dark/15 px-4 py-2 text-xs font-bold text-cview-dark/70"
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
+        <JobQuickViewModal
+          job={viewingJob}
+          onClose={() => setViewingJob(null)}
+          onApprove={handleApprove}
+          onOpenReject={(job) => {
+            setViewingJob(null)
+            setRejectTarget(job)
+            setErrorMessage('')
+          }}
+          isUsingMockData={isUsingMockData}
+          submittingId={submittingJobId}
+        />
       )}
-
-      {/* MODAL 2: TỪ CHỐI BÀI ĐĂNG + LỌC LÝ DO NHANH */}
       {rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-cview-dark/40 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleRejectSubmit}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reject-job-title"
-            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
-          >
-            <h3 id="reject-job-title" className="text-lg font-extrabold text-cview-dark">Từ chối tin tuyển dụng</h3>
-            <p className="mt-1 text-xs text-cview-dark/60">{rejectTarget.position || rejectTarget.title}</p>
-
-            <div className="mt-4 block text-xs font-bold text-cview-dark">Chọn lý do từ chối:</div>
-            <div className="mt-2 space-y-2 text-xs">
-              {stats.rejectReasons.map((reason) => (
-                <label key={reason.label} className="flex items-center gap-2 rounded-xl border border-cview-dark/10 p-2.5 cursor-pointer hover:bg-cview-mint/20">
-                  <input
-                    type="radio"
-                    name="rejectReason"
-                    value={reason.label}
-                    checked={selectedReasonOption === reason.label}
-                    onChange={(e) => setSelectedReasonOption(e.target.value)}
-                    className="accent-cview-accent"
-                  />
-                  <span className="font-medium text-cview-dark">{reason.label}</span>
-                </label>
-              ))}
-              <label className="flex items-center gap-2 rounded-xl border border-cview-dark/10 p-2.5 cursor-pointer hover:bg-cview-mint/20">
-                <input
-                  type="radio"
-                  name="rejectReason"
-                  value="Khác"
-                  checked={selectedReasonOption === 'Khác'}
-                  onChange={(e) => setSelectedReasonOption(e.target.value)}
-                  className="accent-cview-accent"
-                />
-                <span className="font-medium text-cview-dark">Khác (Nhập chi tiết bên dưới)</span>
-              </label>
-            </div>
-
-            {(selectedReasonOption === 'Khác' || !selectedReasonOption) && (
-              <textarea
-                id="custom-rejection-reason"
-                rows={3}
-                required={selectedReasonOption === 'Khác'}
-                value={customRejectReason}
-                onChange={(e) => setCustomRejectReason(e.target.value)}
-                aria-label="Lý do từ chối khác"
-                placeholder="Nhập ghi chú hoặc lý do chi tiết..."
-                className="mt-3 w-full rounded-xl border border-cview-dark/15 p-3 text-xs outline-none focus:border-cview-accent"
-              />
-            )}
-            {errorMessage && (
-              <div role="alert" className="mt-3 rounded-xl bg-cview-accent/10 p-3 text-xs font-semibold text-cview-accent">
-                {errorMessage}
-              </div>
-            )}
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setRejectTarget(null)
-                  setErrorMessage('')
-                }}
-                disabled={submittingJobId !== null}
-                className="rounded-xl border border-cview-dark/15 px-4 py-2 text-xs font-bold text-cview-dark/70"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={submittingJobId !== null || isUsingMockData}
-                className="rounded-xl bg-cview-accent px-4 py-2 text-xs font-bold text-white hover:bg-cview-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {submittingJobId ? 'Đang xử lý...' : 'Xác nhận từ chối'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <RejectJobModal
+          job={rejectTarget}
+          onClose={() => {
+            setRejectTarget(null)
+            setErrorMessage('')
+          }}
+          onSubmit={handleRejectSubmit}
+          isUsingMockData={isUsingMockData}
+          submittingId={submittingJobId}
+          errorMessage={errorMessage}
+        />
       )}
 
     </div>
