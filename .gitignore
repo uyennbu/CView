@@ -23,6 +23,9 @@ frontend/.env
 backend/uploads/*
 !backend/uploads/.gitkeep
 
+# ML Model artifacts
+*.joblib
+
 # Frontend / Node
 node_modules/
 frontend/dist/
@@ -36,4 +39,5 @@ frontend/build/
 .DS_Store
 Thumbs.db
 note.md
-database/02_seed_data.sql
+
+*.md
