@@ -23,6 +23,7 @@ export default function JobQuickViewModal({
   onOpenReject,
   isUsingMockData = false,
   submittingId = null,
+  errorMessage = '',
 }) {
   const jobId = job ? job.id || job.job_id : null
   const isSubmitting = Boolean(job && submittingId === jobId)
@@ -62,6 +63,12 @@ export default function JobQuickViewModal({
     ? createdAt.toLocaleString('vi-VN')
     : 'Chưa có dữ liệu')
 
+  const handleApprove = async () => {
+    if (!onApprove || !jobId || isSubmitting) return
+    const approved = await onApprove(jobId)
+    if (approved) onClose()
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-cview-dark/45 p-4 backdrop-blur-xs">
       <div
@@ -78,6 +85,7 @@ export default function JobQuickViewModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSubmitting}
             className="shrink-0 rounded-full bg-amber-50 px-4 py-1.5 text-xs font-bold text-cview-dark transition hover:bg-amber-100"
           >
             Đóng ✕
@@ -152,15 +160,18 @@ export default function JobQuickViewModal({
           </p>
         </div>
 
+        {errorMessage && (
+          <div role="alert" className="mt-4 rounded-xl bg-cview-accent/10 p-3 text-xs font-semibold text-cview-accent">
+            {errorMessage}
+          </div>
+        )}
+
         {/* Cụm nút hành động */}
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
             disabled={isUsingMockData || isSubmitting || !onApprove}
-            onClick={() => {
-              onApprove(jobId)
-              onClose()
-            }}
+            onClick={handleApprove}
             className="rounded-full bg-cview-primary px-5 py-3 text-xs font-bold text-white transition hover:bg-cview-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? 'Đang xử lý...' : '✓ Duyệt tin'}

@@ -236,7 +236,7 @@ export default function AdminModerationPage() {
 
   // Xử lý Duyệt tin
   const handleApprove = async (jobId) => {
-    if (isUsingMockData || loadingList || submittingJobId) return
+    if (isUsingMockData || loadingList || submittingJobId) return false
     setSubmittingJobId(jobId)
     setErrorMessage('')
     try {
@@ -246,8 +246,10 @@ export default function AdminModerationPage() {
       })
       setToastMessage('Đã duyệt bài đăng tuyển dụng thành công!')
       await fetchPendingJobs()
+      return true
     } catch (err) {
       setErrorMessage(err.message || 'Không thể duyệt bài đăng. Vui lòng thử lại.')
+      return false
     } finally {
       setSubmittingJobId(null)
     }
@@ -423,7 +425,7 @@ export default function AdminModerationPage() {
               </button>
             </div>
           </div>
-          {errorMessage && !rejectTarget && (
+          {errorMessage && !rejectTarget && !viewingJob && (
             <div role="alert" className="mb-5 rounded-2xl border border-cview-accent/25 bg-cview-accent/5 p-4 text-sm font-semibold text-cview-dark">
               {errorMessage}
             </div>
@@ -675,7 +677,10 @@ export default function AdminModerationPage() {
       {viewingJob && (
         <JobQuickViewModal
           job={viewingJob}
-          onClose={() => setViewingJob(null)}
+          onClose={() => {
+            setViewingJob(null)
+            setErrorMessage('')
+          }}
           onApprove={handleApprove}
           onOpenReject={(job) => {
             setViewingJob(null)
@@ -684,6 +689,7 @@ export default function AdminModerationPage() {
           }}
           isUsingMockData={isUsingMockData}
           submittingId={submittingJobId}
+          errorMessage={errorMessage}
         />
       )}
       {rejectTarget && (
