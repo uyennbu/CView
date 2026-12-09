@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ResumeSkillResponse(BaseModel):
@@ -95,6 +95,39 @@ class CVAnalysisCreateRequest(BaseModel):
         le=100,
         description="Số lượng tin tuyển dụng phù hợp tối đa trả về (<= 100)",
     )
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "resume_id": "00000000-0000-0000-0000-000000000000",
+                "top_k": 20,
+            }
+        }
+    }
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_empty_targets(cls, data):
+        """Chuyển các giá trị rỗng / 0 / placeholder Swagger thành None để phân tích toàn bộ job."""
+        if not isinstance(data, dict):
+            return data
+        cleaned = dict(data)
+        for str_field in (
+            "target_position_title",
+            "target_city",
+            "target_job_type",
+            "target_workplace_type",
+            "target_job_level",
+        ):
+            val = cleaned.get(str_field)
+            if isinstance(val, str) and (not val.strip() or val.strip().lower() == "string"):
+                cleaned[str_field] = None
+        if cleaned.get("target_domain_id") in (0, "0", "", None):
+            cleaned["target_domain_id"] = None
+        for num_field in ("target_min_salary", "target_experience_years"):
+            if cleaned.get(num_field) == "":
+                cleaned[num_field] = None
+        return cleaned
 
 
 class CVEvaluationLLMResponse(BaseModel):
