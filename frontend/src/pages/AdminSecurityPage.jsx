@@ -4,129 +4,24 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import IncidentDetailModal from '../components/admin/IncidentDetailModal'
 
-const mockSecurityData = {
-  header: {
-    lastUpdated: '25/11/2026 · 10:30 (UTC+7)',
-  },
+const emptySecurityData = {
+  header: { lastUpdated: '' },
   topCards: {
-    activeSessions: 1348,
-    loginSuccessRate: 94.6,
-    avgLatencyMs: 184,
-    criticalErrors: 3,
+    activeSessions: 0,
+    loginSuccessRate: 100,
+    avgLatencyMs: 0,
+    criticalErrors: 0,
   },
   sessionAndLogin: {
-    authenticatedCount: 1024,
-    anonymousCount: 324,
-    breakdown: [
-      { type: 'LOGIN_SUCCESS', label: 'Đăng nhập thành công', count: 9840, percent: 94.6, color: 'bg-cview-primary' },
-      { type: 'LOGIN_FAILED', label: 'Đăng nhập thất bại', count: 480, percent: 4.6, color: 'bg-amber-500' },
-      { type: 'ACCOUNT_LOCKED', label: 'Tài khoản bị khóa', count: 80, percent: 0.8, color: 'bg-cview-accent' },
-    ],
+    authenticatedCount: 0,
+    anonymousCount: 0,
+    breakdown: [],
   },
-  apiLatency: {
-    avgMs: 184,
-    p95Ms: 420,
-    timeline: [
-      { time: '12h', ms: 140 },
-      { time: '15h', ms: 156 },
-      { time: '18h', ms: 164 },
-      { time: '21h', ms: 180 },
-      { time: '00h', ms: 220 },
-      { time: '03h', ms: 198 },
-      { time: '06h', ms: 230 },
-      { time: '09h', ms: 184 },
-    ],
-  },
-  suspiciousIps: [
-    { ip: '198.51.100.24', failedCount: 64, lastAttempt: '5 phút trước', blocked: false },
-    { ip: '203.0.113.18', failedCount: 38, lastAttempt: '18 phút trước', blocked: false },
-    { ip: '192.0.2.42', failedCount: 27, lastAttempt: '42 phút trước', blocked: false },
-  ],
-  endpointLatencies: [
-    { method: 'GET', path: '/jobs/search', ms: 156 },
-    { method: 'POST', path: '/cv/analyze', ms: 420 },
-    { method: 'POST', path: '/auth/login', ms: 118 },
-    { method: 'PATCH', path: '/jobs/{id}/moderation', ms: 186 },
-  ],
-  serviceErrors: [
-    { service: 'AUTH_SERVICE', warning: 18, error: 6, critical: 0 },
-    { service: 'CV_PARSER', warning: 20, error: 9, critical: 1 },
-    { service: 'MATCHING_ENGINE', warning: 15, error: 7, critical: 2 },
-    { service: 'JOB_MODERATION', warning: 8, error: 2, critical: 0 },
-  ],
-  incidentLogs: [
-    {
-      id: 'INC-9021',
-      traceId: 'tr-8f92a1c4-match',
-      time: '10:24',
-      date: '25/11',
-      severity: 'CRITICAL',
-      service: 'MATCHING_ENGINE',
-      errorCode: 'MATCH_TIMEOUT',
-      message: 'Tác vụ ghép cặp vượt giới hạn thời gian xử lý.',
-      resolved: false,
-      stackTrace: `TimeoutError: Scoring pipeline exceeded 5000ms threshold
-  at SemanticRanker.computeSimilarity (app/services/matching/ranker.py:142)
-  at HybridPipeline.rankCandidates (app/services/matching/pipeline.py:89)
-  at async Post /cv/analyze (app/api/v1/endpoints/matching.py:54)`,
-    },
-    {
-      id: 'INC-9020',
-      traceId: 'tr-3b71e9d0-parse',
-      time: '10:19',
-      date: '25/11',
-      severity: 'ERROR',
-      service: 'CV_PARSER',
-      errorCode: 'CV_PARSE_FAILED',
-      message: 'Không thể trích xuất văn bản từ CV được tải lên.',
-      resolved: false,
-      stackTrace: `PDFSyntaxError: Encrypted or corrupted PDF stream (EOF marker not found)
-  at PyMuPDFExtractor.extractText (app/services/parser/pdf_reader.py:67)
-  at CVParserWorker.processUpload (app/workers/cv_worker.py:112)`,
-    },
-    {
-      id: 'INC-9019',
-      traceId: 'tr-1c40d2a8-auth',
-      time: '10:14',
-      date: '25/11',
-      severity: 'WARNING',
-      service: 'AUTH_SERVICE',
-      errorCode: 'RATE_LIMIT_WARN',
-      message: 'Phát hiện nhiều lần đăng nhập thất bại từ cùng IP.',
-      resolved: false,
-      stackTrace: `RateLimitWarning: IP 198.51.100.24 reached 20 failed login attempts in 10m window
-  at LoginRateLimiter.checkAttempt (app/core/security/rate_limit.py:45)
-  at AuthController.login (app/api/v1/endpoints/auth.py:78)`,
-    },
-    {
-      id: 'INC-9018',
-      traceId: 'tr-9a55f0b2-pool',
-      time: '09:52',
-      date: '25/11',
-      severity: 'CRITICAL',
-      service: 'MATCHING_ENGINE',
-      errorCode: 'MATCH_POOL_EXHAUSTED',
-      message: 'Hàng đợi tác vụ ghép cặp vượt ngưỡng tài nguyên.',
-      resolved: false,
-      stackTrace: `ResourceExhaustedError: Worker pool queue size (256/256) full
-  at InferencePool.acquire (app/services/matching/pool.py:34)
-  at async BatchMatcher.run (app/services/matching/batch.py:101)`,
-    },
-    {
-      id: 'INC-9017',
-      traceId: 'tr-6e12c8f9-mem',
-      time: '08:43',
-      date: '25/11',
-      severity: 'CRITICAL',
-      service: 'CV_PARSER',
-      errorCode: 'CV_MEMORY_LIMIT',
-      message: 'Tiến trình phân tích CV vượt giới hạn bộ nhớ.',
-      resolved: false,
-      stackTrace: `MemoryError: OCR fallback allocated 1.8GB exceeding 1.5GB container limit
-  at TesseractFallback.runOCR (app/services/parser/ocr.py:93)
-  at CVParserWorker.processUpload (app/workers/cv_worker.py:128)`,
-    },
-  ],
+  apiLatency: { avgMs: 0, p95Ms: 0, timeline: [] },
+  suspiciousIps: [],
+  endpointLatencies: [],
+  serviceErrors: [],
+  incidentLogs: [],
 }
 
 function toCsvCell(value) {
@@ -140,8 +35,8 @@ export default function AdminSecurityPage() {
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
   // const isAdmin = true
 
-  const [securityData, setSecurityData] = useState(mockSecurityData)
-  const [isUsingMockData, setIsUsingMockData] = useState(true)
+  const [securityData, setSecurityData] = useState(emptySecurityData)
+  const [isUsingMockData, setIsUsingMockData] = useState(false)
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
@@ -161,7 +56,7 @@ export default function AdminSecurityPage() {
     setLoadingData(true)
     setErrorMessage('')
     try {
-      const res = await apiRequest('/admin/security/overview')
+      const res = await apiRequest('/statistics/admin/security')
       if (res && res.topCards) {
         setSecurityData(res)
         setIsUsingMockData(false)
@@ -169,11 +64,11 @@ export default function AdminSecurityPage() {
       } else {
         throw new Error('Dữ liệu giám sát không hợp lệ.')
       }
-    } catch {
-      setSecurityData(mockSecurityData)
-      setIsUsingMockData(true)
+    } catch (err) {
+      setSecurityData(emptySecurityData)
+      setIsUsingMockData(false)
       setLastUpdated(null)
-      setErrorMessage('Không thể kết nối máy chủ giám sát. Đang hiển thị dữ liệu mẫu.')
+      setErrorMessage(err?.message || 'Không thể kết nối máy chủ giám sát.')
     } finally {
       setLoadingData(false)
     }
