@@ -343,12 +343,21 @@ export default function AdminModerationPage() {
             <Link to="/admin/moderation" aria-current="page" className="shrink-0 rounded-xl bg-cview-primary px-4 py-2.5 text-sm font-bold !text-white lg:flex lg:w-full lg:items-center lg:py-3">
               Kiểm duyệt tin
             </Link>
-            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+            
+            <Link
+              to="/admin/candidates"
+              className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
+            >
               Ứng viên
-            </span>
-            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+            </Link>
+
+            <Link
+              to="/admin/recruiters"
+              className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
+            >
               Nhà tuyển dụng
-            </span>
+            </Link>
+
             <Link to="/admin/security" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
               An ninh & Hệ thống
             </Link>
