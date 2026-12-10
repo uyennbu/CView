@@ -5,6 +5,7 @@ from decimal import Decimal
 import logging
 from pathlib import Path
 import sys
+import threading
 import time
 import types
 from typing import Any, Optional
@@ -42,6 +43,8 @@ class SkillKnowledgeGraphEngine:
         self.skill_adj: dict[str, dict[str, float]] = defaultdict(dict)
         self.gbdt_model = None
         self.embed_model = None
+        self._emb_cache_lock = threading.Lock()
+        self._job_emb_cache: dict[tuple[str, int], tuple[np.ndarray, np.ndarray]] = {}
         self._load_artifacts()
 
     def _register_legacy_pickle_aliases(self) -> None:
@@ -105,6 +108,49 @@ class SkillKnowledgeGraphEngine:
             texts, show_progress_bar=False, normalize_embeddings=True
         )
 
+    def _encode_jobs_cached(
+        self,
+        jobs: list[dict[str, Any]],
+        job_texts: list[str],
+        job_titles: list[str],
+    ) -> tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        """Cache embedding của job theo (job_post_id, hash) để tránh encode lại khi nhiều user cùng gọi."""
+        if self.embed_model is None or not jobs:
+            return None, None
+
+        keys = [(str(j["job_post_id"]), hash(txt)) for j, txt in zip(jobs, job_texts)]
+        missing_indices: list[int] = []
+        cached_pairs: list[Optional[tuple[np.ndarray, np.ndarray]]] = [None] * len(jobs)
+
+        with self._emb_cache_lock:
+            for idx, key in enumerate(keys):
+                hit = self._job_emb_cache.get(key)
+                if hit is not None:
+                    cached_pairs[idx] = hit
+                else:
+                    missing_indices.append(idx)
+
+        if missing_indices:
+            miss_texts = [job_texts[i] for i in missing_indices]
+            miss_titles = [job_titles[i] for i in missing_indices]
+            new_embs = self._encode_texts(miss_texts)
+            new_title_embs = self._encode_texts(miss_titles)
+            if new_embs is not None and new_title_embs is not None:
+                with self._emb_cache_lock:
+                    if len(self._job_emb_cache) > 5000:
+                        self._job_emb_cache.clear()
+                    for pos, orig_idx in enumerate(missing_indices):
+                        pair = (new_embs[pos], new_title_embs[pos])
+                        self._job_emb_cache[keys[orig_idx]] = pair
+                        cached_pairs[orig_idx] = pair
+
+        if any(p is None for p in cached_pairs):
+            return self._encode_texts(job_texts), self._encode_texts(job_titles)
+
+        job_embs = np.vstack([p[0] for p in cached_pairs])  # type: ignore[index]
+        title_embs = np.vstack([p[1] for p in cached_pairs])  # type: ignore[index]
+        return job_embs, title_embs
+
     def rank_jobs(
         self,
         cv_text: str,
@@ -142,8 +188,7 @@ class SkillKnowledgeGraphEngine:
         bm25_ranks[bm25_order] = np.arange(1, M_job + 1)
         bm25_norm = (bm25_scores - bm25_scores.min()) / (bm25_scores.max() - bm25_scores.min() + 1e-8)
 
-        job_embs = self._encode_texts(job_texts)
-        job_title_embs = self._encode_texts(job_titles)
+        job_embs, job_title_embs = self._encode_jobs_cached(jobs, job_texts, job_titles)
         cv_emb = self._encode_texts([cv_text])
 
         if job_embs is not None and cv_emb is not None:
@@ -276,13 +321,16 @@ class SkillKnowledgeGraphEngine:
 
 
 _engine_instance: Optional[SkillKnowledgeGraphEngine] = None
+_engine_lock = threading.Lock()
 
 
 def get_matching_engine() -> SkillKnowledgeGraphEngine:
-    """Trả về singleton SkillKnowledgeGraphEngine (khởi tạo 1 lần duy nhất)."""
+    """Trả về thread-safe singleton SkillKnowledgeGraphEngine (Double-Checked Locking)."""
     global _engine_instance
     if _engine_instance is None:
-        _engine_instance = SkillKnowledgeGraphEngine()
+        with _engine_lock:
+            if _engine_instance is None:
+                _engine_instance = SkillKnowledgeGraphEngine()
     return _engine_instance
 
 

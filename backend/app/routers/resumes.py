@@ -4,6 +4,7 @@ from pathlib import Path
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import settings
@@ -165,8 +166,8 @@ async def upload_cv(
     file_bytes = await file.read()
     safe_name = validate_pdf_upload(file.filename, file_bytes)
 
-    parsed = parse_resume_pdf(file_bytes)
-    file_url, file_size = save_pdf_file(file_bytes)
+    parsed = await run_in_threadpool(parse_resume_pdf, file_bytes)
+    file_url, file_size = await run_in_threadpool(save_pdf_file, file_bytes)
     resume_title = (title.strip() if title and title.strip() else Path(safe_name).stem)[:150]
 
     resume = Resume(

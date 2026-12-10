@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 import time
 from typing import Any, Optional
 
@@ -9,25 +10,30 @@ from app.core.config import settings
 
 _llm_client = None
 _llm_initialized = False
+_llm_lock = threading.Lock()
 
 
 def get_llm_client():
-    """Khởi tạo singleton DeepSeek OpenAI client nếu DEEPSEEK_API_KEY đã cấu hình."""
+    """Khởi tạo thread-safe singleton DeepSeek OpenAI client với Double-Checked Locking."""
     global _llm_client, _llm_initialized
     if _llm_initialized:
         return _llm_client
-    _llm_initialized = True
-    api_key = (settings.DEEPSEEK_API_KEY or "").strip()
-    if not api_key:
-        _llm_client = None
-        return None
-    try:
-        from openai import OpenAI
+    with _llm_lock:
+        if _llm_initialized:
+            return _llm_client
+        api_key = (settings.DEEPSEEK_API_KEY or "").strip()
+        if not api_key:
+            _llm_client = None
+            _llm_initialized = True
+            return None
+        try:
+            from openai import OpenAI
 
-        _llm_client = OpenAI(api_key=api_key, base_url=settings.DEEPSEEK_BASE_URL)
-    except Exception:
-        _llm_client = None
-    return _llm_client
+            _llm_client = OpenAI(api_key=api_key, base_url=settings.DEEPSEEK_BASE_URL)
+        except Exception:
+            _llm_client = None
+        _llm_initialized = True
+        return _llm_client
 
 
 def _safe_parse_json(content: str) -> Optional[dict]:
