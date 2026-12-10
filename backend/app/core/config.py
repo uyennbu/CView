@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "uploads/resumes"
     MAX_UPLOAD_SIZE_BYTES: int = 10_485_760
 
+    # AI Matching Engine & DeepSeek LLM
+    ML_MODELS_DIR: str = "app/ml_models"
+    DEEPSEEK_API_KEY: str = ""
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-chat"
+
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"),
         env_file_encoding="utf-8",

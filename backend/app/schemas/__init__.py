@@ -45,6 +45,16 @@ from app.schemas.notifications import (
     NotificationListResponse,
     UnreadCountResponse,
 )
+from app.schemas.resumes import (
+    CVAnalysisCreateRequest,
+    CVAnalysisResponse,
+    CVEvaluationLLMResponse,
+    JobExplanationResponse,
+    MatchedJobResultResponse,
+    ResumeResponse,
+    ResumeSkillResponse,
+    ResumeUploadResponse,
+)
 
 __all__ = [
     "LoginRequest",
@@ -82,4 +92,12 @@ __all__ = [
     "MarkAllNotificationsReadResponse",
     "CreateOtherNotificationRequest",
     "CreateJobNotificationRequest",
+    "ResumeSkillResponse",
+    "ResumeResponse",
+    "ResumeUploadResponse",
+    "CVAnalysisCreateRequest",
+    "CVEvaluationLLMResponse",
+    "MatchedJobResultResponse",
+    "CVAnalysisResponse",
+    "JobExplanationResponse",
 ]
