@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import Navbar from './components/Navbar'
+import SessionExpiredAlert from './components/SessionExpiredAlert'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
@@ -28,6 +29,7 @@ function App() {
       <AuthProvider>
         <div className="cview-page-background text-cview-dark min-h-screen">
           <HeaderNavbar />
+          <SessionExpiredAlert />
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/cv-analysis" element={<CVAnalysisPage />} />

@@ -29,7 +29,9 @@ export default function CVAnalysisPage() {
       const analyzeRes = await analyzeResume(uploadRes.resume.resume_id, { top_k: 20 })
       setAnalysisResult(analyzeRes)
     } catch (err) {
-      setError(err.message || 'Không thể phân tích CV. Vui lòng thử lại.')
+      if (!err?.isSessionExpired) {
+        setError(err.message || 'Không thể phân tích CV. Vui lòng thử lại.')
+      }
     } finally {
       setIsLoading(false)
     }

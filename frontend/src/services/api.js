@@ -25,6 +25,16 @@ export async function apiRequest(endpoint, options = {}) {
   if (!response.ok) {
     const errorDetail = (data && data.detail) || (data && data.message) || `Lỗi ${response.status}: Thao tác thất bại`;
     const message = typeof errorDetail === 'string' ? errorDetail : JSON.stringify(errorDetail);
+
+    if (response.status === 401 && token && !endpoint.includes('/login')) {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      window.dispatchEvent(new CustomEvent('cview:session-expired'));
+      const sessionErr = new Error('Đã hết phiên đăng nhập, yêu cầu đăng nhập lại.');
+      sessionErr.isSessionExpired = true;
+      throw sessionErr;
+    }
+
     throw new Error(message);
   }
 
