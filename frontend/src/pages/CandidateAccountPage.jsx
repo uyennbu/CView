@@ -1,5 +1,4 @@
-
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
@@ -52,7 +51,7 @@ function Icon({ name, className = 'h-5 w-5' }) {
   )
 }
 
-function Field({ label, value = '', placeholder, type = 'text' }) {
+function Field({ label, value = '', placeholder, type = 'text', onChange }) {
   return (
     <label className="block min-w-0">
       <span className="mb-2 block text-xs font-medium text-[#514844]">
@@ -60,7 +59,7 @@ function Field({ label, value = '', placeholder, type = 'text' }) {
       </span>
       <input
         type={type}
-        defaultValue={value}
+        {...(onChange ? { value, onChange } : { defaultValue: value })}
         placeholder={placeholder || label}
         className="h-11 w-full rounded-xl border border-[#E8DED6] bg-white px-3 text-sm text-[#332B29] outline-none transition placeholder:text-[#B3AAA4] focus:border-[#A66B50] focus:ring-2 focus:ring-[#A66B50]/10"
       />
@@ -275,10 +274,28 @@ function SavedJobsTab({ navigate }) {
 }
 
 function SettingsTab({ user }) {
-  const displayName = user?.full_name || user?.name || user?.username || ''
-  const email = user?.email || user?.email_address || ''
-  const phone = user?.phone || user?.phone_number || ''
-  const address = user?.address || user?.location || ''
+  const [formData, setFormData] = useState({
+    displayName: '',
+    email: '',
+    phone: '',
+    address: '',
+  })
+
+  // Đồng bộ lại khi /auth/me tải xong hoặc user được cập nhật.
+  useEffect(() => {
+    setFormData({
+      displayName: user?.full_name || user?.name || user?.username || '',
+      email: user?.email || user?.email_address || '',
+      phone: user?.phone || user?.phone_number || '',
+      address: user?.address || user?.location || '',
+    })
+  }, [user])
+
+  const updateField = (field) => (event) => {
+    setFormData((prev) => ({ ...prev, [field]: event.target.value }))
+  }
+
+  const { displayName, email, phone, address } = formData
 
   return (
     <div className="space-y-5">
@@ -309,10 +326,10 @@ function SettingsTab({ user }) {
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Họ và tên" value={displayName} />
-          <Field label="Email liên hệ" value={email} type="email" />
-          <Field label="Số điện thoại" value={phone} />
-          <Field label="Địa điểm" value={address} />
+          <Field label="Họ và tên" value={displayName} onChange={updateField('displayName')} />
+          <Field label="Email liên hệ" value={email} type="email" onChange={updateField('email')} />
+          <Field label="Số điện thoại" value={phone} onChange={updateField('phone')} />
+          <Field label="Địa điểm" value={address} onChange={updateField('address')} />
         </div>
       </SectionCard>
 
@@ -433,9 +450,47 @@ function SettingsTab({ user }) {
 }
 
 export default function CandidateAccountPage() {
-  const { user } = useAuth()
+  const { user, isAuthenticated, loading } = useAuth()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('settings')
+
+  const isCandidate = isAuthenticated && user?.roles?.includes('CANDIDATE')
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated) {
+      navigate('/login', { replace: true })
+    }
+  }, [loading, isAuthenticated, navigate])
+
+  if (loading) {
+    return (
+      <main className="mx-auto min-h-[60vh] max-w-[720px] px-6 py-16 text-center text-sm text-[#867B74]">
+        Đang kiểm tra thông tin tài khoản...
+      </main>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return null
+  }
+
+  if (!isCandidate) {
+    return (
+      <main className="mx-auto min-h-[60vh] max-w-[720px] px-6 py-12">
+        <div className="rounded-3xl border border-[#EEE8E2] bg-white p-8 text-center shadow-sm">
+          <h1 className="text-2xl font-semibold text-[#332B29]">Không có quyền truy cập</h1>
+          <p className="mt-2 text-sm text-[#867B74]">Tài khoản hiện tại không có quyền truy cập trang cá nhân ứng viên.</p>
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="mt-6 rounded-full bg-[#332B29] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#1E5631]"
+          >
+            Quay về trang chủ
+          </button>
+        </div>
+      </main>
+    )
+  }
 
   const displayName =
     user?.full_name || user?.name || user?.username || 'Ứng viên'
