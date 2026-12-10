@@ -2,6 +2,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import {
+  getMyCandidateProfile,
+  getMySavedJobs,
+  updateMyCandidateProfile,
+} from '../services/candidateService'
+import { listMyAnalyses } from '../services/resumeService'
 
 const tabs = [
   { id: 'overview', label: 'Tổng quan' },
@@ -104,10 +110,13 @@ function EmptyState({ icon, title, description, action, onAction }) {
   )
 }
 
-function AccountSidebar({ user, displayName, avatar, navigate, onEdit }) {
-  const email = user?.email || user?.email_address || ''
-  const phone = user?.phone || user?.phone_number || ''
-  const location = user?.address || user?.location || ''
+function AccountSidebar({ profile, user, displayName, avatar, navigate, onEdit }) {
+  const email = profile?.email || user?.email || ''
+  const phone = profile?.phone_number || user?.phone_number || ''
+  const city = profile?.address?.city || ''
+  const street = profile?.address?.street_address || ''
+  const location = [street, city].filter(Boolean).join(', ')
+  const jobTitle = profile?.current_job_title || user?.job_title || 'Chưa cập nhật vị trí'
 
   return (
     <aside className="space-y-4">
@@ -124,7 +133,7 @@ function AccountSidebar({ user, displayName, avatar, navigate, onEdit }) {
           {displayName}
         </h2>
         <p className="mt-1 text-sm text-[#766A63]">
-          {user?.job_title || user?.position || 'Ứng viên CView'}
+          {jobTitle}
         </p>
 
         <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#D9F0E6] px-3 py-1.5 text-xs font-medium text-[#28664B]">
@@ -155,10 +164,12 @@ function AccountSidebar({ user, displayName, avatar, navigate, onEdit }) {
               Hồ sơ nghề nghiệp
             </p>
             <p className="text-sm font-medium text-[#332B29]">
-              {user?.job_title || user?.position || 'Chưa cập nhật vị trí'}
+              {jobTitle}
             </p>
             <p className="mt-1 text-xs text-[#93877F]">
-              Hãy bổ sung kinh nghiệm và học vấn để hoàn thiện hồ sơ.
+              {profile?.years_of_experience != null
+                ? `Kinh nghiệm: ${profile.years_of_experience} năm · Trình độ: ${profile.education_level}`
+                : 'Hãy bổ sung kinh nghiệm và học vấn để hoàn thiện hồ sơ.'}
             </p>
           </div>
         </div>
@@ -194,11 +205,12 @@ function AccountSidebar({ user, displayName, avatar, navigate, onEdit }) {
   )
 }
 
-function OverviewTab({ navigate }) {
+function OverviewTab({ navigate, analyses = [], savedJobs = [], loadingData }) {
+  const totalMatched = analyses.reduce((sum, item) => sum + (item.matched_jobs_count || 0), 0)
   const statistics = [
-    { label: 'CV đã phân tích', value: '—', icon: 'file' },
-    { label: 'Việc làm đã lưu', value: '—', icon: 'bookmark' },
-    { label: 'Công việc phù hợp', value: '—', icon: 'briefcase' },
+    { label: 'CV đã phân tích', value: loadingData ? '...' : String(analyses.length), icon: 'file' },
+    { label: 'Việc làm đã lưu', value: loadingData ? '...' : String(savedJobs.length), icon: 'bookmark' },
+    { label: 'Công việc phù hợp', value: loadingData ? '...' : String(totalMatched), icon: 'briefcase' },
   ]
 
   return (
@@ -239,19 +251,43 @@ function OverviewTab({ navigate }) {
           </button>
         </div>
 
-        <EmptyState
-          icon="file"
-          title="Chưa có lịch sử phân tích CV"
-          description="Các kết quả phân tích CV của bạn sẽ được hiển thị tại đây sau khi hệ thống có dữ liệu."
-          action="Bắt đầu phân tích"
-          onAction={() => navigate('/cv-analysis')}
-        />
+        {analyses.length === 0 ? (
+          <EmptyState
+            icon="file"
+            title="Chưa có lịch sử phân tích CV"
+            description="Các kết quả phân tích CV của bạn sẽ được hiển thị tại đây sau khi bạn tải lên và phân tích CV."
+            action="Bắt đầu phân tích"
+            onAction={() => navigate('/cv-analysis')}
+          />
+        ) : (
+          <div className="space-y-3">
+            {analyses.map((item) => (
+              <div
+                key={item.analysis_id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-4"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-[#332B29]">
+                    {item.target_position_title || 'Phân tích tổng quát toàn bộ việc làm'}
+                  </p>
+                  <p className="mt-1 text-xs text-[#867B74]">
+                    Quét {item.total_jobs_scanned} tin · Đề xuất {item.matched_jobs_count} việc làm ·{' '}
+                    {new Date(item.created_at).toLocaleString('vi-VN')}
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#E8F4EC] px-3 py-1 text-xs font-semibold text-[#1E5631]">
+                  {item.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   )
 }
 
-function SavedJobsTab({ navigate }) {
+function SavedJobsTab({ navigate, savedJobs = [] }) {
   return (
     <div className="space-y-5">
       <div>
@@ -262,181 +298,194 @@ function SavedJobsTab({ navigate }) {
       </div>
 
       <section className="rounded-[20px] bg-white p-5 sm:p-6">
-        <EmptyState
-          icon="bookmark"
-          title="Bạn chưa lưu công việc nào"
-          description="Khi tìm thấy công việc phù hợp, hãy lưu lại để dễ dàng xem và ứng tuyển sau."
-          action="Khám phá việc làm"
-          onAction={() => navigate('/jobs')}
-        />
+        {savedJobs.length === 0 ? (
+          <EmptyState
+            icon="bookmark"
+            title="Bạn chưa lưu công việc nào"
+            description="Khi tìm thấy công việc phù hợp, hãy lưu lại để dễ dàng xem và ứng tuyển sau."
+            action="Khám phá việc làm"
+            onAction={() => navigate('/jobs')}
+          />
+        ) : (
+          <div className="space-y-3">
+            {savedJobs.map((job) => (
+              <div
+                key={job.job_post_id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-4"
+              >
+                <div>
+                  <h3 className="text-sm font-semibold text-[#332B29]">{job.title}</h3>
+                  <p className="mt-1 text-xs text-[#867B74]">
+                    {job.company_name} · {job.city || job.workplace_type}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/jobs')}
+                  className="rounded-full bg-[#332B29] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1E5631]"
+                >
+                  Xem việc làm
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   )
 }
 
-function SettingsTab({ user }) {
-  // Khởi tạo trực tiếp từ user để tránh setState đồng bộ trong useEffect.
-  const [formData, setFormData] = useState(() => ({
-    displayName: user?.full_name || user?.name || user?.username || '',
-    email: user?.email || user?.email_address || '',
-    phone: user?.phone || user?.phone_number || '',
-    address: user?.address || user?.location || '',
-  }))
+function SettingsTab({ profile, user, onProfileUpdated }) {
+  const buildFormState = (prof) => ({
+    full_name: prof?.full_name || user?.full_name || user?.username || '',
+    email: prof?.email || user?.email || '',
+    phone_number: prof?.phone_number || '',
+    current_job_title: prof?.current_job_title || '',
+    years_of_experience: String(prof?.years_of_experience ?? 0),
+    education_level: prof?.education_level || 'BACHELOR',
+    street_address: prof?.address?.street_address || '',
+    city: prof?.address?.city || '',
+  })
+
+  const [formData, setFormData] = useState(() => buildFormState(profile))
+  const [saving, setSaving] = useState(false)
+  const [saveMsg, setSaveMsg] = useState({ type: '', text: '' })
+
+  useEffect(() => {
+    if (profile) {
+      setFormData(buildFormState(profile))
+    }
+  }, [profile])
 
   const updateField = (field) => (event) => {
     setFormData((prev) => ({ ...prev, [field]: event.target.value }))
   }
 
-  const { displayName, email, phone, address } = formData
+  const handleSave = async () => {
+    setSaving(true)
+    setSaveMsg({ type: '', text: '' })
+    try {
+      const payload = {
+        full_name: formData.full_name.trim() || undefined,
+        phone_number: formData.phone_number.trim() || undefined,
+        current_job_title: formData.current_job_title.trim() || undefined,
+        years_of_experience: Number(formData.years_of_experience) || 0,
+        education_level: formData.education_level || undefined,
+        ...(formData.street_address.trim() && formData.city.trim()
+          ? {
+              address: {
+                street_address: formData.street_address.trim(),
+                city: formData.city.trim(),
+                country: 'Việt Nam',
+              },
+            }
+          : {}),
+      }
+      const updated = await updateMyCandidateProfile(payload)
+      onProfileUpdated?.(updated)
+      setSaveMsg({ type: 'success', text: 'Đã cập nhật hồ sơ thành công.' })
+    } catch (err) {
+      setSaveMsg({ type: 'error', text: err.message || 'Không thể lưu hồ sơ.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleReset = () => {
+    setFormData(buildFormState(profile))
+    setSaveMsg({ type: '', text: '' })
+  }
 
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-semibold text-[#332B29]">Cài đặt tài khoản</h2>
         <p className="mt-1 text-sm text-[#867B74]">
-          Quản lý thông tin cá nhân và bảo mật tài khoản.
+          Quản lý thông tin cá nhân và hồ sơ nghề nghiệp trên CView.
         </p>
       </div>
 
       <SectionCard number="01" title="Thông tin cá nhân">
         <div className="mb-5 flex flex-wrap items-center gap-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E6FADD] text-lg font-bold text-[#1E5631]">
-            {getInitials(displayName)}
+            {getInitials(formData.full_name)}
           </div>
-          <div>
-            <button
-              type="button"
-              disabled
-              className="rounded-full bg-[#FFF7E9] px-5 py-2.5 text-xs font-medium text-[#514237] opacity-70"
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Họ và tên" value={formData.full_name} onChange={updateField('full_name')} />
+          <Field label="Email liên hệ" value={formData.email} type="email" />
+          <Field label="Số điện thoại" value={formData.phone_number} onChange={updateField('phone_number')} />
+          <Field label="Địa chỉ (Số nhà, đường)" value={formData.street_address} onChange={updateField('street_address')} />
+          <Field label="Tỉnh / Thành phố" value={formData.city} onChange={updateField('city')} />
+        </div>
+      </SectionCard>
+
+      <SectionCard number="02" title="Công việc và học vấn">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field
+            label="Vị trí công việc hiện tại"
+            value={formData.current_job_title}
+            placeholder="Ví dụ: Backend Developer"
+            onChange={updateField('current_job_title')}
+          />
+          <Field
+            label="Số năm kinh nghiệm"
+            type="number"
+            value={formData.years_of_experience}
+            onChange={updateField('years_of_experience')}
+          />
+          <label className="block min-w-0">
+            <span className="mb-2 block text-xs font-medium text-[#514844]">
+              Trình độ học vấn cao nhất
+            </span>
+            <select
+              value={formData.education_level}
+              onChange={updateField('education_level')}
+              className="h-11 w-full rounded-xl border border-[#E8DED6] bg-white px-3 text-sm text-[#332B29] outline-none transition focus:border-[#A66B50]"
             >
-              Thay đổi ảnh
-            </button>
-            <p className="mt-1.5 text-[10px] text-[#A39991]">
-              Chức năng cập nhật ảnh sẽ được kết nối sau.
-            </p>
-          </div>
+              <option value="HIGH_SCHOOL">Trung học phổ thông</option>
+              <option value="ASSOCIATE">Cao đẳng</option>
+              <option value="BACHELOR">Đại học / Cử nhân / Kỹ sư</option>
+              <option value="MASTER">Thạc sĩ</option>
+              <option value="DOCTORATE">Tiến sĩ</option>
+              <option value="OTHER">Khác</option>
+            </select>
+          </label>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Họ và tên" value={displayName} onChange={updateField('displayName')} />
-          <Field label="Email liên hệ" value={email} type="email" onChange={updateField('email')} />
-          <Field label="Số điện thoại" value={phone} onChange={updateField('phone')} />
-          <Field label="Địa điểm" value={address} onChange={updateField('address')} />
-        </div>
-      </SectionCard>
-
-      <SectionCard number="02" title="Công việc và kinh nghiệm">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Công việc hiện tại" placeholder="Ví dụ: Marketing Executive" />
-          <Field label="Công ty" placeholder="Tên công ty" />
-          <Field label="Bắt đầu" placeholder="MM/YYYY" />
-          <Field label="Kết thúc" placeholder="Hiện tại hoặc MM/YYYY" />
-        </div>
-
-        <div className="mt-4 flex items-start gap-2 rounded-xl bg-[#D9F0E6] p-3 text-xs text-[#28664B]">
-          <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>Thông tin công việc giúp nhà tuyển dụng hiểu rõ hơn về kinh nghiệm của bạn.</span>
-        </div>
-
-        <div className="mt-5">
-          <h4 className="mb-3 text-sm font-semibold text-[#514844]">
-            Kinh nghiệm trước đây
-          </h4>
-          <div className="rounded-xl bg-[#FFF8EB] p-4">
-            <p className="text-sm font-medium text-[#514237]">Chưa có thông tin kinh nghiệm</p>
-            <p className="mt-1 text-xs text-[#93877F]">
-              Bạn có thể bổ sung kinh nghiệm làm việc tại đây.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled
-            className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#FFF7E9] px-5 py-3 text-xs font-medium text-[#514237] opacity-70"
+        {saveMsg.text && (
+          <p
+            role="alert"
+            className={`mt-4 rounded-xl px-4 py-2.5 text-xs font-medium ${
+              saveMsg.type === 'success'
+                ? 'bg-[#D9F0E6] text-[#1E5631]'
+                : 'bg-red-50 text-red-600'
+            }`}
           >
-            <Icon name="plus" className="h-4 w-4" />
-            Thêm kinh nghiệm
-          </button>
-        </div>
-      </SectionCard>
-
-      <SectionCard number="03" title="Học vấn">
-        <div className="space-y-4">
-          <Field label="Trường / cơ sở đào tạo" placeholder="Tên trường" />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Chuyên ngành" placeholder="Chuyên ngành" />
-            <Field label="Bằng cấp" placeholder="Ví dụ: Cử nhân" />
-            <Field label="Năm bắt đầu" placeholder="YYYY" />
-            <Field label="Năm tốt nghiệp" placeholder="YYYY" />
-          </div>
-        </div>
-
-        <button
-          type="button"
-          disabled
-          className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#FFF7E9] px-5 py-3 text-xs font-medium text-[#514237] opacity-70"
-        >
-          <Icon name="plus" className="h-4 w-4" />
-          Thêm học vấn
-        </button>
+            {saveMsg.text}
+          </p>
+        )}
 
         <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-[#EEE8E2] pt-5">
           <button
             type="button"
-            disabled
-            className="rounded-full bg-[#FFF7E9] px-6 py-3 text-xs font-medium text-[#514237] opacity-70"
+            onClick={handleReset}
+            disabled={saving}
+            className="rounded-full bg-[#FFF7E9] px-6 py-3 text-xs font-medium text-[#514237] transition hover:bg-[#F7EBD5]"
           >
             Hủy thay đổi
           </button>
           <button
             type="button"
-            disabled
-            className="rounded-full bg-[#332B29] px-7 py-3 text-xs font-semibold text-white opacity-50"
+            onClick={handleSave}
+            disabled={saving}
+            className="rounded-full bg-[#332B29] px-7 py-3 text-xs font-semibold text-white transition hover:bg-[#1E5631] disabled:opacity-50"
           >
-            Lưu hồ sơ
+            {saving ? 'Đang lưu...' : 'Lưu hồ sơ'}
           </button>
         </div>
       </SectionCard>
-
-      <SectionCard number="04" title="Đổi mật khẩu">
-        <p className="mb-5 text-xs text-[#93877F]">
-          Sử dụng mật khẩu mạnh để bảo vệ tài khoản CView của bạn.
-        </p>
-        <div className="space-y-4">
-          <Field label="Mật khẩu hiện tại" type="password" placeholder="Nhập mật khẩu hiện tại" />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Mật khẩu mới" type="password" placeholder="Nhập mật khẩu mới" />
-            <Field label="Xác nhận mật khẩu mới" type="password" placeholder="Nhập lại mật khẩu mới" />
-          </div>
-        </div>
-        <button
-          type="button"
-          disabled
-          className="mt-5 rounded-full bg-[#332B29] px-6 py-3 text-xs font-semibold text-white opacity-50"
-        >
-          Cập nhật mật khẩu
-        </button>
-        <p className="mt-2 text-[10px] text-[#A39991]">
-          Chức năng đổi mật khẩu cần được kết nối với API hiện có.
-        </p>
-      </SectionCard>
-
-      <section className="rounded-[20px] border border-[#F2D8CE] bg-[#FFF3EF] p-5 sm:p-6">
-        <div className="mb-4 flex items-center gap-2">
-          <span className="text-sm font-bold text-[#A14A32]">05</span>
-          <h3 className="text-base font-semibold text-[#A14A32]">Xóa tài khoản</h3>
-        </div>
-        <p className="text-xs leading-6 text-[#9D6656]">
-          Thao tác này có thể ảnh hưởng đến hồ sơ, lịch sử phân tích CV và việc làm đã lưu.
-          Hãy cân nhắc kỹ trước khi tiếp tục.
-        </p>
-        <button
-          type="button"
-          disabled
-          className="mt-4 rounded-full bg-[#A14A32] px-6 py-3 text-xs font-semibold text-white opacity-60"
-        >
-          Yêu cầu xóa tài khoản
-        </button>
-      </section>
     </div>
   )
 }
@@ -444,7 +493,11 @@ function SettingsTab({ user }) {
 export default function CandidateAccountPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState('settings')
+  const [activeTab, setActiveTab] = useState('overview')
+  const [profile, setProfile] = useState(null)
+  const [analyses, setAnalyses] = useState([])
+  const [savedJobs, setSavedJobs] = useState([])
+  const [loadingData, setLoadingData] = useState(false)
 
   const isCandidate = isAuthenticated && user?.roles?.includes('CANDIDATE')
 
@@ -453,6 +506,26 @@ export default function CandidateAccountPage() {
       navigate('/login', { replace: true })
     }
   }, [loading, isAuthenticated, navigate])
+
+  useEffect(() => {
+    if (!isCandidate) return
+    let active = true
+    setLoadingData(true)
+    Promise.all([
+      getMyCandidateProfile().catch(() => null),
+      listMyAnalyses().catch(() => []),
+      getMySavedJobs().catch(() => []),
+    ]).then(([prof, ans, saved]) => {
+      if (!active) return
+      if (prof) setProfile(prof)
+      setAnalyses(Array.isArray(ans) ? ans : [])
+      setSavedJobs(Array.isArray(saved) ? saved : [])
+      setLoadingData(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [isCandidate])
 
   if (loading) {
     return (
@@ -485,7 +558,7 @@ export default function CandidateAccountPage() {
   }
 
   const displayName =
-    user?.full_name || user?.name || user?.username || 'Ứng viên'
+    profile?.full_name || user?.full_name || user?.name || user?.username || 'Ứng viên'
 
   const avatar =
     user?.avatar_url ||
@@ -508,6 +581,7 @@ export default function CandidateAccountPage() {
 
       <div className="mx-auto grid max-w-[1440px] grid-cols-1 items-start gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6 lg:px-14">
         <AccountSidebar
+          profile={profile}
           user={user}
           displayName={displayName}
           avatar={avatar}
@@ -536,9 +610,24 @@ export default function CandidateAccountPage() {
             ))}
           </div>
 
-          {activeTab === 'overview' && <OverviewTab navigate={navigate} />}
-          {activeTab === 'saved' && <SavedJobsTab navigate={navigate} />}
-          {activeTab === 'settings' && <SettingsTab user={user} />}
+          {activeTab === 'overview' && (
+            <OverviewTab
+              navigate={navigate}
+              analyses={analyses}
+              savedJobs={savedJobs}
+              loadingData={loadingData}
+            />
+          )}
+          {activeTab === 'saved' && (
+            <SavedJobsTab navigate={navigate} savedJobs={savedJobs} />
+          )}
+          {activeTab === 'settings' && (
+            <SettingsTab
+              profile={profile}
+              user={user}
+              onProfileUpdated={(updated) => setProfile(updated)}
+            />
+          )}
         </section>
       </div>
     </main>
