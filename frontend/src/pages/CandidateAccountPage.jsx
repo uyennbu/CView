@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -274,22 +275,13 @@ function SavedJobsTab({ navigate }) {
 }
 
 function SettingsTab({ user }) {
-  const [formData, setFormData] = useState({
-    displayName: '',
-    email: '',
-    phone: '',
-    address: '',
-  })
-
-  // Đồng bộ lại khi /auth/me tải xong hoặc user được cập nhật.
-  useEffect(() => {
-    setFormData({
-      displayName: user?.full_name || user?.name || user?.username || '',
-      email: user?.email || user?.email_address || '',
-      phone: user?.phone || user?.phone_number || '',
-      address: user?.address || user?.location || '',
-    })
-  }, [user])
+  // Khởi tạo trực tiếp từ user để tránh setState đồng bộ trong useEffect.
+  const [formData, setFormData] = useState(() => ({
+    displayName: user?.full_name || user?.name || user?.username || '',
+    email: user?.email || user?.email_address || '',
+    phone: user?.phone || user?.phone_number || '',
+    address: user?.address || user?.location || '',
+  }))
 
   const updateField = (field) => (event) => {
     setFormData((prev) => ({ ...prev, [field]: event.target.value }))
