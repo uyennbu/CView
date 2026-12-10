@@ -1,16 +1,44 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import CVUpload from '../components/CVUpload'
 import CVAnalysisOverview from '../components/analysis/CVAnalysisOverview'
+import { useAuth } from '../context/AuthContext'
+import { analyzeResume, uploadResume } from '../services/resumeService'
 
 export default function CVAnalysisPage() {
-  const [showResults, setShowResults] = useState(false)
+  const { isAuthenticated } = useAuth()
+  const navigate = useNavigate()
 
-  const handleAnalyze = (file) => {
-    if (!file) return
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [analysisResult, setAnalysisResult] = useState(null)
+  const [uploadMeta, setUploadMeta] = useState(null)
 
-    // Demo UI: chuyển sang giao diện kết quả.
-    // Chưa thực hiện phân tích CV thật.
-    setShowResults(true)
+  const handleAnalyze = async (file) => {
+    if (!file || isLoading) return
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: '/cv-analysis' } })
+      return
+    }
+
+    setError('')
+    setIsLoading(true)
+    try {
+      const uploadRes = await uploadResume(file)
+      setUploadMeta(uploadRes)
+      const analyzeRes = await analyzeResume(uploadRes.resume.resume_id, { top_k: 20 })
+      setAnalysisResult(analyzeRes)
+    } catch (err) {
+      setError(err.message || 'Không thể phân tích CV. Vui lòng thử lại.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleReset = () => {
+    setAnalysisResult(null)
+    setUploadMeta(null)
+    setError('')
   }
 
   return (
@@ -23,9 +51,8 @@ export default function CVAnalysisPage() {
           lg:px-12 lg:pb-10 lg:pt-5
         "
       >
-        {!showResults ? (
+        {!analysisResult ? (
           <>
-            {/* Page Heading */}
             <section
               className="
                 mx-auto mb-5 w-full max-w-2xl
@@ -58,15 +85,25 @@ export default function CVAnalysisPage() {
               </p>
             </section>
 
-            {/* CV Upload */}
             <section className="mx-auto w-full max-w-3xl">
-              <CVUpload onAnalyze={handleAnalyze} />
+              <CVUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
+              {error && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-xs font-medium text-red-600 sm:text-sm"
+                >
+                  {error}
+                </p>
+              )}
             </section>
           </>
         ) : (
-          /* Analysis Results */
           <section className="w-full min-w-0">
-            <CVAnalysisOverview />
+            <CVAnalysisOverview
+              analysisResult={analysisResult}
+              uploadMeta={uploadMeta}
+              onReset={handleReset}
+            />
           </section>
         )}
       </div>

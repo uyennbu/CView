@@ -2,9 +2,9 @@ import { useRef, useState } from 'react'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
-const ACCEPTED_EXTENSIONS = ['pdf', 'docx']
+const ACCEPTED_EXTENSIONS = ['pdf']
 
-export default function CVUpload({ onAnalyze }) {
+export default function CVUpload({ onAnalyze, isLoading = false }) {
   const inputRef = useRef(null)
 
   const [file, setFile] = useState(null)
@@ -24,7 +24,7 @@ export default function CVUpload({ onAnalyze }) {
 
     if (!ACCEPTED_EXTENSIONS.includes(extension)) {
       setFile(null)
-      setError('Vui lòng chọn file CV định dạng PDF hoặc DOCX.')
+      setError('Vui lòng chọn file CV định dạng PDF (.pdf).')
       return
     }
 
@@ -104,7 +104,7 @@ export default function CVUpload({ onAnalyze }) {
       <div
         role="button"
         tabIndex={0}
-        aria-label="Chọn hoặc kéo thả file CV PDF hoặc DOCX"
+        aria-label="Chọn hoặc kéo thả file CV PDF"
         onKeyDown={handleUploadKeyDown}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -312,7 +312,7 @@ export default function CVUpload({ onAnalyze }) {
 
         <button
           type="button"
-          disabled={!file || !onAnalyze}
+          disabled={!file || !onAnalyze || isLoading}
           onClick={() => file && onAnalyze?.(file)}
           className="
             flex min-h-11 w-full items-center
@@ -329,7 +329,7 @@ export default function CVUpload({ onAnalyze }) {
             focus-visible:ring-offset-2
           "
         >
-          Phân tích
+          {isLoading ? 'Đang phân tích CV...' : 'Phân tích'}
         </button>
       </div>
     </div>
