@@ -279,6 +279,36 @@ def analyze_cv(
 
 
 @router.get(
+    "/analyses",
+    response_model=list[CVAnalysisResponse],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def list_my_analyses(
+    token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Lấy danh sách lịch sử các phiên phân tích CV của ứng viên hiện tại."""
+    candidate = _get_candidate_profile(db, token_payload)
+    analyses = (
+        db.query(CVAnalysis)
+        .join(Resume, CVAnalysis.resume_id == Resume.resume_id)
+        .options(
+            selectinload(CVAnalysis.matched_results)
+            .joinedload(MatchedResult.job_post)
+            .joinedload(JobPost.company),
+            selectinload(CVAnalysis.matched_results)
+            .joinedload(MatchedResult.job_post)
+            .joinedload(JobPost.address),
+        )
+        .filter(Resume.candidate_id == candidate.candidate_id)
+        .order_by(CVAnalysis.created_at.desc())
+        .all()
+    )
+    return [_serialize_analysis(a, a.matched_results) for a in analyses]
+
+
+@router.get(
     "/analyses/{analysis_id}",
     response_model=CVAnalysisResponse,
     status_code=status.HTTP_200_OK,
