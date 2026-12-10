@@ -7,7 +7,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from backend.app.core.database import get_db  # Đổi đường dẫn import nếu file get_db nằm ở app.db.session
+from app.core.database import get_db  # Đổi đường dẫn import nếu file get_db nằm ở app.db.session
 
 router = APIRouter(
     prefix="/statistics",
