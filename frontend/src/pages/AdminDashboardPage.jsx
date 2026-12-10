@@ -58,7 +58,10 @@ export default function AdminDashboardPage() {
   }, [isAdmin])
 
   useEffect(() => {
-    fetchDashboard()
+    const timer = setTimeout(() => {
+      fetchDashboard()
+    }, 0)
+    return () => clearTimeout(timer)
   }, [fetchDashboard])
 
   useEffect(() => {

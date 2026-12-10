@@ -351,12 +351,6 @@ function SettingsTab({ profile, user, onProfileUpdated }) {
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState({ type: '', text: '' })
 
-  useEffect(() => {
-    if (profile) {
-      setFormData(buildFormState(profile))
-    }
-  }, [profile])
-
   const updateField = (field) => (event) => {
     setFormData((prev) => ({ ...prev, [field]: event.target.value }))
   }
@@ -508,22 +502,25 @@ export default function CandidateAccountPage() {
   }, [loading, isAuthenticated, navigate])
 
   useEffect(() => {
-    if (!isCandidate) return
+    if (!isCandidate) return undefined
     let active = true
-    setLoadingData(true)
-    Promise.all([
-      getMyCandidateProfile().catch(() => null),
-      listMyAnalyses().catch(() => []),
-      getMySavedJobs().catch(() => []),
-    ]).then(([prof, ans, saved]) => {
-      if (!active) return
-      if (prof) setProfile(prof)
-      setAnalyses(Array.isArray(ans) ? ans : [])
-      setSavedJobs(Array.isArray(saved) ? saved : [])
-      setLoadingData(false)
-    })
+    const timer = setTimeout(() => {
+      setLoadingData(true)
+      Promise.all([
+        getMyCandidateProfile().catch(() => null),
+        listMyAnalyses().catch(() => []),
+        getMySavedJobs().catch(() => []),
+      ]).then(([prof, ans, saved]) => {
+        if (!active) return
+        if (prof) setProfile(prof)
+        setAnalyses(Array.isArray(ans) ? ans : [])
+        setSavedJobs(Array.isArray(saved) ? saved : [])
+        setLoadingData(false)
+      })
+    }, 0)
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [isCandidate])
 
@@ -623,6 +620,7 @@ export default function CandidateAccountPage() {
           )}
           {activeTab === 'settings' && (
             <SettingsTab
+              key={profile?.candidate_id || 'empty'}
               profile={profile}
               user={user}
               onProfileUpdated={(updated) => setProfile(updated)}
