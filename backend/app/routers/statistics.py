@@ -1190,6 +1190,168 @@ def admin_reject_job_post(
     }
 
 
+@router.get("/admin/security")
+def admin_security_overview(db: Session = Depends(get_db)):
+    """Thống kê an ninh, phiên đăng nhập, IP bất thường và nhật ký sự cố hệ thống."""
+    active_sessions = db.execute(
+        text("SELECT COUNT(*) FROM sessions WHERE is_revoked = FALSE AND expires_at > NOW()")
+    ).scalar() or 0
+
+    auth_row = db.execute(
+        text("""
+            SELECT
+                COUNT(*) FILTER (WHERE event_type = 'LOGIN_SUCCESS') AS ok_cnt,
+                COUNT(*) FILTER (WHERE event_type = 'LOGIN_FAILED') AS fail_cnt,
+                COUNT(*) FILTER (WHERE event_type = 'ACCOUNT_LOCKED') AS lock_cnt
+            FROM auth_logs
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+        """)
+    ).mappings().one()
+    ok_cnt = int(auth_row["ok_cnt"] or 0)
+    fail_cnt = int(auth_row["fail_cnt"] or 0)
+    lock_cnt = int(auth_row["lock_cnt"] or 0)
+    total_auth = ok_cnt + fail_cnt + lock_cnt
+    success_rate = round(ok_cnt * 100.0 / total_auth, 1) if total_auth else 100.0
+
+    lat_row = db.execute(
+        text("""
+            SELECT
+                COALESCE(ROUND(AVG(execution_time_ms)), 0) AS avg_ms,
+                COALESCE(ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time_ms)), 0) AS p95_ms
+            FROM cv_analyses
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+              AND execution_time_ms IS NOT NULL
+        """)
+    ).mappings().one()
+
+    ip_rows = db.execute(
+        text("""
+            SELECT
+                ip_address,
+                COUNT(*) AS failed_attempts,
+                MAX(created_at) AS last_attempt_at
+            FROM auth_logs
+            WHERE event_type = 'LOGIN_FAILED'
+              AND created_at >= NOW() - INTERVAL '24 hours'
+            GROUP BY ip_address
+            HAVING COUNT(*) >= 3
+            ORDER BY failed_attempts DESC
+            LIMIT 10
+        """)
+    ).mappings().all()
+
+    service_rows = db.execute(
+        text("""
+            SELECT
+                service_name,
+                COUNT(*) FILTER (WHERE severity = 'WARNING') AS warning_cnt,
+                COUNT(*) FILTER (WHERE severity = 'ERROR') AS error_cnt,
+                COUNT(*) FILTER (WHERE severity = 'CRITICAL') AS critical_cnt
+            FROM system_error_logs
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+            GROUP BY service_name
+            ORDER BY critical_cnt DESC, error_cnt DESC
+        """)
+    ).mappings().all()
+
+    incident_rows = db.execute(
+        text("""
+            SELECT
+                error_id,
+                service_name,
+                severity,
+                error_code,
+                message,
+                stack_trace,
+                TO_CHAR(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI') AS time_str,
+                TO_CHAR(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM') AS date_str,
+                created_at
+            FROM system_error_logs
+            ORDER BY created_at DESC
+            LIMIT 30
+        """)
+    ).mappings().all()
+
+    critical_count = sum(int(r["critical_cnt"] or 0) for r in service_rows)
+
+    return {
+        "topCards": {
+            "activeSessions": int(active_sessions),
+            "loginSuccessRate": success_rate,
+            "avgLatencyMs": int(lat_row["avg_ms"] or 0),
+            "criticalErrors": critical_count,
+        },
+        "sessionAndLogin": {
+            "authenticatedCount": int(active_sessions),
+            "anonymousCount": 0,
+            "breakdown": [
+                {
+                    "type": "LOGIN_SUCCESS",
+                    "label": "Đăng nhập thành công",
+                    "count": ok_cnt,
+                    "percent": round(ok_cnt * 100.0 / total_auth, 1) if total_auth else 0.0,
+                    "color": "bg-cview-primary",
+                },
+                {
+                    "type": "LOGIN_FAILED",
+                    "label": "Đăng nhập thất bại",
+                    "count": fail_cnt,
+                    "percent": round(fail_cnt * 100.0 / total_auth, 1) if total_auth else 0.0,
+                    "color": "bg-amber-500",
+                },
+                {
+                    "type": "ACCOUNT_LOCKED",
+                    "label": "Tài khoản bị khóa",
+                    "count": lock_cnt,
+                    "percent": round(lock_cnt * 100.0 / total_auth, 1) if total_auth else 0.0,
+                    "color": "bg-cview-accent",
+                },
+            ],
+        },
+        "apiLatency": {
+            "avgMs": int(lat_row["avg_ms"] or 0),
+            "p95Ms": int(lat_row["p95_ms"] or 0),
+            "timeline": [],
+        },
+        "suspiciousIps": [
+            {
+                "ip": r["ip_address"],
+                "failedCount": int(r["failed_attempts"]),
+                "lastAttempt": r["last_attempt_at"].strftime("%d/%m %H:%M") if r["last_attempt_at"] else "—",
+                "blocked": False,
+            }
+            for r in ip_rows
+        ],
+        "endpointLatencies": [
+            {"method": "POST", "path": "/api/v1/resumes/analyze", "ms": int(lat_row["avg_ms"] or 0)},
+        ],
+        "serviceErrors": [
+            {
+                "service": r["service_name"],
+                "warning": int(r["warning_cnt"] or 0),
+                "error": int(r["error_cnt"] or 0),
+                "critical": int(r["critical_cnt"] or 0),
+            }
+            for r in service_rows
+        ],
+        "incidentLogs": [
+            {
+                "id": f"ERR-{r['error_id']}",
+                "traceId": f"err-{r['error_id']}",
+                "time": r["time_str"],
+                "date": r["date_str"],
+                "severity": r["severity"],
+                "service": r["service_name"],
+                "errorCode": r["error_code"],
+                "message": r["message"],
+                "resolved": False,
+                "stackTrace": r["stack_trace"] or "",
+            }
+            for r in incident_rows
+        ],
+    }
+
+
 @router.get("/admin/system-errors/{error_id}")
 def admin_get_system_error_detail(error_id: int, db: Session = Depends(get_db)):
     """Xem chi tiết thông báo lỗi và stack_trace từ bảng system_error_logs."""
