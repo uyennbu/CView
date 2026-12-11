@@ -2,14 +2,19 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import bearer_scheme, require_roles
 from app.models.business import CandidateProfile
-from app.schemas.candidate import CandidateProfileResponse, CandidateProfileUpdateRequest
+from app.schemas.candidate import (
+    CandidateProfileResponse,
+    CandidateProfileUpdateRequest,
+    SavedJobItemResponse,
+    SavedJobListResponse,
+)
 from app.services.candidate_service import get_candidate_profile, update_candidate_profile
 
 router = APIRouter(prefix="/candidate", tags=["Candidate Profile (Hồ sơ Ứng viên)"])
@@ -48,14 +53,17 @@ def update_my_candidate_profile(
 
 @router.get(
     "/saved-jobs",
+    response_model=SavedJobListResponse,
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(bearer_scheme)],
 )
 def list_my_saved_jobs(
+    page: int = Query(1, ge=1, description="Số trang hiện tại"),
+    limit: int = Query(10, ge=1, le=100, description="Số bản ghi mỗi trang"),
     token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
     db: Session = Depends(get_db),
 ):
-    """Lấy danh sách việc làm đã lưu của Ứng viên."""
+    """Lấy danh sách việc làm đã lưu của Ứng viên (có phân trang)."""
     account_id = uuid.UUID(str(token_payload.get("sub")))
     candidate = (
         db.query(CandidateProfile)
@@ -63,7 +71,15 @@ def list_my_saved_jobs(
         .first()
     )
     if candidate is None:
-        return []
+        return SavedJobListResponse(items=[], total=0, page=page, limit=limit, total_pages=0)
+
+    total = int(
+        db.execute(
+            text("SELECT COUNT(*) FROM saved_jobs WHERE candidate_id = :candidate_id"),
+            {"candidate_id": str(candidate.candidate_id)},
+        ).scalar()
+        or 0
+    )
 
     rows = db.execute(
         text("""
@@ -85,24 +101,37 @@ def list_my_saved_jobs(
             LEFT JOIN addresses a ON jp.address_id = a.address_id
             WHERE sj.candidate_id = :candidate_id
             ORDER BY sj.created_at DESC
+            LIMIT :limit OFFSET :offset
         """),
-        {"candidate_id": str(candidate.candidate_id)},
+        {
+            "candidate_id": str(candidate.candidate_id),
+            "limit": limit,
+            "offset": (page - 1) * limit,
+        },
     ).mappings().all()
 
-    return [
-        {
-            "job_post_id": str(r["job_post_id"]),
-            "title": r["title"],
-            "position": r["position"],
-            "company_name": r["company_name"],
-            "city": r["city"],
-            "job_type": r["job_type"],
-            "workplace_type": r["workplace_type"],
-            "salary_min": r["salary_min"],
-            "salary_max": r["salary_max"],
-            "is_salary_negotiable": r["is_salary_negotiable"],
-            "saved_at": r["saved_at"].isoformat() if r["saved_at"] else None,
-        }
+    total_pages = (total + limit - 1) // limit if total > 0 else 0
+    items = [
+        SavedJobItemResponse(
+            job_post_id=r["job_post_id"],
+            title=r["title"],
+            position=r["position"],
+            company_name=r["company_name"],
+            city=r["city"],
+            job_type=r["job_type"],
+            workplace_type=r["workplace_type"],
+            salary_min=r["salary_min"],
+            salary_max=r["salary_max"],
+            is_salary_negotiable=r["is_salary_negotiable"],
+            saved_at=r["saved_at"],
+        )
         for r in rows
     ]
+    return SavedJobListResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 

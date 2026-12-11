@@ -34,12 +34,12 @@ export async function explainMatchedJob(analysisId, jobPostId) {
   });
 }
 
-export async function listMyResumes() {
-  return apiRequest('/resumes');
+export async function listMyResumes({ page = 1, limit = 10 } = {}) {
+  return apiRequest(`/resumes?page=${page}&limit=${limit}`);
 }
 
-export async function listMyAnalyses() {
-  return apiRequest('/resumes/analyses');
+export async function listMyAnalyses({ page = 1, limit = 10 } = {}) {
+  return apiRequest(`/resumes/analyses?page=${page}&limit=${limit}`);
 }
 
 export async function getJobDetail(jobPostId) {
