@@ -58,13 +58,13 @@ export function JobDetailMatchModal({ job, onClose }) {
           <div>
             <span className="block text-gray-400">Kinh nghiệm</span>
             <span className="mt-0.5 block font-bold text-[#1A241E]">
-              {job.experience || '1 - 2 năm'}
+              {job.experience || 'Không yêu cầu'}
             </span>
           </div>
           <div>
             <span className="block text-gray-400">Hạn nộp hồ sơ</span>
             <span className="mt-0.5 block font-bold text-[#1A241E]">
-              {job.deadline || '30/12/2026'}
+              {job.deadline || '—'}
             </span>
           </div>
         </div>
@@ -91,8 +91,7 @@ export function JobDetailMatchModal({ job, onClose }) {
               Mô tả công việc
             </h4>
             <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-gray-600 sm:text-sm">
-              {job.description ||
-                'Tham gia xây dựng, triển khai và tối ưu các giải pháp kỹ thuật theo yêu cầu dự án cùng đội ngũ chuyên môn.'}
+              {job.loadingDetail ? 'Đang tải mô tả công việc...' : (job.description || 'Chưa có mô tả chi tiết.')}
             </p>
           </div>
 
@@ -101,8 +100,7 @@ export function JobDetailMatchModal({ job, onClose }) {
               Yêu cầu ứng viên
             </h4>
             <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-gray-600 sm:text-sm">
-              {job.requirements ||
-                'Nắm vững kiến thức nền tảng chuyên ngành, có kinh nghiệm làm việc với các công nghệ liên quan và khả năng phối hợp nhóm tốt.'}
+              {job.loadingDetail ? 'Đang tải yêu cầu...' : (job.requirements || 'Chưa có thông tin yêu cầu.')}
             </p>
           </div>
 
@@ -111,8 +109,7 @@ export function JobDetailMatchModal({ job, onClose }) {
               Quyền lợi
             </h4>
             <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-gray-600 sm:text-sm">
-              {job.benefits ||
-                'Thu nhập cạnh tranh, thưởng hiệu quả công việc, đầy đủ chế độ BHXH/BHYT và lộ trình phát triển rõ ràng.'}
+              {job.loadingDetail ? 'Đang tải quyền lợi...' : (job.benefits || 'Chưa có thông tin quyền lợi.')}
             </p>
           </div>
         </div>

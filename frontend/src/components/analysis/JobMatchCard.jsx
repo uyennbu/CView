@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { explainMatchedJob } from '../../services/resumeService'
 
 const companyColors = [
   'bg-emerald-100 text-emerald-700',
@@ -8,30 +9,27 @@ const companyColors = [
   'bg-orange-100 text-orange-700',
 ]
 
-function buildJobAnalysis(job) {
-  if (job.analysis) return job.analysis
-
-  return {
-    scoreReason: `CV của bạn đạt mức độ phù hợp ${job.match}% với vị trí ${job.title} nhờ trùng khớp tốt về kỹ năng cốt lõi (${job.tags.join(', ')}) và định hướng kinh nghiệm.`,
-    strengths: [
-      `Đáp ứng các kỹ năng trọng tâm của JD như ${job.tags.slice(0, 2).join(', ')}.`,
-      'Kinh nghiệm thực tế và nền tảng học vấn phù hợp với cấp bậc tuyển dụng.',
-    ],
-    weaknesses: [
-      'Chưa thể hiện rõ số liệu định lượng (KPI/hiệu năng) trong các dự án đã làm.',
-      'Thiếu một số từ khóa phụ hoặc chứng chỉ chuyên môn để đạt điểm tối đa.',
-    ],
-    advice: [
-      `Bổ sung kết quả cụ thể bằng con số cho các đầu việc liên quan đến ${job.tags[0] || 'chuyên môn'}.`,
-      'Nhấn mạnh vai trò cá nhân, công cụ đã sử dụng và thêm chứng chỉ liên quan nếu có.',
-    ],
-  }
-}
-
-export default function JobMatchCard({ job, onViewDetails }) {
+export default function JobMatchCard({ job, index = 0, analysisId, onViewDetails }) {
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
-  const color = companyColors[job.id % companyColors.length]
-  const analysis = buildJobAnalysis(job)
+  const [aiFeedback, setAiFeedback] = useState(job.aiFeedback || '')
+  const [loadingExplain, setLoadingExplain] = useState(false)
+  const color = companyColors[index % companyColors.length]
+
+  const handleToggleAnalysis = async () => {
+    const nextOpen = !isAnalysisOpen
+    setIsAnalysisOpen(nextOpen)
+    if (nextOpen && !aiFeedback && analysisId && job.id && !loadingExplain) {
+      setLoadingExplain(true)
+      try {
+        const res = await explainMatchedJob(analysisId, job.id)
+        setAiFeedback(res.ai_feedback || '')
+      } catch {
+        setAiFeedback('Không thể tải giải thích AI lúc này. Vui lòng thử lại sau.')
+      } finally {
+        setLoadingExplain(false)
+      }
+    }
+  }
 
   return (
     <article className="
@@ -150,7 +148,7 @@ export default function JobMatchCard({ job, onViewDetails }) {
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setIsAnalysisOpen((prev) => !prev)}
+              onClick={handleToggleAnalysis}
               aria-expanded={isAnalysisOpen}
               className={`
                 flex min-h-10 shrink-0 items-center
@@ -200,58 +198,53 @@ export default function JobMatchCard({ job, onViewDetails }) {
       {/* Inline Toggle Panel: Giải thích điểm số chi tiết */}
       {isAnalysisOpen && (
         <div className="mt-4 space-y-3 border-t border-[#E5EDE2] pt-4">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+              <span className="text-[11px] font-semibold text-emerald-700">Kỹ năng</span>
+              <p className="mt-0.5 text-base font-extrabold text-emerald-900">
+                {Math.round(job.skillScore)}%
+              </p>
+            </div>
+            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3">
+              <span className="text-[11px] font-semibold text-blue-700">Kinh nghiệm</span>
+              <p className="mt-0.5 text-base font-extrabold text-blue-900">
+                {Math.round(job.experienceScore)}%
+              </p>
+            </div>
+            <div className="rounded-xl border border-violet-100 bg-violet-50/50 p-3">
+              <span className="text-[11px] font-semibold text-violet-700">Học vấn</span>
+              <p className="mt-0.5 text-base font-extrabold text-violet-900">
+                {Math.round(job.educationScore)}%
+              </p>
+            </div>
+          </div>
+
           <div className="rounded-xl border border-[#DCE8D8] bg-[#F7FBF5] p-3.5">
             <h4 className="text-xs font-extrabold uppercase tracking-wide text-[#1E5631]">
-              Lý do chấm điểm ({job.match}%)
+              Đánh giá chi tiết từ AI ({job.match}%)
             </h4>
-            <p className="mt-1 text-xs leading-relaxed text-gray-700 sm:text-sm">
-              {analysis.scoreReason}
+            <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-gray-700 sm:text-sm">
+              {loadingExplain ? 'Đang tạo giải thích chi tiết từ AI...' : aiFeedback}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5">
-              <h4 className="text-xs font-extrabold uppercase tracking-wide text-emerald-800">
-                Điểm mạnh
-              </h4>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-gray-700">
-                {analysis.strengths.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="mt-0.5 font-bold text-emerald-600">✓</span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
+          {job.missingSkills.length > 0 && (
             <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3.5">
               <h4 className="text-xs font-extrabold uppercase tracking-wide text-amber-800">
-                Điểm yếu
+                Kỹ năng còn thiếu so với JD
               </h4>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-gray-700">
-                {analysis.weaknesses.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="mt-0.5 font-bold text-amber-600">!</span>
-                    <span>{item}</span>
-                  </li>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {job.missingSkills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="rounded-md bg-white px-2 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200"
+                  >
+                    {skill}
+                  </span>
                 ))}
-              </ul>
+              </div>
             </div>
-
-            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5">
-              <h4 className="text-xs font-extrabold uppercase tracking-wide text-blue-800">
-                Lời khuyên cải thiện CV
-              </h4>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-gray-700">
-                {analysis.advice.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="mt-0.5 font-bold text-blue-600">→</span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+          )}
         </div>
       )}
     </article>

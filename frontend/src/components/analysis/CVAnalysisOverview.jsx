@@ -3,24 +3,8 @@ import plantDecoration from '../../assets/cv-analysis/plant-decoration.png'
 import cviewMascot from '../../assets/cv-analysis/cview-mascot.png'
 import MatchingJobs from './MatchingJobs'
 
-// Dữ liệu minh họa
-const strengths = [
-  'Trình bày CV rõ ràng, chuyên nghiệp',
-  'Có kinh nghiệm thực tế phù hợp với vị trí',
-  'Sử dụng các từ khóa chuyên ngành nổi bật',
-  'Thông tin học vấn và kỹ năng đầy đủ',
-  'Sử dụng tốt các công cụ chuyên môn',
-]
-
-const improvements = [
-  'Chưa làm nổi bật thành tích cá nhân bằng số liệu cụ thể',
-  'Phần mô tả kinh nghiệm còn chung chung',
-  'Nên bổ sung chứng chỉ hoặc kỹ năng chuyên môn',
-  'Chưa thể hiện rõ định hướng phát triển bản thân',
-]
-
 // Vòng tròn điểm đánh giá
-function ScoreCircle({ score = 80 }) {
+function ScoreCircle({ score = 0 }) {
   const radius = 39
   const circumference = 2 * Math.PI * radius
   const offset = circumference - (score / 100) * circumference
@@ -143,7 +127,18 @@ function EvaluationList({ items, type }) {
   )
 }
 
-export default function CVAnalysisOverview() {
+export default function CVAnalysisOverview({ analysisResult, uploadMeta, onReset }) {
+  const evaluation = analysisResult?.evaluation || {}
+  const score = Math.round(Number(evaluation.overall_score || 0))
+  const strengths = Array.isArray(evaluation.strengths) ? evaluation.strengths : []
+  const improvements = [
+    ...(Array.isArray(evaluation.weaknesses) ? evaluation.weaknesses : []),
+    ...(Array.isArray(evaluation.recommendations) ? evaluation.recommendations : []),
+  ]
+  const matchedResults = Array.isArray(analysisResult?.matched_results)
+    ? analysisResult.matched_results
+    : []
+
   return (
     <section className="
       relative mx-auto w-full max-w-[1200px]
@@ -242,30 +237,58 @@ export default function CVAnalysisOverview() {
             flex min-h-[145px]
             items-center justify-center
           ">
-            <ScoreCircle score={80} />
+            <ScoreCircle score={score} />
           </div>
+          {evaluation.ai_summary && (
+            <p className="mt-2 text-center text-xs leading-relaxed text-gray-600">
+              {evaluation.ai_summary}
+            </p>
+          )}
         </EvaluationCard>
 
         {/* Strengths */}
         <EvaluationCard title="Điểm mạnh">
-          <EvaluationList
-            items={strengths}
-            type="positive"
-          />
+          {strengths.length > 0 ? (
+            <EvaluationList items={strengths} type="positive" />
+          ) : (
+            <p className="text-center text-xs text-gray-500">Chưa có nhận xét điểm mạnh.</p>
+          )}
         </EvaluationCard>
 
         {/* Improvements */}
-        <EvaluationCard title="Điểm cần cải thiện">
-          <EvaluationList
-            items={improvements}
-            type="improvement"
-          />
+        <EvaluationCard title="Điểm cần cải thiện & Đề xuất">
+          {improvements.length > 0 ? (
+            <EvaluationList items={improvements} type="improvement" />
+          ) : (
+            <p className="text-center text-xs text-gray-500">Chưa có đề xuất cải thiện.</p>
+          )}
         </EvaluationCard>
       </div>
 
+      {onReset && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/80 px-4 py-2.5 text-xs text-gray-600">
+          <span>
+            Đã quét <strong>{analysisResult?.total_jobs_scanned ?? 0}</strong> tin tuyển dụng
+            {uploadMeta?.detected_years_experience != null && (
+              <> · Kinh nghiệm nhận diện: <strong>{uploadMeta.detected_years_experience} năm</strong></>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={onReset}
+            className="rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white transition hover:brightness-110"
+          >
+            Phân tích CV khác
+          </button>
+        </div>
+      )}
+
       {/* MATCHING JOBS */}
       <div className="mt-5 min-w-0 sm:mt-7">
-        <MatchingJobs />
+        <MatchingJobs
+          analysisId={analysisResult?.analysis_id}
+          matchedResults={matchedResults}
+        />
       </div>
     </section>
   )
