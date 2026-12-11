@@ -3,7 +3,7 @@
 from pathlib import Path
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -20,10 +20,12 @@ from app.models.business import (
 )
 from app.schemas.resumes import (
     CVAnalysisCreateRequest,
+    CVAnalysisListResponse,
     CVAnalysisResponse,
     CVEvaluationLLMResponse,
     JobExplanationResponse,
     MatchedJobResultResponse,
+    ResumeListResponse,
     ResumeResponse,
     ResumeSkillResponse,
     ResumeUploadResponse,
@@ -200,24 +202,35 @@ async def upload_cv(
 
 @router.get(
     "",
-    response_model=list[ResumeResponse],
+    response_model=ResumeListResponse,
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(bearer_scheme)],
 )
 def list_my_resumes(
+    page: int = Query(1, ge=1, description="Số trang hiện tại"),
+    limit: int = Query(10, ge=1, le=100, description="Số bản ghi mỗi trang"),
     token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
     db: Session = Depends(get_db),
 ):
-    """Lấy danh sách CV đã tải lên của ứng viên hiện tại."""
+    """Lấy danh sách CV đã tải lên của ứng viên hiện tại (có phân trang)."""
     candidate = _get_candidate_profile(db, token_payload)
+    base_query = db.query(Resume).filter(Resume.candidate_id == candidate.candidate_id)
+    total = base_query.count()
     resumes = (
-        db.query(Resume)
-        .options(selectinload(Resume.skills).joinedload(ResumeSkill.skill))
-        .filter(Resume.candidate_id == candidate.candidate_id)
+        base_query.options(selectinload(Resume.skills).joinedload(ResumeSkill.skill))
         .order_by(Resume.created_at.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
         .all()
     )
-    return [_serialize_resume(r) for r in resumes]
+    total_pages = (total + limit - 1) // limit if total > 0 else 0
+    return ResumeListResponse(
+        items=[_serialize_resume(r) for r in resumes],
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 
 @router.post(
@@ -280,20 +293,26 @@ def analyze_cv(
 
 @router.get(
     "/analyses",
-    response_model=list[CVAnalysisResponse],
+    response_model=CVAnalysisListResponse,
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(bearer_scheme)],
 )
 def list_my_analyses(
+    page: int = Query(1, ge=1, description="Số trang hiện tại"),
+    limit: int = Query(10, ge=1, le=100, description="Số bản ghi mỗi trang"),
     token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
     db: Session = Depends(get_db),
 ):
-    """Lấy danh sách lịch sử các phiên phân tích CV của ứng viên hiện tại."""
+    """Lấy danh sách lịch sử các phiên phân tích CV của ứng viên hiện tại (có phân trang)."""
     candidate = _get_candidate_profile(db, token_payload)
-    analyses = (
+    base_query = (
         db.query(CVAnalysis)
         .join(Resume, CVAnalysis.resume_id == Resume.resume_id)
-        .options(
+        .filter(Resume.candidate_id == candidate.candidate_id)
+    )
+    total = base_query.count()
+    analyses = (
+        base_query.options(
             selectinload(CVAnalysis.matched_results)
             .joinedload(MatchedResult.job_post)
             .joinedload(JobPost.company),
@@ -301,11 +320,19 @@ def list_my_analyses(
             .joinedload(MatchedResult.job_post)
             .joinedload(JobPost.address),
         )
-        .filter(Resume.candidate_id == candidate.candidate_id)
         .order_by(CVAnalysis.created_at.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
         .all()
     )
-    return [_serialize_analysis(a, a.matched_results) for a in analyses]
+    total_pages = (total + limit - 1) // limit if total > 0 else 0
+    return CVAnalysisListResponse(
+        items=[_serialize_analysis(a, a.matched_results) for a in analyses],
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 
 @router.get(

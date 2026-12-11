@@ -29,6 +29,9 @@ export default function AdminDashboardPage() {
   const [summary, setSummary] = useState(null)
   const [pendingJobs, setPendingJobs] = useState([])
   const [totalPending, setTotalPending] = useState(0)
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
+  const [totalPages, setTotalPages] = useState(1)
   const [lastUpdated, setLastUpdated] = useState('')
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -40,22 +43,35 @@ export default function AdminDashboardPage() {
     if (!isAdmin) return
     setLoadingData(true)
     setErrorMessage('')
-    try {
-      const [statsRes, pendingRes] = await Promise.all([
-        getAdminStatistics({ queue_limit: 10 }),
-        getPendingModerationJobs(1, 10),
-      ])
-      setSummary(statsRes?.summary || null)
+
+    const [statsOutcome, pendingOutcome] = await Promise.allSettled([
+      getAdminStatistics({ queue_limit: limit }),
+      getPendingModerationJobs(page, limit),
+    ])
+
+    const errors = []
+    if (statsOutcome.status === 'fulfilled') {
+      setSummary(statsOutcome.value?.summary || null)
+    } else {
+      errors.push('thống kê tổng quan')
+    }
+
+    if (pendingOutcome.status === 'fulfilled') {
+      const pendingRes = pendingOutcome.value
       const items = Array.isArray(pendingRes?.items) ? pendingRes.items : []
       setPendingJobs(items)
-      setTotalPending(pendingRes?.total ?? statsRes?.summary?.kpis?.pending_jobs?.total ?? items.length)
-      setLastUpdated(new Date().toLocaleString('vi-VN'))
-    } catch (err) {
-      setErrorMessage(err.message || 'Không thể tải dữ liệu quản trị từ hệ thống.')
-    } finally {
-      setLoadingData(false)
+      setTotalPending(pendingRes?.total ?? items.length)
+      setTotalPages(Math.max(1, pendingRes?.total_pages ?? Math.ceil((pendingRes?.total || 0) / limit)))
+    } else {
+      errors.push('hàng đợi kiểm duyệt')
     }
-  }, [isAdmin])
+
+    if (errors.length > 0) {
+      setErrorMessage(`Không thể tải phần ${errors.join(' và ')}. Các phần còn lại vẫn hiển thị bình thường.`)
+    }
+    setLastUpdated(new Date().toLocaleString('vi-VN'))
+    setLoadingData(false)
+  }, [isAdmin, page, limit])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -304,11 +320,24 @@ export default function AdminDashboardPage() {
 
           <div className="mb-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
             <section id="moderation" className="min-w-0 rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6 xl:col-span-2">
-              <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Hàng đợi ưu tiên</h3>
-                  <p className="text-xs text-cview-dark/50">PENDING · {pendingJobs.length}/{totalPending.toLocaleString('vi-VN')} tin đang chờ</p>
+                  <p className="text-xs text-cview-dark/50">PENDING · {pendingJobs.length}/{totalPending.toLocaleString('vi-VN')} tin đang chờ (Trang {page}/{totalPages})</p>
                 </div>
+                <select
+                  aria-label="Số tin mỗi trang"
+                  value={limit}
+                  onChange={(e) => {
+                    setLimit(Number(e.target.value))
+                    setPage(1)
+                  }}
+                  className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-1.5 text-xs font-semibold text-cview-dark outline-none"
+                >
+                  <option value={10}>10 tin / trang</option>
+                  <option value={20}>20 tin / trang</option>
+                  <option value={50}>50 tin / trang</option>
+                </select>
               </div>
 
               <div className="overflow-x-auto">
@@ -384,6 +413,32 @@ export default function AdminDashboardPage() {
                   </tbody>
                 </table>
               </div>
+
+              {totalPages > 1 && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-cview-dark/10 pt-3 text-xs">
+                  <span className="text-cview-dark/60">
+                    Trang {page} / {totalPages} · Tổng {totalPending.toLocaleString('vi-VN')} tin
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={page <= 1 || loadingData}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45"
+                    >
+                      Trước
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= totalPages || loadingData}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45"
+                    >
+                      Sau
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
 
             <section id="matching" className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">

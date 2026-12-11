@@ -205,11 +205,11 @@ function AccountSidebar({ profile, user, displayName, avatar, navigate, onEdit }
   )
 }
 
-function OverviewTab({ navigate, analyses = [], savedJobs = [], loadingData }) {
+function OverviewTab({ navigate, analyses = [], savedJobs = [], analysesTotal = 0, savedJobsTotal = 0, loadingData }) {
   const totalMatched = analyses.reduce((sum, item) => sum + (item.matched_jobs_count || 0), 0)
   const statistics = [
-    { label: 'CV đã phân tích', value: loadingData ? '...' : String(analyses.length), icon: 'file' },
-    { label: 'Việc làm đã lưu', value: loadingData ? '...' : String(savedJobs.length), icon: 'bookmark' },
+    { label: 'CV đã phân tích', value: loadingData ? '...' : String(analysesTotal || analyses.length), icon: 'file' },
+    { label: 'Việc làm đã lưu', value: loadingData ? '...' : String(savedJobsTotal || savedJobs.length), icon: 'bookmark' },
     { label: 'Công việc phù hợp', value: loadingData ? '...' : String(totalMatched), icon: 'briefcase' },
   ]
 
@@ -491,6 +491,8 @@ export default function CandidateAccountPage() {
   const [profile, setProfile] = useState(null)
   const [analyses, setAnalyses] = useState([])
   const [savedJobs, setSavedJobs] = useState([])
+  const [analysesTotal, setAnalysesTotal] = useState(0)
+  const [savedJobsTotal, setSavedJobsTotal] = useState(0)
   const [loadingData, setLoadingData] = useState(false)
 
   const isCandidate = isAuthenticated && user?.roles?.includes('CANDIDATE')
@@ -506,15 +508,33 @@ export default function CandidateAccountPage() {
     let active = true
     const timer = setTimeout(() => {
       setLoadingData(true)
-      Promise.all([
-        getMyCandidateProfile().catch(() => null),
-        listMyAnalyses().catch(() => []),
-        getMySavedJobs().catch(() => []),
-      ]).then(([prof, ans, saved]) => {
+      Promise.allSettled([
+        getMyCandidateProfile(),
+        listMyAnalyses({ page: 1, limit: 10 }),
+        getMySavedJobs({ page: 1, limit: 10 }),
+      ]).then(([profRes, ansRes, savedRes]) => {
         if (!active) return
-        if (prof) setProfile(prof)
-        setAnalyses(Array.isArray(ans) ? ans : [])
-        setSavedJobs(Array.isArray(saved) ? saved : [])
+        if (profRes.status === 'fulfilled' && profRes.value) {
+          setProfile(profRes.value)
+        }
+        if (ansRes.status === 'fulfilled') {
+          const ansItems = Array.isArray(ansRes.value?.items)
+            ? ansRes.value.items
+            : Array.isArray(ansRes.value)
+              ? ansRes.value
+              : []
+          setAnalyses(ansItems)
+          setAnalysesTotal(ansRes.value?.total ?? ansItems.length)
+        }
+        if (savedRes.status === 'fulfilled') {
+          const savedItems = Array.isArray(savedRes.value?.items)
+            ? savedRes.value.items
+            : Array.isArray(savedRes.value)
+              ? savedRes.value
+              : []
+          setSavedJobs(savedItems)
+          setSavedJobsTotal(savedRes.value?.total ?? savedItems.length)
+        }
         setLoadingData(false)
       })
     }, 0)
@@ -612,6 +632,8 @@ export default function CandidateAccountPage() {
               navigate={navigate}
               analyses={analyses}
               savedJobs={savedJobs}
+              analysesTotal={analysesTotal}
+              savedJobsTotal={savedJobsTotal}
               loadingData={loadingData}
             />
           )}

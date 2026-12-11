@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db  # Đổi đường dẫn import nếu file get_db nằm ở app.db.session
+from app.schemas.statistics import AdminSecurityOverviewResponse
 
 router = APIRouter(
     prefix="/statistics",
@@ -1190,7 +1191,7 @@ def admin_reject_job_post(
     }
 
 
-@router.get("/admin/security")
+@router.get("/admin/security", response_model=AdminSecurityOverviewResponse)
 def admin_security_overview(db: Session = Depends(get_db)):
     """Thống kê an ninh, phiên đăng nhập, IP bất thường và nhật ký sự cố hệ thống."""
     active_sessions = db.execute(

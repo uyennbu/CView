@@ -11,6 +11,6 @@ export async function updateMyCandidateProfile(payload) {
   });
 }
 
-export async function getMySavedJobs() {
-  return apiRequest('/candidate/saved-jobs');
+export async function getMySavedJobs({ page = 1, limit = 10 } = {}) {
+  return apiRequest(`/candidate/saved-jobs?page=${page}&limit=${limit}`);
 }
