@@ -143,8 +143,7 @@ def generate_large_scale_data():
 
     recruiter_profiles = []
     recruiter_accs = accounts[10001:15000]
-    for i in range(5000):
-        acc = recruiter_accs[i % len(recruiter_accs)]
+    for i, acc in enumerate(recruiter_accs):
         comp = companies[i % 1000]
         recruiter_profiles.append({
             "recruiter_id": gen_uuid(),
@@ -216,7 +215,7 @@ def generate_large_scale_data():
     print("-> Sinh 10.000 job_posts & 40.000 job_skills...")
     job_posts = []
     for i in range(10000):
-        rec = recruiter_profiles[i % 5000]
+        rec = recruiter_profiles[i % len(recruiter_profiles)]
         job_posts.append({
             "job_post_id": gen_uuid(),
             "recruiter_id": rec["recruiter_id"],
@@ -313,7 +312,7 @@ def generate_large_scale_data():
         cv_analyses.append({
             "analysis_id": gen_uuid(),
             "resume_id": resumes[i]["resume_id"],
-            "target_position_id": None,
+            "target_position_title": "Software Engineer",
             "target_city": "Hà Nội",
             "target_domain_id": 1,
             "target_job_type": "FULL_TIME",
@@ -390,8 +389,8 @@ def generate_large_scale_data():
 if __name__ == "__main__":
     generate_large_scale_data()
 
-def export_to_sql_file(filename="database/02_seed_data.sql"):
-            seed_data = generate_seed_data()
+def export_to_sql_file(filename="database/02_seed_data_big.sql"):
+            seed_data = generate_large_scale_data()
             table_order = [
                 "accounts", "roles", "permissions", "account_roles", "role_permissions",
                 "addresses", "companies", "recruiter_profiles", "candidate_profiles",
@@ -414,10 +413,10 @@ def export_to_sql_file(filename="database/02_seed_data.sql"):
                         for v in r.values():
                             if v is None:
                                 vals.append("NULL")
-                            elif isinstance(v, (int, float)):
-                                vals.append(str(v))
                             elif isinstance(v, bool):
                                 vals.append("TRUE" if v else "FALSE")
+                            elif isinstance(v, (int, float)):
+                                vals.append(str(v))
                             else:
                                 escaped = str(v).replace("'", "''")
                                 vals.append(f"'{escaped}'")
