@@ -13,9 +13,11 @@ class Settings(BaseSettings):
     # PostgreSQL Database (VM3)
     POSTGRES_USER: str = "cview_user"
     POSTGRES_PASSWORD: str = "cview_password"
-    POSTGRES_HOST: str = "localhost"
+    POSTGRES_HOST: str = "127.0.0.1"
+    POSTGRES_DB: str = "Cview"
+    # POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
-    POSTGRES_DB: str = "cview_db"
+    # POSTGRES_DB: str = "cview_db"
     DATABASE_URL: str | None = None
 
     # JWT Security
@@ -30,6 +32,12 @@ class Settings(BaseSettings):
     # File Upload (Resumes PDF <= 10MB)
     UPLOAD_DIR: str = "uploads/resumes"
     MAX_UPLOAD_SIZE_BYTES: int = 10_485_760
+
+    # AI Matching Engine & DeepSeek LLM
+    ML_MODELS_DIR: str = "app/ml_models"
+    DEEPSEEK_API_KEY: str = ""
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-chat"
 
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"),
