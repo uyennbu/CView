@@ -107,6 +107,39 @@ function getDateTimestamp(value) {
   return Number.isNaN(timestamp) ? 0 : timestamp
 }
 
+function normalizeCandidate(candidate, index) {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null
+
+  const recentCvs = Array.isArray(candidate.recentCvs)
+    ? candidate.recentCvs.filter((cv) => cv && typeof cv === 'object' && !Array.isArray(cv))
+    : []
+
+  return {
+    ...candidate,
+    id: String(candidate.id ?? candidate.candidate_id ?? candidate.account_id ?? `candidate-${index}`),
+    fullName: String(candidate.fullName ?? candidate.full_name ?? candidate.name ?? 'Chưa cập nhật'),
+    email: String(candidate.email ?? ''),
+    phone: candidate.phone ?? candidate.phone_number ?? null,
+    location: candidate.location ?? candidate.address?.city ?? null,
+    targetRole: candidate.targetRole ?? candidate.target_role ?? candidate.job_title ?? null,
+    experience: candidate.experience ?? null,
+    cvCount: Number(candidate.cvCount ?? candidate.cv_count) || 0,
+    savedJobsCount: Number(candidate.savedJobsCount ?? candidate.saved_jobs_count) || 0,
+    joinedAt: candidate.joinedAt ?? candidate.created_at ?? null,
+    lastActive: candidate.lastActive ?? candidate.last_active ?? null,
+    status: candidate.status ?? 'ACTIVE',
+    lockReason: candidate.lockReason ?? candidate.lock_reason ?? '',
+    recentCvs: recentCvs.map((cv, cvIndex) => ({
+      ...cv,
+      id: cv.id ?? cv.resume_id ?? `resume-${index}-${cvIndex}`,
+      fileName: cv.fileName ?? cv.file_name ?? 'CV',
+      matchedJob: cv.matchedJob ?? cv.matched_job ?? '—',
+      analyzedAt: cv.analyzedAt ?? cv.analyzed_at ?? '—',
+      score: cv.score ?? cv.matching_score ?? 0,
+    })),
+  }
+}
+
 export default function AdminCandidatesPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
@@ -136,10 +169,10 @@ export default function AdminCandidatesPage() {
     try {
       const res = await apiRequest('/admin/candidates')
       if (Array.isArray(res)) {
-        setCandidates(res)
+        setCandidates(res.map(normalizeCandidate).filter(Boolean))
         setIsUsingMockData(false)
       } else if (Array.isArray(res?.items)) {
-        setCandidates(res.items)
+        setCandidates(res.items.map(normalizeCandidate).filter(Boolean))
         setIsUsingMockData(false)
       } else {
         throw new Error('Dữ liệu ứng viên không hợp lệ.')
@@ -463,16 +496,16 @@ export default function AdminCandidatesPage() {
                             </div>
                           </td>
                           <td className="py-3.5 px-4">
-                            <div className="font-semibold text-cview-dark/85">{item.targetRole}</div>
-                            <div className="mt-0.5 text-[11px] text-cview-dark/50">{item.location}</div>
+                            <div className="font-semibold text-cview-dark/85">{item.targetRole ?? 'Chưa cập nhật'}</div>
+                            <div className="mt-0.5 text-[11px] text-cview-dark/50">{item.location ?? 'Chưa cập nhật'}</div>
                           </td>
                           <td className="py-3.5 px-4">
-                            <div className="font-bold text-cview-primary">{item.cvCount} CV đã phân tích</div>
-                            <div className="mt-0.5 text-[11px] text-cview-dark/55">{item.savedJobsCount} việc làm đã lưu</div>
+                            <div className="font-bold text-cview-primary">{item.cvCount ?? 0} CV đã phân tích</div>
+                            <div className="mt-0.5 text-[11px] text-cview-dark/55">{item.savedJobsCount ?? 0} việc làm đã lưu</div>
                           </td>
                           <td className="py-3.5 px-4 text-cview-dark/70">
-                            <div>{item.lastActive}</div>
-                            <div className="mt-0.5 text-[11px] text-cview-dark/45">Tham gia: {item.joinedAt}</div>
+                            <div>{item.lastActive ?? 'Chưa có hoạt động'}</div>
+                            <div className="mt-0.5 text-[11px] text-cview-dark/45">Tham gia: {item.joinedAt ?? '—'}</div>
                           </td>
                           <td className="py-3.5 px-4">
                             <span

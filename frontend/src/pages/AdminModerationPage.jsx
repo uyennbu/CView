@@ -88,28 +88,36 @@ const mockModerationStats = {
 }
 
 function getJobDomains(job) {
+  if (!job || typeof job !== 'object') return []
   if (Array.isArray(job.domains)) {
-    return job.domains.map((domain) => domain.domain_name).filter(Boolean)
+    return job.domains
+      .filter((domain) => domain && typeof domain === 'object')
+      .map((domain) => domain.domain_name)
+      .filter((domain) => typeof domain === 'string' && domain)
   }
-  return job.domain ? [job.domain] : []
+  return typeof job.domain === 'string' && job.domain ? [job.domain] : []
 }
 
 function getJobCreatedAt(job) {
-  const timestamp = job.created_at ? new Date(job.created_at).getTime() : Number.NaN
+  const timestamp = typeof job?.created_at === 'string' ? new Date(job.created_at).getTime() : Number.NaN
   return Number.isNaN(timestamp) ? null : timestamp
 }
 
 function isJobOverdue(job, now) {
+  if (!job || typeof job !== 'object') return false
   if (typeof job.isOverdue === 'boolean') return job.isOverdue
   const createdAt = getJobCreatedAt(job)
   return createdAt !== null && now - createdAt > 24 * 60 * 60 * 1000
 }
 
 function getJobSalary(job) {
-  if (job.salary) return job.salary
+  if (!job || typeof job !== 'object') return 'Thỏa thuận'
+  if (job?.salary !== null && job?.salary !== undefined && job.salary !== '') return job.salary
   if (job.is_salary_negotiable) return 'Thỏa thuận'
-  if (job.salary_min && job.salary_max) {
-    return `${(job.salary_min / 1000000).toFixed(0)}–${(job.salary_max / 1000000).toFixed(0)} triệu`
+  const salaryMin = Number(job.salary_min)
+  const salaryMax = Number(job.salary_max)
+  if (Number.isFinite(salaryMin) && Number.isFinite(salaryMax) && salaryMin > 0 && salaryMax > 0) {
+    return `${(salaryMin / 1000000).toFixed(0)}–${(salaryMax / 1000000).toFixed(0)} triệu`
   }
   return 'Thỏa thuận'
 }
@@ -183,8 +191,10 @@ export default function AdminModerationPage() {
       if (!Array.isArray(res?.items)) {
         throw new Error('Dữ liệu hàng đợi kiểm duyệt không hợp lệ.')
       }
-      setJobsList(res.items)
-      setTotalPending(res.total ?? res.items.length)
+      const items = res.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      const total = res.total == null ? Number.NaN : Number(res.total)
+      setJobsList(items)
+      setTotalPending(Number.isFinite(total) && total >= 0 ? total : items.length)
       setIsUsingMockData(false)
       setLastUpdated(new Date())
     } catch {
@@ -260,7 +270,7 @@ export default function AdminModerationPage() {
     if (!rejectTarget || !jobId) return
     if (isUsingMockData || loadingList || submittingJobId) return
     const targetId = jobId
-    const finalReason = rejectionReason.trim()
+    const finalReason = typeof rejectionReason === 'string' ? rejectionReason.trim() : ''
     if (!finalReason) {
       setErrorMessage('Vui lòng chọn hoặc nhập lý do từ chối.')
       return
@@ -515,14 +525,16 @@ export default function AdminModerationPage() {
               <h3 className="mb-1 text-base font-extrabold text-cview-dark">Top lý do từ chối</h3>
               {isUsingMockData ? (
                 <div className="mt-4 space-y-3">
-                  {stats.rejectReasons.map((item) => (
-                    <div key={item.label}>
+                  {(Array.isArray(stats.rejectReasons)
+                    ? stats.rejectReasons.filter((item) => item && typeof item === 'object')
+                    : []).map((item, index) => (
+                    <div key={item.label ?? index}>
                       <div className="mb-1 flex justify-between text-xs">
-                        <span className="font-semibold text-cview-dark/80">{item.label}</span>
-                        <span className="font-bold text-cview-dark/50">{item.count} tin ({item.percent}%)</span>
+                    <span className="font-semibold text-cview-dark/80">{item.label ?? '—'}</span>
+                    <span className="font-bold text-cview-dark/50">{item.count ?? 0} tin ({item.percent ?? 0}%)</span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                        <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent}%` }}></div>
+                        <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent ?? 0}%` }}></div>
                       </div>
                     </div>
                   ))}
