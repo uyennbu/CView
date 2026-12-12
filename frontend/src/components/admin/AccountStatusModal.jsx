@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getAccountStatusLabel } from '../../utils/statusLabels'
 
 const LOCK_REASON_GROUPS = [
   'Spam / Đăng nội dung rác',
@@ -84,7 +85,7 @@ function AccountStatusModalForm({
           </div>
           <div className="mt-0.5 text-cview-dark/70">{target.email}</div>
           <div className="mt-1.5 font-bold text-amber-900">
-            Trạng thái hiện tại: {target.status === 'LOCKED' ? 'Đang bị khóa' : 'Đang hoạt động'}
+            Trạng thái hiện tại: {getAccountStatusLabel(target.status)}
           </div>
         </div>
 

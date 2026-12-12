@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import { mockDashboardData } from '../data/mockDashboardData'
 import RejectJobModal from '../components/admin/RejectJobModal'
+import { getIncidentSeverityLabel, getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 export default function AdminDashboardPage() {
   const location = useLocation()
@@ -129,12 +130,12 @@ export default function AdminDashboardPage() {
       <main className="mx-auto max-w-[720px] px-6 py-12">
         <div className="rounded-3xl border border-cview-dark/10 bg-white p-8 text-center shadow-sm">
           <h1 className="text-2xl font-extrabold text-cview-dark">
-            Khu vực Quản trị viên (Admin)
+            Khu vực {getRoleLabel('ADMIN')}
           </h1>
           <p className="mt-2 text-sm text-cview-dark/65">
             {isAuthenticated
               ? 'Tài khoản hiện tại không có quyền truy cập khu vực quản trị.'
-              : 'Vui lòng đăng nhập bằng tài khoản có vai trò ADMIN để truy cập trang kiểm duyệt.'}
+              : `Vui lòng đăng nhập bằng tài khoản có vai trò ${getRoleLabel('ADMIN')} để truy cập trang kiểm duyệt.`}
           </p>
           {!isAuthenticated && (
             <div className="mt-6 flex justify-center">
@@ -165,7 +166,7 @@ export default function AdminDashboardPage() {
           <div className="mb-5 flex items-center justify-between lg:mb-9 lg:block">
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight text-cview-dark">CView.</h1>
-              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">ADMIN CONSOLE</span>
+              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">KHU VỰC QUẢN TRỊ</span>
             </div>
             <span className="rounded-full bg-cview-mint px-3 py-1 text-xs font-bold text-cview-primary lg:hidden">Quản trị</span>
           </div>
@@ -265,7 +266,7 @@ export default function AdminDashboardPage() {
               <div className="mb-3 text-3xl font-extrabold text-cview-dark">
                 {Number(totalPending || 0).toLocaleString('vi-VN')}
               </div>
-              <div className="text-[11px] text-cview-dark/50">PENDING · Hiện tại</div>
+              <div className="text-[11px] text-cview-dark/50">{getJobStatusLabel('PENDING')} · Hiện tại</div>
               <div className="mt-1 text-[11px] font-bold text-cview-accent">
                 {dashboardData?.statCards?.pendingJobs?.overdue24h || 12} tin quá 24 giờ
               </div>
@@ -291,7 +292,7 @@ export default function AdminDashboardPage() {
                 {dashboardData?.statCards?.cvAnalyses?.totalPairs?.toLocaleString()} cặp CV – Job
               </div>
               <div className="mt-1 text-[11px] font-bold text-cview-primary">
-                Điểm Matching TB: {dashboardData?.statCards?.cvAnalyses?.avgMatchingScore} /100
+                Điểm phù hợp trung bình: {dashboardData?.statCards?.cvAnalyses?.avgMatchingScore} /100
               </div>
             </div>
 
@@ -302,7 +303,7 @@ export default function AdminDashboardPage() {
               </div>
               <div className="text-[11px] text-cview-dark/50">Thời gian API trung bình</div>
               <div className="mt-1 text-[11px] font-bold text-cview-accent">
-                {dashboardData?.statCards?.systemHealth?.criticalErrorsCount} lỗi CRITICAL cần xử lý
+                {dashboardData?.statCards?.systemHealth?.criticalErrorsCount} lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()} cần xử lý
               </div>
             </div>
           </div>
@@ -313,7 +314,7 @@ export default function AdminDashboardPage() {
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Hàng đợi ưu tiên</h3>
-                    <p className="text-xs text-cview-dark/50">PENDING · {pendingJobs.length}/{Number(totalPending || 0).toLocaleString('vi-VN')} tin đang chờ</p>
+                    <p className="text-xs text-cview-dark/50">{getJobStatusLabel('PENDING')} · {pendingJobs.length}/{Number(totalPending || 0).toLocaleString('vi-VN')} tin đang chờ</p>
                   </div>
                   {isUsingMockData && <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-800">Dữ liệu mẫu</span>}
                 </div>

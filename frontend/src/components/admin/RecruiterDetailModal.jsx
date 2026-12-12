@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
+import { getAccountStatusLabel, getJobStatusLabel, getRecruiterVerificationStatusLabel } from '../../utils/statusLabels'
 
-const MST_STATUS_MAP = {
-  VERIFIED: { label: '✓ MST đã xác thực', badgeClass: 'bg-cview-mint text-cview-primary' },
-  PENDING: { label: 'Chờ duyệt MST', badgeClass: 'bg-amber-100 text-amber-900' },
-  REJECTED: { label: 'Từ chối MST', badgeClass: 'bg-cview-accent/15 text-cview-accent' },
-  UNVERIFIED: { label: 'Chưa xác thực MST', badgeClass: 'bg-cview-dark/10 text-cview-dark/70' },
+const MST_STATUS_CLASS = {
+  VERIFIED: 'bg-cview-mint text-cview-primary',
+  PENDING: 'bg-amber-100 text-amber-900',
+  REJECTED: 'bg-cview-accent/15 text-cview-accent',
+  UNVERIFIED: 'bg-cview-dark/10 text-cview-dark/70',
 }
 
 export default function RecruiterDetailModal({
@@ -25,7 +26,7 @@ export default function RecruiterDetailModal({
   if (!recruiter) return null
 
   const isLocked = recruiter.status === 'LOCKED'
-  const mstInfo = MST_STATUS_MAP[recruiter.mstStatus] || MST_STATUS_MAP.UNVERIFIED
+  const mstBadgeClass = MST_STATUS_CLASS[recruiter.mstStatus] || MST_STATUS_CLASS.UNVERIFIED
   const canVerifyMst = recruiter.mstStatus === 'PENDING' || recruiter.mstStatus === 'UNVERIFIED'
   const recentJobs = Array.isArray(recruiter.recentJobs) ? recruiter.recentJobs : []
 
@@ -60,8 +61,8 @@ export default function RecruiterDetailModal({
         <div className="mt-5 rounded-2xl border border-amber-200/70 bg-amber-50/70 p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-extrabold text-amber-900">Hồ sơ pháp lý & Người đại diện</span>
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${mstInfo.badgeClass}`}>
-              {mstInfo.label}
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${mstBadgeClass}`}>
+              {getRecruiterVerificationStatusLabel(recruiter.mstStatus)}
             </span>
           </div>
 
@@ -85,7 +86,7 @@ export default function RecruiterDetailModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-extrabold text-cview-dark">Thống kê tin tuyển dụng</span>
             <span className={`font-bold ${isLocked ? 'text-cview-accent' : 'text-cview-primary'}`}>
-              Trạng thái TK: {isLocked ? 'Đang bị khóa' : 'Hoạt động'}
+              Trạng thái TK: {getAccountStatusLabel(recruiter.status)}
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-5 text-cview-dark/80">
@@ -120,7 +121,7 @@ export default function RecruiterDetailModal({
                           : 'bg-amber-100 text-amber-900'
                     }`}
                   >
-                    {job.status}
+                    {getJobStatusLabel(job.status)}
                   </span>
                 </div>
               ))}

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { getAccountStatusLabel } from '../../utils/statusLabels'
 
 function getInitials(name = '') {
   return (
@@ -74,7 +75,7 @@ export default function CandidateDetailModal({
                   : 'bg-cview-mint text-cview-primary'
               }`}
             >
-              {isLocked ? 'Tài khoản bị khóa' : 'Đang hoạt động'}
+              {getAccountStatusLabel(candidate.status)}
             </span>
           </div>
           <div className="mt-2 grid grid-cols-1 gap-1.5 text-cview-dark/80 sm:grid-cols-2">

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import CandidateDetailModal from '../components/admin/CandidateDetailModal'
 import AccountStatusModal from '../components/admin/AccountStatusModal'
+import { getAccountStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 const mockCandidatesData = [
   {
@@ -278,11 +279,11 @@ export default function AdminCandidatesPage() {
     return (
       <main className="mx-auto max-w-[720px] px-6 py-12">
         <div className="rounded-3xl border border-cview-dark/10 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực Quản trị viên (Admin)</h1>
+          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực {getRoleLabel('ADMIN')}</h1>
           <p className="mt-2 text-sm text-cview-dark/65">
             {isAuthenticated
               ? 'Tài khoản hiện tại không có quyền truy cập khu vực quản trị.'
-              : 'Vui lòng đăng nhập bằng tài khoản có vai trò ADMIN để tiếp tục.'}
+              : `Vui lòng đăng nhập bằng tài khoản có vai trò ${getRoleLabel('ADMIN')} để tiếp tục.`}
           </p>
           {!isAuthenticated && (
             <div className="mt-6 flex justify-center">
@@ -313,7 +314,7 @@ export default function AdminCandidatesPage() {
           <div className="mb-5 flex items-center justify-between lg:mb-9 lg:block">
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight text-cview-dark">CView.</h1>
-              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">ADMIN CONSOLE</span>
+              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">KHU VỰC QUẢN TRỊ</span>
             </div>
             <span className="rounded-full bg-cview-mint px-3 py-1 text-xs font-bold text-cview-primary lg:hidden">Quản trị</span>
           </div>
@@ -440,8 +441,8 @@ export default function AdminCandidatesPage() {
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Trạng thái: Tất cả</option>
-                <option value="ACTIVE">Đang hoạt động</option>
-                <option value="LOCKED">Đang bị khóa</option>
+                <option value="ACTIVE">{getAccountStatusLabel('ACTIVE')}</option>
+                <option value="LOCKED">{getAccountStatusLabel('LOCKED')}</option>
               </select>
 
               <select
@@ -515,7 +516,7 @@ export default function AdminCandidatesPage() {
                                   : 'bg-cview-mint text-cview-primary'
                               }`}
                             >
-                              {isLocked ? 'Bị khóa' : 'Hoạt động'}
+                              {getAccountStatusLabel(item.status)}
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
