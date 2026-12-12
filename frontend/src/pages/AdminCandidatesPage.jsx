@@ -160,8 +160,9 @@ export default function AdminCandidatesPage() {
   const [sortOrder, setSortOrder] = useState('NEWEST')
 
   // Modals
-  const [selectedCandidate, setSelectedCandidate] = useState(null)
+  const [selectedCandidateId, setSelectedCandidateId] = useState(null)
   const [statusTarget, setStatusTarget] = useState(null)
+  const selectedCandidate = candidates.find((item) => item.id === selectedCandidateId) ?? null
 
   const fetchCandidates = useCallback(async () => {
     if (!isAdmin) return
@@ -201,6 +202,7 @@ export default function AdminCandidatesPage() {
   }, [toastMessage])
 
   const handleConfirmAccountStatus = async (candidateId, { status, reason }) => {
+    setErrorMessage('')
     setSubmittingId(candidateId)
     try {
       if (!isUsingMockData) {
@@ -523,7 +525,7 @@ export default function AdminCandidatesPage() {
                             <div className="flex items-center justify-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => setSelectedCandidate(item)}
+                                onClick={() => setSelectedCandidateId(item.id)}
                                 className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 text-[11px] font-bold text-cview-dark transition hover:border-cview-primary hover:text-cview-primary"
                               >
                                 Xem hồ sơ
@@ -531,6 +533,7 @@ export default function AdminCandidatesPage() {
                               <button
                                 type="button"
                                 onClick={() => setStatusTarget(item)}
+                                disabled={submittingId === item.id}
                                 className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
                                   isLocked
                                     ? 'bg-cview-mint text-cview-primary hover:bg-cview-primary hover:text-white'
@@ -560,7 +563,7 @@ export default function AdminCandidatesPage() {
 
       <CandidateDetailModal
         candidate={selectedCandidate}
-        onClose={() => setSelectedCandidate(null)}
+        onClose={() => setSelectedCandidateId(null)}
         onOpenStatusModal={(candidate) => setStatusTarget(candidate)}
       />
 

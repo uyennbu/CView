@@ -176,8 +176,9 @@ export default function AdminRecruitersPage() {
   const [sortOrder, setSortOrder] = useState('PENDING_FIRST')
 
   // Modals
-  const [selectedRecruiter, setSelectedRecruiter] = useState(null)
+  const [selectedRecruiterId, setSelectedRecruiterId] = useState(null)
   const [statusTarget, setStatusTarget] = useState(null)
+  const selectedRecruiter = recruiters.find((item) => item.id === selectedRecruiterId) ?? null
 
   const fetchRecruiters = useCallback(async () => {
     if (!isAdmin) return
@@ -218,6 +219,7 @@ export default function AdminRecruitersPage() {
 
   // Duyệt hoặc từ chối MST doanh nghiệp
   const handleVerifyMst = async (recruiterId, nextMstStatus) => {
+    setErrorMessage('')
     setSubmittingId(recruiterId)
     try {
       if (!isUsingMockData) {
@@ -246,6 +248,7 @@ export default function AdminRecruitersPage() {
 
   // Khóa hoặc mở khóa tài khoản NTD
   const handleConfirmAccountStatus = async (recruiterId, { status, reason }) => {
+    setErrorMessage('')
     setSubmittingId(recruiterId)
     try {
       if (!isUsingMockData) {
@@ -575,7 +578,7 @@ export default function AdminRecruitersPage() {
                             <div className="flex flex-wrap items-center justify-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => setSelectedRecruiter(item)}
+                                onClick={() => setSelectedRecruiterId(item.id)}
                                 className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 text-[11px] font-bold text-cview-dark transition hover:border-cview-primary hover:text-cview-primary"
                               >
                                 Xem chi tiết
@@ -593,6 +596,7 @@ export default function AdminRecruitersPage() {
                               <button
                                 type="button"
                                 onClick={() => setStatusTarget(item)}
+                                disabled={submittingId === item.id}
                                 className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
                                   isLocked
                                     ? 'bg-cview-mint text-cview-primary hover:bg-cview-primary hover:text-white'
@@ -622,7 +626,7 @@ export default function AdminRecruitersPage() {
 
       <RecruiterDetailModal
         recruiter={selectedRecruiter}
-        onClose={() => setSelectedRecruiter(null)}
+        onClose={() => setSelectedRecruiterId(null)}
         onVerifyMst={handleVerifyMst}
         onOpenStatusModal={(recruiter) => setStatusTarget(recruiter)}
       />
