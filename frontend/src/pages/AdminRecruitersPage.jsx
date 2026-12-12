@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import RecruiterDetailModal from '../components/admin/RecruiterDetailModal'
 import AccountStatusModal from '../components/admin/AccountStatusModal'
+import { getAccountStatusLabel, getRecruiterVerificationStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 const mockRecruitersData = [
   {
@@ -106,11 +107,11 @@ const mockRecruitersData = [
   },
 ]
 
-const MST_BADGE_MAP = {
-  VERIFIED: { label: '✓ Đã xác thực', className: 'bg-cview-mint text-cview-primary' },
-  PENDING: { label: 'Chờ duyệt MST', className: 'bg-amber-100 text-amber-900' },
-  REJECTED: { label: 'Từ chối MST', className: 'bg-cview-accent/15 text-cview-accent' },
-  UNVERIFIED: { label: 'Chưa xác thực', className: 'bg-cview-dark/10 text-cview-dark/65' },
+const MST_STATUS_CLASS = {
+  VERIFIED: 'bg-cview-mint text-cview-primary',
+  PENDING: 'bg-amber-100 text-amber-900',
+  REJECTED: 'bg-cview-accent/15 text-cview-accent',
+  UNVERIFIED: 'bg-cview-dark/10 text-cview-dark/65',
 }
 
 function getDateTimestamp(value) {
@@ -320,11 +321,11 @@ export default function AdminRecruitersPage() {
     return (
       <main className="mx-auto max-w-[720px] px-6 py-12">
         <div className="rounded-3xl border border-cview-dark/10 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực Quản trị viên (Admin)</h1>
+          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực {getRoleLabel('ADMIN')}</h1>
           <p className="mt-2 text-sm text-cview-dark/65">
             {isAuthenticated
               ? 'Tài khoản hiện tại không có quyền truy cập khu vực quản trị.'
-              : 'Vui lòng đăng nhập bằng tài khoản có vai trò ADMIN để tiếp tục.'}
+              : `Vui lòng đăng nhập bằng tài khoản có vai trò ${getRoleLabel('ADMIN')} để tiếp tục.`}
           </p>
           {!isAuthenticated && (
             <div className="mt-6 flex justify-center">
@@ -355,7 +356,7 @@ export default function AdminRecruitersPage() {
           <div className="mb-5 flex items-center justify-between lg:mb-9 lg:block">
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight text-cview-dark">CView.</h1>
-              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">ADMIN CONSOLE</span>
+              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">KHU VỰC QUẢN TRỊ</span>
             </div>
             <span className="rounded-full bg-cview-mint px-3 py-1 text-xs font-bold text-cview-primary lg:hidden">Quản trị</span>
           </div>
@@ -491,9 +492,9 @@ export default function AdminRecruitersPage() {
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Xác thực MST: Tất cả</option>
-                <option value="PENDING">Chờ duyệt MST</option>
-                <option value="VERIFIED">Đã xác thực MST</option>
-                <option value="REJECTED">Từ chối MST</option>
+                <option value="PENDING">{getRecruiterVerificationStatusLabel('PENDING')}</option>
+                <option value="VERIFIED">{getRecruiterVerificationStatusLabel('VERIFIED')}</option>
+                <option value="REJECTED">{getRecruiterVerificationStatusLabel('REJECTED')}</option>
               </select>
 
               <select
@@ -503,8 +504,8 @@ export default function AdminRecruitersPage() {
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Trạng thái TK: Tất cả</option>
-                <option value="ACTIVE">Đang hoạt động</option>
-                <option value="LOCKED">Đang bị khóa</option>
+                <option value="ACTIVE">{getAccountStatusLabel('ACTIVE')}</option>
+                <option value="LOCKED">{getAccountStatusLabel('LOCKED')}</option>
               </select>
 
               <select
@@ -533,7 +534,7 @@ export default function AdminRecruitersPage() {
                   {filteredRecruiters.length > 0 ? (
                     filteredRecruiters.map((item) => {
                       const isLocked = item.status === 'LOCKED'
-                      const mstBadge = MST_BADGE_MAP[item.mstStatus] || MST_BADGE_MAP.UNVERIFIED
+                      const mstBadgeClass = MST_STATUS_CLASS[item.mstStatus] || MST_STATUS_CLASS.UNVERIFIED
                       return (
                         <tr
                           key={item.id}
@@ -549,8 +550,8 @@ export default function AdminRecruitersPage() {
                           </td>
                           <td className="py-3.5 px-4">
                             <div className="font-mono font-bold text-cview-dark">{item.taxCode}</div>
-                            <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${mstBadge.className}`}>
-                              {mstBadge.label}
+                            <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${mstBadgeClass}`}>
+                              {getRecruiterVerificationStatusLabel(item.mstStatus)}
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
@@ -567,7 +568,7 @@ export default function AdminRecruitersPage() {
                                   : 'bg-cview-mint text-cview-primary'
                               }`}
                             >
-                              {isLocked ? 'Bị khóa' : 'Hoạt động'}
+                              {getAccountStatusLabel(item.status)}
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
