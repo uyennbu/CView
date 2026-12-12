@@ -14,6 +14,8 @@ import AdminSecurityPage from './pages/AdminSecurityPage'
 import CandidateAccountPage from './pages/CandidateAccountPage'
 import CVAnalysisPage from './pages/CVAnalysisPage'
 import JobsPage from './pages/JobsPage'
+import AdminCandidatesPage from './pages/AdminCandidatesPage'
+import AdminRecruitersPage from './pages/AdminRecruitersPage' 
 
 // ẩn Navbar khi vào URL /admin:
 function HeaderNavbar() {
@@ -42,6 +44,8 @@ function App() {
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
             <Route path="/admin/moderation" element={<AdminModerationPage />} />
             <Route path="/admin/security" element={<AdminSecurityPage />} />
+            <Route path="/admin/candidates" element={<AdminCandidatesPage />} />
+            <Route path="/admin/recruiters" element={<AdminRecruitersPage />} />
           </Routes>
         </div>
       </AuthProvider>
