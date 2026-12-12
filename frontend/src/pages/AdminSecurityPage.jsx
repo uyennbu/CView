@@ -135,6 +135,86 @@ function toCsvCell(value) {
   return `"${safeText.replace(/"/g, '""')}"`
 }
 
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function toFiniteNumber(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : 0
+}
+
+function normalizeSecurityData(data) {
+  const source = isRecord(data) ? data : {}
+  const header = isRecord(source.header) ? source.header : {}
+  const topCards = isRecord(source.topCards) ? source.topCards : {}
+  const sessionAndLogin = isRecord(source.sessionAndLogin) ? source.sessionAndLogin : {}
+  const apiLatency = isRecord(source.apiLatency) ? source.apiLatency : {}
+
+  const rows = (value) => (Array.isArray(value) ? value.filter(isRecord) : [])
+
+  return {
+    header: {
+      lastUpdated: header.lastUpdated ?? mockSecurityData.header.lastUpdated,
+    },
+    topCards: {
+      activeSessions: toFiniteNumber(topCards.activeSessions),
+      loginSuccessRate: toFiniteNumber(topCards.loginSuccessRate),
+      avgLatencyMs: toFiniteNumber(topCards.avgLatencyMs),
+      criticalErrors: toFiniteNumber(topCards.criticalErrors),
+    },
+    sessionAndLogin: {
+      authenticatedCount: toFiniteNumber(sessionAndLogin.authenticatedCount),
+      anonymousCount: toFiniteNumber(sessionAndLogin.anonymousCount),
+      breakdown: rows(sessionAndLogin.breakdown).map((item, index) => ({
+        type: String(item.type ?? `EVENT_${index + 1}`),
+        label: String(item.label ?? 'Sự kiện đăng nhập'),
+        count: toFiniteNumber(item.count),
+        percent: toFiniteNumber(item.percent),
+        color: item.color ?? 'bg-cview-dark/20',
+      })),
+    },
+    apiLatency: {
+      avgMs: toFiniteNumber(apiLatency.avgMs),
+      p95Ms: toFiniteNumber(apiLatency.p95Ms),
+      timeline: rows(apiLatency.timeline).map((item, index) => ({
+        time: String(item.time ?? `Mốc ${index + 1}`),
+        ms: toFiniteNumber(item.ms),
+      })),
+    },
+    suspiciousIps: rows(source.suspiciousIps).map((item, index) => ({
+      ip: String(item.ip ?? `unknown-${index + 1}`),
+      failedCount: toFiniteNumber(item.failedCount),
+      lastAttempt: String(item.lastAttempt ?? '—'),
+      blocked: Boolean(item.blocked),
+    })),
+    endpointLatencies: rows(source.endpointLatencies).map((item, index) => ({
+      method: String(item.method ?? '—'),
+      path: String(item.path ?? `endpoint-${index + 1}`),
+      ms: toFiniteNumber(item.ms),
+    })),
+    serviceErrors: rows(source.serviceErrors).map((item, index) => ({
+      service: String(item.service ?? `SERVICE_${index + 1}`),
+      warning: toFiniteNumber(item.warning),
+      error: toFiniteNumber(item.error),
+      critical: toFiniteNumber(item.critical),
+    })),
+    incidentLogs: rows(source.incidentLogs).map((item, index) => ({
+      ...item,
+      id: String(item.id ?? `incident-${index + 1}`),
+      traceId: String(item.traceId ?? ''),
+      time: String(item.time ?? '—'),
+      date: String(item.date ?? '—'),
+      severity: String(item.severity ?? 'UNKNOWN'),
+      service: String(item.service ?? '—'),
+      errorCode: String(item.errorCode ?? '—'),
+      message: String(item.message ?? ''),
+      resolved: Boolean(item.resolved),
+      stackTrace: String(item.stackTrace ?? ''),
+    })),
+  }
+}
+
 export default function AdminSecurityPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
@@ -162,8 +242,8 @@ export default function AdminSecurityPage() {
     setErrorMessage('')
     try {
       const res = await apiRequest('/admin/security/overview')
-      if (res && res.topCards) {
-        setSecurityData(res)
+      if (isRecord(res) && isRecord(res.topCards)) {
+        setSecurityData(normalizeSecurityData(res))
         setIsUsingMockData(false)
         setLastUpdated(new Date())
       } else {
@@ -196,7 +276,7 @@ export default function AdminSecurityPage() {
   const handleToggleBlockIp = (targetIp) => {
     setSecurityData((prev) => ({
       ...prev,
-      suspiciousIps: prev.suspiciousIps.map((item) =>
+      suspiciousIps: (Array.isArray(prev.suspiciousIps) ? prev.suspiciousIps : []).map((item) =>
         item.ip === targetIp ? { ...item, blocked: !item.blocked } : item
       ),
     }))
@@ -207,7 +287,7 @@ export default function AdminSecurityPage() {
   const handleResolveIncident = (incidentId) => {
     setSecurityData((prev) => ({
       ...prev,
-      incidentLogs: prev.incidentLogs.map((log) =>
+      incidentLogs: (Array.isArray(prev.incidentLogs) ? prev.incidentLogs : []).map((log) =>
         log.id === incidentId ? { ...log, resolved: true } : log
       ),
     }))
@@ -218,7 +298,7 @@ export default function AdminSecurityPage() {
   const handleExport = () => {
     const rows = [
       ['Loại dữ liệu', 'Trường', 'Giá trị'],
-      ...securityData.suspiciousIps.map((item) => [
+      ...(Array.isArray(securityData.suspiciousIps) ? securityData.suspiciousIps : []).map((item) => [
         'IP bất thường',
         item.ip,
         `${item.failedCount} lần thất bại; lần cuối ${item.lastAttempt}; ${item.blocked ? 'đã chặn' : 'chưa chặn'}`,
@@ -257,14 +337,14 @@ export default function AdminSecurityPage() {
 
   // Lọc và sắp xếp nhật ký sự cố
   const query = searchQuery.trim().toLowerCase()
-  const matchingIncidents = securityData.incidentLogs.filter((item) => {
+  const matchingIncidents = (Array.isArray(securityData.incidentLogs) ? securityData.incidentLogs : []).filter((item) => {
     const matchService = serviceFilter === 'ALL' || item.service === serviceFilter
     const matchSeverity = severityFilter === 'ALL' || item.severity === severityFilter
     const matchSearch =
       !query ||
-      item.errorCode.toLowerCase().includes(query) ||
-      item.traceId.toLowerCase().includes(query) ||
-      item.message.toLowerCase().includes(query)
+      String(item.errorCode ?? '').toLowerCase().includes(query) ||
+      String(item.traceId ?? '').toLowerCase().includes(query) ||
+      String(item.message ?? '').toLowerCase().includes(query)
     return matchService && matchSeverity && matchSearch
   })
   const filteredIncidents = sortOrder === 'OLDEST'
@@ -273,7 +353,9 @@ export default function AdminSecurityPage() {
 
   // Tính tọa độ biểu đồ đường SVG cho Latency
   const chartGeometry = useMemo(() => {
-    const points = securityData.apiLatency.timeline
+    const points = Array.isArray(securityData.apiLatency?.timeline)
+      ? securityData.apiLatency.timeline.filter(isRecord)
+      : []
     const width = 520
     const height = 160
     const padX = 28

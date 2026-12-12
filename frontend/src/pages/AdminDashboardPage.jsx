@@ -34,8 +34,10 @@ export default function AdminDashboardPage() {
       if (!Array.isArray(res?.items)) {
         throw new Error('Dữ liệu hàng đợi kiểm duyệt không hợp lệ.')
       }
-      setPendingJobs(res.items)
-      setTotalPending(res.total ?? res.items.length)
+      const items = res.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      const total = res.total == null ? Number.NaN : Number(res.total)
+      setPendingJobs(items)
+      setTotalPending(Number.isFinite(total) && total >= 0 ? total : items.length)
       setIsUsingMockData(false)
     } catch {
       setPendingJobs(mockDashboardData.priorityQueue)
@@ -90,7 +92,8 @@ export default function AdminDashboardPage() {
 
   // Xử lý từ chối bài đăng
   const handleRejectSubmit = async (jobId, rejectionReason) => {
-    if (!rejectTarget || !jobId || !rejectionReason.trim()) return
+    const reason = typeof rejectionReason === 'string' ? rejectionReason.trim() : ''
+    if (!rejectTarget || !jobId || !reason) return
     if (isUsingMockData) return
     const targetId = jobId
     setSubmittingId(targetId)
@@ -100,7 +103,7 @@ export default function AdminDashboardPage() {
         method: 'PATCH',
         body: JSON.stringify({
           approval_status: 'REJECTED',
-          rejection_reason: rejectionReason.trim(),
+          rejection_reason: reason,
         }),
       })
       setToastMessage('Đã từ chối tin tuyển dụng!')
@@ -260,7 +263,7 @@ export default function AdminDashboardPage() {
             <div className="rounded-2xl border border-cview-accent/20 bg-white p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin đang chờ duyệt</div>
               <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {isUsingMockData ? totalPending : totalPending.toLocaleString('vi-VN')}
+                {Number(totalPending || 0).toLocaleString('vi-VN')}
               </div>
               <div className="text-[11px] text-cview-dark/50">PENDING · Hiện tại</div>
               <div className="mt-1 text-[11px] font-bold text-cview-accent">
@@ -310,7 +313,7 @@ export default function AdminDashboardPage() {
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Hàng đợi ưu tiên</h3>
-                    <p className="text-xs text-cview-dark/50">PENDING · {pendingJobs.length}/{totalPending.toLocaleString('vi-VN')} tin đang chờ</p>
+                    <p className="text-xs text-cview-dark/50">PENDING · {pendingJobs.length}/{Number(totalPending || 0).toLocaleString('vi-VN')} tin đang chờ</p>
                   </div>
                   {isUsingMockData && <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-800">Dữ liệu mẫu</span>}
                 </div>
@@ -328,7 +331,7 @@ export default function AdminDashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-cview-dark/5">
                       {pendingJobs.length > 0 ? pendingJobs.map((job) => {
-                        const jobId = job.id || job.job_id
+                        const jobId = job.id ?? job.job_id ?? `pending-${pendingJobs.indexOf(job)}`
                         return (
                           <tr key={jobId} className="transition-colors hover:bg-cview-mint/30">
                             <td className="py-3 px-3">
@@ -411,11 +414,13 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="space-y-2 text-xs">
-                  {dashboardData?.matchingQuality?.categories?.map((cat) => (
-                    <div key={cat.label} className="flex items-center justify-between">
-                      <span className="text-cview-dark/65">{cat.label}</span>
+                  {(Array.isArray(dashboardData?.matchingQuality?.categories)
+                    ? dashboardData.matchingQuality.categories.filter((cat) => cat && typeof cat === 'object')
+                    : []).map((cat, index) => (
+                    <div key={cat.label ?? index} className="flex items-center justify-between">
+                      <span className="text-cview-dark/65">{cat.label ?? '—'}</span>
                       <span className="rounded-full bg-cview-mint px-3 py-1 text-[11px] font-bold text-cview-primary">
-                        {cat.percent}%
+                        {cat.percent ?? 0}%
                       </span>
                     </div>
                   ))}
@@ -468,14 +473,16 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-cview-dark/5">
-                      {dashboardData?.skillGaps?.map((item) => (
-                        <tr key={item.skill}>
-                          <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill}</td>
-                          <td className="py-2.5 px-3 text-cview-dark/60">{item.requiredJobs} tin</td>
+                      {(Array.isArray(dashboardData?.skillGaps)
+                        ? dashboardData.skillGaps.filter((item) => item && typeof item === 'object')
+                        : []).map((item, index) => (
+                        <tr key={item.skill ?? index}>
+                          <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill ?? '—'}</td>
+                          <td className="py-2.5 px-3 text-cview-dark/60">{item.requiredJobs ?? 0} tin</td>
                           <td className="py-2.5 px-3">
-                            <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.gapPercent}% cặp còn thiếu</div>
+                            <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.gapPercent ?? 0}% cặp còn thiếu</div>
                             <div className="h-1.5 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                              <div className="h-full bg-cview-primary" style={{ width: `${item.gapPercent}%` }}></div>
+                              <div className="h-full bg-cview-primary" style={{ width: `${item.gapPercent ?? 0}%` }}></div>
                             </div>
                           </td>
                         </tr>
@@ -493,10 +500,12 @@ export default function AdminDashboardPage() {
                 <p className="mb-4 text-xs text-cview-dark/50">24 giờ · Cảnh báo ≥20 lần thất bại / IP / 10 phút</p>
 
                 <div className="space-y-2 mb-4">
-                  {dashboardData?.suspiciousLogins?.map((item) => (
-                    <div key={item.ip} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
-                      <span className="font-mono font-semibold text-cview-dark">{item.ip}</span>
-                      <span className="font-bold text-cview-accent">{item.failedCount} lần thất bại</span>
+                  {(Array.isArray(dashboardData?.suspiciousLogins)
+                    ? dashboardData.suspiciousLogins.filter((item) => item && typeof item === 'object')
+                    : []).map((item, index) => (
+                    <div key={item.ip ?? index} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                      <span className="font-mono font-semibold text-cview-dark">{item.ip ?? '—'}</span>
+                      <span className="font-bold text-cview-accent">{item.failedCount ?? 0} lần thất bại</span>
                     </div>
                   ))}
                 </div>
@@ -510,13 +519,15 @@ export default function AdminDashboardPage() {
                 <p className="mb-4 text-xs text-cview-dark/50">24 giờ · 3 Critical · 24 Error · 61 Warning</p>
 
                 <div className="space-y-2 mb-4">
-                  {dashboardData?.criticalIncidents?.map((item) => (
-                    <div key={`${item.time}-${item.code}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                  {(Array.isArray(dashboardData?.criticalIncidents)
+                    ? dashboardData.criticalIncidents.filter((item) => item && typeof item === 'object')
+                    : []).map((item, index) => (
+                    <div key={`${item.time ?? index}-${item.code ?? ''}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
                       <div className="flex gap-3 items-center">
-                        <span className="text-[11px] text-cview-dark/45">{item.time}</span>
+                        <span className="text-[11px] text-cview-dark/45">{item.time ?? '—'}</span>
                         <div>
-                          <div className="font-bold text-cview-dark">{item.service}</div>
-                          <div className="font-mono text-[10px] text-cview-accent">{item.code}</div>
+                          <div className="font-bold text-cview-dark">{item.service ?? '—'}</div>
+                          <div className="font-mono text-[10px] text-cview-accent">{item.code ?? '—'}</div>
                         </div>
                       </div>
                     </div>

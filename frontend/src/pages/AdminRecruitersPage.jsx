@@ -119,6 +119,43 @@ function getDateTimestamp(value) {
   return Number.isNaN(timestamp) ? 0 : timestamp
 }
 
+function normalizeRecruiter(recruiter, index) {
+  if (!recruiter || typeof recruiter !== 'object' || Array.isArray(recruiter)) return null
+
+  const recentJobs = Array.isArray(recruiter.recentJobs)
+    ? recruiter.recentJobs.filter((job) => job && typeof job === 'object' && !Array.isArray(job))
+    : []
+
+  return {
+    ...recruiter,
+    id: String(recruiter.id ?? recruiter.recruiter_id ?? recruiter.account_id ?? `recruiter-${index}`),
+    joinedAt: recruiter.joinedAt ?? recruiter.created_at ?? null,
+    companyName: String(recruiter.companyName ?? recruiter.company_name ?? recruiter.company?.name ?? 'Doanh nghiệp chưa cập nhật'),
+    taxCode: String(recruiter.taxCode ?? recruiter.tax_code ?? recruiter.company?.tax_code ?? ''),
+    mstStatus: recruiter.mstStatus ?? recruiter.mst_status ?? recruiter.verification_status ?? 'UNVERIFIED',
+    contactName: String(recruiter.contactName ?? recruiter.contact_name ?? recruiter.full_name ?? 'Chưa cập nhật'),
+    contactRole: recruiter.contactRole ?? recruiter.contact_role ?? recruiter.job_title ?? null,
+    email: String(recruiter.email ?? ''),
+    phone: recruiter.phone ?? recruiter.phone_number ?? null,
+    address: typeof recruiter.address === 'string'
+      ? recruiter.address
+      : recruiter.address?.city ?? recruiter.address?.street_address ?? null,
+    approvedJobs: Number(recruiter.approvedJobs ?? recruiter.approved_jobs) || 0,
+    pendingJobs: Number(recruiter.pendingJobs ?? recruiter.pending_jobs) || 0,
+    rejectedJobs: Number(recruiter.rejectedJobs ?? recruiter.rejected_jobs) || 0,
+    status: recruiter.status ?? 'ACTIVE',
+    lockReason: recruiter.lockReason ?? recruiter.lock_reason ?? '',
+    recentJobs: recentJobs.map((job, jobIndex) => ({
+      ...job,
+      id: job.id ?? job.job_id ?? `job-${index}-${jobIndex}`,
+      title: job.title ?? job.position ?? 'Tin tuyển dụng',
+      salary: job.salary ?? 'Thỏa thuận',
+      postedAt: job.postedAt ?? job.created_at ?? '—',
+      status: job.status ?? job.approval_status ?? 'PENDING',
+    })),
+  }
+}
+
 export default function AdminRecruitersPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
@@ -148,10 +185,10 @@ export default function AdminRecruitersPage() {
     try {
       const res = await apiRequest('/admin/recruiters')
       if (Array.isArray(res)) {
-        setRecruiters(res)
+        setRecruiters(res.map(normalizeRecruiter).filter(Boolean))
         setIsUsingMockData(false)
       } else if (Array.isArray(res?.items)) {
-        setRecruiters(res.items)
+        setRecruiters(res.items.map(normalizeRecruiter).filter(Boolean))
         setIsUsingMockData(false)
       } else {
         throw new Error('Dữ liệu nhà tuyển dụng không hợp lệ.')
@@ -517,9 +554,9 @@ export default function AdminRecruitersPage() {
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
-                            <div className="font-semibold text-cview-primary">{item.approvedJobs} đang hiển thị</div>
+                            <div className="font-semibold text-cview-primary">{item.approvedJobs ?? 0} đang hiển thị</div>
                             <div className="mt-0.5 text-[11px] text-cview-dark/55">
-                              {item.pendingJobs} chờ duyệt · {item.rejectedJobs} từ chối
+                              {item.pendingJobs ?? 0} chờ duyệt · {item.rejectedJobs ?? 0} từ chối
                             </div>
                           </td>
                           <td className="py-3.5 px-4">
