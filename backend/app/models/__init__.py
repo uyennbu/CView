@@ -1,6 +1,7 @@
 """SQLAlchemy ORM models mapped to tables in docs/DESIGN.md."""
 from app.models.business import (
     Address,
+    CVAnalysis,
     CandidateProfile,
     Certificate,
     Company,
@@ -10,7 +11,10 @@ from app.models.business import (
     JobNotification,
     JobPost,
     JobSkill,
+    MatchedResult,
     RecruiterProfile,
+    Resume,
+    ResumeSkill,
     SearchHistory,
     Skill,
 )
@@ -51,4 +55,8 @@ __all__ = [
     "JobDomain",
     "JobNotification",
     "SearchHistory",
+    "Resume",
+    "ResumeSkill",
+    "CVAnalysis",
+    "MatchedResult",
 ]

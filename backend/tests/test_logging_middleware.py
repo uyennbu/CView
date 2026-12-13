@@ -231,9 +231,33 @@ def test_middleware_auto_activity_logging_moderation_reject_and_approve(
 
 def test_middleware_auto_activity_logging_resumes(client, auth_headers, db_session, test_session_record):
     """Kiểm thử Middleware tự động ghi log UPLOAD_RESUME và ANALYZE_CV."""
+    import pymupdf
+    from app.models.business import CandidateProfile
+
+    if not db_session.scalar(
+        select(CandidateProfile).where(CandidateProfile.account_id == test_session_record.account_id)
+    ):
+        db_session.add(
+            CandidateProfile(
+                account_id=test_session_record.account_id,
+                full_name="Test Candidate",
+            )
+        )
+        db_session.commit()
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Python FastAPI PostgreSQL Developer\n2 years experience")
+    pdf_bytes = doc.tobytes()
+
     # 1. Tải CV lên -> UPLOAD_RESUME
-    res_upload = client.post("/api/v1/resumes/upload", headers=auth_headers)
+    res_upload = client.post(
+        "/api/v1/resumes/upload",
+        headers=auth_headers,
+        files={"file": ("test_cv.pdf", pdf_bytes, "application/pdf")},
+    )
     assert res_upload.status_code == 201
+    resume_id = res_upload.json()["resume"]["resume_id"]
 
     log_upload = db_session.scalar(
         select(ActivityLog)
@@ -247,7 +271,11 @@ def test_middleware_auto_activity_logging_resumes(client, auth_headers, db_sessi
     assert log_upload.target_entity == "RESUME"
 
     # 2. Phân tích CV -> ANALYZE_CV
-    res_analyze = client.post("/api/v1/resumes/analyze", headers=auth_headers)
+    res_analyze = client.post(
+        "/api/v1/resumes/analyze",
+        headers=auth_headers,
+        json={"resume_id": resume_id},
+    )
     assert res_analyze.status_code == 200
 
     log_analyze = db_session.scalar(

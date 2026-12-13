@@ -104,215 +104,101 @@
 
 ---
 
-### 🏃 Sprint 3 (Tuần 3): Module Phân Tích CV PDF, Matching Engine, Transaction Nghiệp Vụ & Triển Khai VM2
-### 🏃 Sprint 3 (Tuần 3): Hệ Thống API Thông Báo, Database Migration (Mitigation), Hoàn Thiện UI Đăng Bài & Responsive UI Phân Tích CV
+### ⏸️ Tạm nghỉ 1 tuần sau Sprint 2 & Thực trạng Sprint 3 (Tuần 3)
 
-#### 🎯 1. Mục tiêu của sprint
-* Hoàn thiện trang **Phân tích CV** (`/cv-analysis`) trên Navbar: Tải file PDF $\le 10\text{MB}$ + chọn bộ lọc $\rightarrow$ Bóc tách `resume_skills` $\rightarrow$ Chấm điểm, Góp ý & Đề xuất việc làm trong `matched_results`.
-* Xây dựng Matching Engine tính điểm so khớp chi tiết (`overall_score`, `skill_score`, `experience_score`, `education_score`, `missing_skills`, `ai_feedback`).
-* Hiện thực hóa Transaction ACID có Rollback tự động khi gặp sự cố; tạo ít nhất 01 Database View và điền **Mục 3 (`docs/DESIGN.md`)**.
-* Dựng **VM2 (Backend)** chạy FastAPI qua Docker, kết nối sang PostgreSQL trên VM3.
-* **Điều chỉnh kế hoạch linh hoạt (Scrum Agile):** Do thuật toán chấm điểm CV và Matching Engine cần thêm thời gian nghiên cứu chuyên sâu, nhóm hoãn thuật toán này sang Sprint 4 và ưu tiên hoàn thiện hạ tầng dữ liệu, phân hệ Thông báo cùng giao diện người dùng:
-  1. **Hệ thống API Thông báo (`notifications`):** Xây dựng API thông báo tin tuyển dụng phù hợp và thông báo hệ thống/kiểm duyệt cho Ứng viên và Nhà tuyển dụng.
-  2. **Quản lý phiên bản & Giảm thiểu rủi ro CSDL (Database Migration / Mitigation):** Cấu hình môi trường Alembic Migration, tạo bản ghi baseline cho 29 bảng và thiết lập quy trình nâng cấp schema an toàn không mất dữ liệu.
-  3. **Hoàn thiện UI Đăng bài Tuyển dụng:** Dashboard nhà tuyển dụng, danh sách theo dõi trạng thái bài đăng và Form đăng tin tuyển dụng kết nối trực tiếp Backend API.
-  4. **Tối ưu Responsive UI & Dựng giao diện Phân tích CV:** Tối ưu hiển thị responsive đa thiết bị (Mobile/Tablet/Desktop) cho toàn bộ trang và hoàn thiện giao diện trang Phân tích CV (`/cv-analysis`).
-* **Sự kiện Scrum:**
-  * *Sprint Planning:* Phân công module PDF Parser, Matching Engine & UI trang Phân tích CV.
-  * *Daily Standup:* Tinh chỉnh trọng số chấm điểm và format trả lời của thuật toán Matching.
-  * *Sprint Review:* Demo bấm tab *Phân tích CV* $\rightarrow$ tải PDF & chọn bộ lọc $\rightarrow$ nhận kết quả Chấm điểm, Góp ý AI và Đề xuất việc làm.
-  * *Sprint Planning:* Điều chỉnh mục tiêu Sprint 3; giao task API Notification, Database Mitigation, UI Đăng bài và Responsive UI.
-  * *Daily Standup:* Thống nhất format API thông báo, cấu trúc file Alembic migration và giao diện form tuyển dụng.
-  * *Sprint Review:* Demo chuông thông báo hoạt động, chạy thử migration CSDL và thao tác đăng bài tuyển dụng trên UI.
-
-#### 👥 2. Phân công chi tiết
-| Thành viên 1: Nguyễn Bích Uyên<br>*(Leader / Backend Chính / Integration)* | Thành viên 2: Lê Thị Hoài Thương<br>*(CSDL / Backend / Nghiệp vụ dữ liệu)* | Thành viên 3: Trần Tiến Đạt<br>*(Frontend Người dùng / Thiết kế UI)* | Thành viên 4: Nguyễn Thị Thu Uyên<br>*(Frontend Admin & Thống kê / QA / Hạ tầng 3 VMs)* |
-| :--- | :--- | :--- | :--- |
-| - Xây dựng API **Upload & Bóc tách CV PDF (`resumes` & `resume_skills`)**:<br>  - Kiểm tra file `.pdf` dung lượng $\le 10\text{MB}$ (`file_size_bytes <= 10485760`), lưu trữ file và ghi bảng `resumes`.<br>  - Trích xuất văn bản PDF, đối sánh với bảng `skills` để lưu danh sách kỹ năng vào `resume_skills` (`years_experience`, `proficiency_level`, `confidence_score`).<br>- Xây dựng **Engine Phân tích độ phù hợp CV (`cv_analyses` & `matched_results`)**:<br>  - Nhận file PDF CV và đầy đủ các tiêu chí bộ lọc ứng viên chọn trên trang *Phân tích CV* (`target_position_id`, `target_city`, `target_domain_id`, `target_job_type`, `target_workplace_type`, `target_min_salary`, `target_experience_years`, `target_job_level`).<br>  - Lọc danh sách công việc trong CSDL và tính điểm so khớp chi tiết cho từng công việc: `overall_score`, `skill_score`, `experience_score`, `education_score`, phát hiện kỹ năng còn thiếu `missing_skills` (JSONB) và sinh nhận xét/góp ý `ai_feedback`. | - Viết truy vấn SQL tiền lọc (Pre-filtering SQL) thu hẹp nhanh các bản ghi `job_posts` (`approval_status = 'APPROVED'`) thỏa mãn các tiêu chí bộ lọc trong `cv_analyses`, lấy kèm `job_skills`, `companies`, `addresses`.<br>- Thiết kế và hiện thực hóa **Transaction Nghiệp vụ** (phục vụ luôn Mục 3 trong `docs/DESIGN.md`):<br>  - Đảm bảo tính nguyên tử (ACID) khi tạo phiên phân tích: Ghi `resumes` $\rightarrow$ `resume_skills` $\rightarrow$ `cv_analyses` $\rightarrow$ `matched_results` $\rightarrow$ `activity_logs` trong Transaction; kiểm tra **Rollback tự động** khi xảy ra lỗi giữa chừng.<br>  - Tài liệu hóa kịch bản Transaction & Rollback vào **Mục 3 (`## 3. Transaction & Đồng thời`)** của `docs/DESIGN.md`.<br>- Tạo ít nhất **01 Database View** (VD: `v_job_post_details` hoặc `v_candidate_analysis_summary`) và tích hợp vào API. | - Code hoàn chỉnh trang **Phân tích CV** (truy cập từ tab *Phân tích CV* trên Navbar `/cv-analysis` hoặc nút *"BẮT ĐẦU PHÂN TÍCH CV $\rightarrow$"* ở Trang chủ):<br>  - **Bước 1 - Tải CV & Chọn tiêu chí lọc:** Khu vực kéo thả file PDF (hoặc chọn CV có sẵn trong tài khoản) + Form chọn các bộ lọc tìm việc (Địa điểm, Lĩnh vực/Domain, Full-time/Part-time, Lương kỳ vọng, Online/Offline, Số năm kinh nghiệm, Vị trí/Cấp bậc).<br>  - **Bước 2 - Hiển thị Kết quả Phân tích (đúng 3 trụ cột trên Homepage):**<br>    1. *Chấm điểm:* Hiển thị `overall_score` và 3 điểm thành phần (`skill_score`, `experience_score`, `education_score`) cùng các kỹ năng bóc tách được (`resume_skills`).<br>    2. *Góp ý:* Hiển thị danh sách kỹ năng còn thiếu (`missing_skills`) và lời khuyên cải thiện CV (`ai_feedback`).<br>    3. *Đề xuất việc làm:* Danh sách các công việc trong CSDL có độ phù hợp cao nhất xếp hạng từ trên xuống, bấm vào xem so sánh chi tiết hoặc nộp đơn ứng tuyển (`job_applications`).<br>- *(Nếu chưa hoàn tất ở Sprint 2)*: Hoàn thiện nốt trang **Account Ứng viên** (`/candidate/account`). | - Dựng **VM2 (Backend)** chạy FastAPI qua Docker, cấu hình kết nối mạng từ VM2 sang PostgreSQL trên VM3 và cấu hình volume lưu trữ file PDF tải lên.<br>- Xây dựng các Component biểu đồ trực quan (Radial Progress / Radar Chart) hiển thị điểm số Matching trên trang *Phân tích CV*.<br>- Kiểm thử chuyên sâu chức năng *Phân tích CV*: Kiểm thử file PDF hợp lệ/lỗi/quá 10MB, kiểm thử kết quả lọc với các tổ hợp tiêu chí khác nhau và kiểm tra dữ liệu ghi vào `cv_analyses`, `matched_results`. |
-| - Xây dựng hệ thống API **Thông báo (`notifications`)**:<br>  - Xây dựng model, schema và router cho `job_notifications` (thông báo tin tuyển dụng phù hợp) và `other_notifications` (thông báo hệ thống, thông báo duyệt/từ chối bài đăng của Admin gửi cho Nhà tuyển dụng).<br>  - API danh sách thông báo (`GET /notifications` có phân trang, lọc theo loại thông báo và trạng thái chưa đọc/đã đọc).<br>  - API đánh dấu thông báo đã đọc (`PATCH /notifications/{notification_id}/read` và đánh dấu tất cả đã đọc).<br>- Tích hợp và kiểm thử tự động Postman cho luồng Notification. | - **Database Migration & Mitigation (Quản lý phiên bản & Giảm thiểu rủi ro CSDL):**<br>  - Khởi tạo và cấu hình môi trường Alembic Database Migration trong thư mục `backend/alembic/`.<br>  - Kết nối cấu hình Alembic trực tiếp với `DATABASE_URL` và 29 models SQLAlchemy trong `backend/app/models/`.<br>  - Tạo bản ghi baseline migration đầu tiên cho 29 bảng CSDL.<br>  - Viết tài liệu quy trình kiểm soát thay đổi schema và lệnh `alembic upgrade head` để đảm bảo việc phát triển song song không gây xung đột hay mất mát dữ liệu (Data Loss Mitigation). | - **Responsive UI toàn diện & Dựng giao diện trang Phân tích CV (`/cv-analysis`):**<br>  - Tối ưu Responsive co giãn tự động cho toàn bộ các trang hiện có (Homepage, Tìm việc `/jobs`, Đăng nhập, Đăng ký) đảm bảo hiển thị mượt mà trên Mobile, Tablet và Desktop.<br>  - Xây dựng giao diện trang **Phân tích CV (`/cv-analysis`)**:<br>    - Khu vực kéo thả / tải lên file CV PDF ($\le 10\text{MB}$).<br>    - Form lựa chọn bộ lọc mục tiêu (Địa điểm, Lĩnh vực, Mức lương kỳ vọng, Hình thức làm việc...).<br>    - Khung giao diện chuẩn bị sẵn cho 3 trụ cột kết quả (Chấm điểm - Góp ý - Đề xuất việc làm). | - **Hoàn thiện UI Đăng bài & Quản lý Tuyển dụng (`/recruiter/dashboard`):**<br>  - Hoàn thiện giao diện Dashboard tuyển dụng: 4 thẻ chỉ số thống kê tổng quan (Tổng tin, Chờ duyệt, Đã duyệt, Bị từ chối).<br>  - Form/Modal Đăng tin tuyển dụng mới đa tiêu chí: Nhập thông tin việc làm, gắn kỹ năng (Bắt buộc/Ưu tiên), chứng chỉ, ngành nghề, mức lương, hạn nộp, địa điểm.<br>  - Bảng theo dõi bài đăng và trạng thái kiểm duyệt (`PENDING`, `APPROVED`, `REJECTED` kèm hiển thị lý do từ chối), kết nối trực tiếp với Backend API `GET /jobs/my-jobs` và `POST /jobs`.<br>- Hỗ trợ viết test script cho các API mới. |
-
-#### ✅ 3. Kết quả đạt được
-- [ ] API Upload & Parser file PDF CV $\le 10\text{MB}$, trích xuất kỹ năng vào `resume_skills`.
-- [ ] Matching Engine tính toán điểm thành phần và điểm tổng (`overall_score`, `missing_skills`, `ai_feedback`).
-- [ ] Kịch bản Transaction nghiệp vụ đa bảng có Rollback tự động khi lỗi và hoàn thiện Mục 3 trong `docs/DESIGN.md`.
-- [ ] Tạo Database View phục vụ chi tiết công việc hoặc tóm tắt phân tích ứng viên.
-- [ ] Giao diện trang **Phân tích CV** (`/cv-analysis`) 2 bước: Tải CV & Bộ lọc $\rightarrow$ Hiển thị kết quả 3 trụ cột (Chấm điểm - Góp ý - Đề xuất việc làm).
-- [ ] Component biểu đồ Radar / Radial Chart điểm số matching.
-- [ ] Triển khai VM2 (FastAPI Backend) kết nối thông suốt sang VM3 (PostgreSQL).
-- [ ] Bộ kịch bản kiểm thử Postman cho toàn bộ luồng Phân tích CV.
-- [ ] Hệ thống API Thông báo (`GET/PATCH /notifications`) phục vụ ứng viên và nhà tuyển dụng.
-- [ ] Cấu hình môi trường Alembic Migration và tạo bản ghi migration baseline cho 29 bảng CSDL (Database Migration/Mitigation).
-- [ ] Hoàn thiện giao diện Tuyển dụng & Form đăng tin (Recruiter Dashboard) kết nối trực tiếp Backend API.
-- [ ] Tối ưu Responsive UI đa thiết bị cho toàn bộ hệ thống giao diện.
-- [ ] Giao diện trang Phân tích CV (`/cv-analysis`) bám sát thiết kế Canva/Figma.
-- [ ] Bộ kịch bản kiểm thử Postman cho các API Thông báo mới của Sprint 3.
-
-#### 📝 4. Review
-*(Để trống - Trưởng nhóm ghi nhận sau buổi họp Sprint 3 Retrospective)*
-- *Ghi chú điều chỉnh:* Nhóm thống nhất hoãn việc phát triển thuật toán chấm điểm CV PDF và Matching Engine sang Sprint 4 do cần thêm thời gian nghiên cứu thuật toán so khớp chính xác. Sprint 3 tập trung dứt điểm hệ thống Notification, Database Migration (Mitigation), hoàn thiện UI Đăng bài tuyển dụng và Responsive UI.
+* **Ghi nhận tiến độ thực tế:** Sau khi hoàn thành Sprint 2, nhóm tạm dừng **1 tuần** và tiếp tục triển khai Sprint 3 với trọng tâm là Thông báo, UI Đăng tuyển, UI Phân tích CV (demo) và bước đầu dựng cổng Admin. Tuy nhiên, do thời gian gấp và khối lượng xử lý AI/Matching lớn nên Sprint 3 **chưa đạt hết toàn bộ yêu cầu đề ra**.
+* **Hiện trạng đã đạt được sau Sprint 3:**
+  - [x] Hệ thống API **Thông báo** (`GET/PATCH/POST/DELETE /api/v1/notifications`).
+  - [x] Giao diện trang **Phân tích CV (`/cv-analysis`)** mức Demo UI (kèm nút toggle *Phân tích chi tiết* và modal *Xem chi tiết công việc*).
+  - [x] Trang **Đăng bài tuyển dụng riêng (`/recruiter/post-job`)** tách riêng Kỹ năng & Chứng chỉ (tên + điểm), đồng bộ Navbar Nhà tuyển dụng & Dashboard (`/recruiter/dashboard`).
+  - [x] Đăng nhập dùng chung (`/login` tự nhận diện Ứng viên / Admin) và khung **Admin Dashboard** (`/admin/dashboard`) duyệt/từ chối tin chờ duyệt.
+  - [x] Cập nhật bộ tài liệu kỹ thuật (`docs/BACKEND.md`, `docs/FRONTEND.md`, `docs/DATABASE.md`, `docs/CHECK_LIST_DETAIL.md`).
+* **Các phần chưa hoàn thành ở Sprint 3 (chuyển sang 4 tuần cuối):**
+  - [ ] Backend xử lý **Phân tích CV PDF thật** (`POST /resumes/upload`, `POST /resumes/analyze`, `pdf_parser.py`, `matching_engine.py`) và kết nối vào UI Phân tích CV.
+  - [ ] Backend API **Thống kê** (`GET /statistics/candidate`, `/recruiter`, `/admin`).
+  - [ ] Trang **Account** đầy đủ cho Ứng viên (`/candidate/account`) và hồ sơ doanh nghiệp cho Nhà tuyển dụng.
+  - [ ] Hoàn thiện giao diện **Admin Dashboard** đầy đủ (thống kê, xem chi tiết JD, quản lý).
 
 ---
 
-### 🏃 Sprint 4 (Tuần 4): Hệ Thống Thông Báo Job Mới Tự Động, Báo Cáo Thống Kê & 08 Truy Vấn SQL Nâng Cao
-### 🏃 Sprint 4 (Tuần 4): Module Phân Tích CV PDF, Matching Engine, Hệ Thống Gợi Ý Việc Làm & 08 Truy Vấn SQL Nâng Cao
+## 🎯 Kế Hoạch 4 Tuần Cuối (Tăng Tốc Về Đích)
 
-#### 🎯 1. Mục tiêu của sprint
-* Hoàn thiện **Hệ thống thông báo Job mới tự động (`job_notifications`)**: Khi Admin duyệt bài mới, tự động quét `search_history` và `resumes` để gửi thông báo cho ứng viên phù hợp.
-* Xây dựng API và giao diện **Báo cáo thống kê** cho 3 vai trò: Account Ứng viên, UI Nhà tuyển dụng và Admin Portal.
-* Viết đủ **tối thiểu 08 truy vấn SQL nâng cao + View** và hoàn thành **Mục 2 (`## 2. Truy vấn SQL, View`)** trong `docs/DESIGN.md`.
-* Dựng **VM1 (Frontend)** chạy React + Nginx Reverse Proxy, thông mạng toàn bộ VM1 $\leftrightarrow$ VM2 $\leftrightarrow$ VM3.
-* Hoàn thiện **Thuật toán bóc tách & Phân tích độ phù hợp CV (Matching Engine)**: Bóc tách `resume_skills` từ file PDF $\le 10\text{MB}$, tính điểm so khớp đa chiều (`overall_score`, `skill_score`, `experience_score`, `education_score`, `missing_skills`, `ai_feedback`) và lưu vào `matched_results`.
-* Xây dựng **Hệ thống tự động gợi ý & gửi thông báo Job mới (`job_notifications`)**: Khi Admin duyệt bài tuyển dụng mới, kích hoạt quét `search_history` và `resumes` để gửi thông báo cho ứng viên phù hợp.
-* Hoàn thiện **Tối thiểu 08 truy vấn SQL nâng cao + View** và hoàn thành **Mục 2 (`## 2. Truy vấn SQL, View`)** trong `docs/DESIGN.md`.
-* Xây dựng API và giao diện **Báo cáo thống kê** cho Ứng viên, Nhà tuyển dụng và Admin.
-* Dựng **VM2 (Backend)** và **VM1 (Frontend)** hoàn thiện mạng nội bộ 3 VMs (`VM1 <-> VM2 <-> VM3`).
-* **Sự kiện Scrum:**
-  * *Sprint Planning:* Giao task Notification Trigger & 3 phân hệ Thống kê.
-  * *Daily Standup:* Kiểm tra hiệu năng câu lệnh SQL thống kê phức tạp (Window Functions, CTE).
-  * *Sprint Review:* Demo luồng có Job mới được duyệt $\rightarrow$ tự động gửi thông báo kèm gợi ý matching cho ứng viên từng tìm kiếm việc tương tự; Demo thống kê ở cả 3 vai trò.
-  * *Sprint Planning:* Giao task Matching Engine, Background Job Matching Notification, 08 SQL Queries và Thống kê.
-  * *Daily Standup:* Tinh chỉnh trọng số chấm điểm và kiểm tra hiệu năng câu lệnh SQL thống kê phức tạp.
-  * *Sprint Review:* Demo tải PDF CV $\rightarrow$ nhận điểm số và danh sách việc làm phù hợp; Demo Admin duyệt bài $\rightarrow$ ứng viên nhận thông báo tự động.
-
-#### 👥 2. Phân công chi tiết
-| Thành viên 1: Nguyễn Bích Uyên<br>*(Leader / Backend Chính / Integration)* | Thành viên 2: Lê Thị Hoài Thương<br>*(CSDL / Backend / Nghiệp vụ dữ liệu)* | Thành viên 3: Trần Tiến Đạt<br>*(Frontend Người dùng / Thiết kế UI)* | Thành viên 4: Nguyễn Thị Thu Uyên<br>*(Frontend Admin & Thống kê / QA / Hạ tầng 3 VMs)* |
-| :--- | :--- | :--- | :--- |
-| - Xây dựng nghiệp vụ **Hệ thống thông báo Job mới tự động (`job_notifications`)**:<br>  - Khi Admin duyệt một bài tuyển dụng mới (`approval_status = 'APPROVED'`), kích hoạt Background Task quét bảng `search_history` và `resumes` để tìm những ứng viên từng tìm kiếm công việc tương tự $\rightarrow$ tự động tạo thông báo trong `job_notifications` kèm gợi ý phân tích độ phù hợp.<br>- Xây dựng API Quản lý đơn ứng tuyển (`job_applications`) và API chuông thông báo trên Navbar (`GET /notifications`, đánh dấu đã đọc).<br>- Xây dựng các API trả dữ liệu **Báo cáo thống kê** cho: (1) Trang Account của Ứng viên, (2) Mục Theo dõi thống kê trong UI Nhà tuyển dụng, và (3) Trang Admin. | - Hoàn thiện đủ **tối thiểu 08 truy vấn SQL nâng cao + View** vào `database/03_queries_and_views.sql` và điền đầy đủ **Mục 2 (`## 2. Truy vấn SQL, View`)** trong `docs/DESIGN.md`:<br>  1. **Truy vấn quét user từng tìm kiếm công việc tương tự:** Dùng `EXISTS`, `JOIN` trên `search_history`, `job_posts`, `job_domains`, `candidate_profiles` để sinh `job_notifications`.<br>  2. **Truy vấn Thống kê cho Ứng viên:** Dùng `CTE`, `JOIN` thống kê lịch sử sử dụng hệ thống (`activity_logs`, `search_history`) và kết quả matching các công việc đã phân tích/ứng tuyển (`cv_analyses`, `matched_results`, `job_applications`).<br>  3. **Truy vấn Thống kê cho Nhà tuyển dụng:** Dùng `GROUP BY`, `CASE WHEN`, `Window Functions` (`RANK()`, `DENSE_RANK()`) thống kê độ phổ biến của từng bài đăng (lượt xem, lượt lưu `saved_jobs`, số đơn ứng tuyển), lịch sử tiếp cận ứng viên và phân phối kết quả matching (`<50%`, `50-70%`, `70-85%`, `>85%`).<br>  4. **Truy vấn Thống kê cho Admin:** Thống kê lịch sử hoạt động và tương tác của người dùng trên toàn hệ thống (`activity_logs`, `auth_logs`, `system_error_logs`). | - Hoàn thiện giao diện **Account Ứng viên & Thông báo** trên Navbar:<br>  - Tích hợp **Chuông thông báo** cạnh hình Account khi ứng viên đã đăng nhập: Hiển thị thông báo việc làm mới phù hợp (`job_notifications`) kèm nút bấm dẫn thẳng sang trang *Phân tích CV* với công việc đó, và thông báo hệ thống (`other_notifications`).<br>  - Trong trang **Account Ứng viên**: Bổ sung tab **Thống kê & Lịch sử** (theo dõi lịch sử tải CV, lịch sử tìm kiếm, biểu đồ kết quả matching các công việc đã phân tích và trạng thái các công việc đã ứng tuyển/lưu).<br>- Phối hợp với Thu Uyên hoàn thiện điều hướng và quản lý danh sách ứng viên tiếp cận trong **UI Nhà tuyển dụng**. | - Xây dựng hoàn chỉnh giao diện **Theo dõi thống kê trong UI Nhà tuyển dụng** (đổ dữ liệu biểu đồ từ CSDL vào Dashboard đã dựng khung từ Sprint 2):<br>  - Biểu đồ độ phổ biến của các bài đăng tuyển dụng (lượt xem, lượt lưu, lượt nộp CV).<br>  - Bảng lịch sử tiếp cận ứng viên và biểu đồ phân phối kết quả matching (`overall_score`, `skill_score`) của các ứng viên đã so khớp với bài đăng của doanh nghiệp.<br>- Xây dựng hoàn chỉnh giao diện **Thống kê dành cho Admin** (hoàn thiện chi tiết từ khung template đã dựng ở Sprint 2): Biểu đồ lịch sử hoạt động và tương tác của người dùng trên toàn hệ thống theo thời gian.<br>- Dựng **VM1 (Frontend)**: Đóng gói React + Nginx Reverse Proxy trên Docker, kết nối xuyên suốt VM1 $\leftrightarrow$ VM2 $\leftrightarrow$ VM3. |
-| - Xây dựng API **Upload & Bóc tách CV PDF (`resumes` & `resume_skills`)**:<br>  - Kiểm tra file `.pdf` dung lượng $\le 10\text{MB}$, trích xuất kỹ năng đối sánh với bảng `skills`.<br>- Xây dựng **Matching Engine chấm điểm độ phù hợp CV (`cv_analyses` & `matched_results`)**:<br>  - Tính điểm so khớp tổng quan và chi tiết: `overall_score`, `skill_score`, `experience_score`, `education_score`, `missing_skills` (JSONB) và lời khuyên `ai_feedback`.<br>- Xây dựng Background Task: Khi Admin duyệt bài (`'APPROVED'`), tự động quét `search_history`/`resumes` để sinh `job_notifications` kèm gợi ý việc làm.<br>- Xây dựng API Quản lý đơn ứng tuyển (`job_applications`) và API báo cáo thống kê 3 vai trò. | - Hoàn thiện đủ **tối thiểu 08 truy vấn SQL nâng cao + View** vào `database/03_queries_and_views.sql` và điền đầy đủ **Mục 2 (`## 2. Truy vấn SQL, View`)** trong `docs/DESIGN.md`:<br>  1. **Truy vấn tiền lọc công việc cho Matching:** Dùng `EXISTS`, `JOIN` trên `job_posts`, `job_domains`, `job_skills` để tiền lọc các việc làm phù hợp tiêu chí phân tích.<br>  2. **Truy vấn quét user từng tìm kiếm công việc tương tự** để sinh `job_notifications`.<br>  3. **Truy vấn Thống kê cho Ứng viên:** Dùng `CTE`, `JOIN` thống kê lịch sử sử dụng hệ thống và kết quả matching.<br>  4. **Truy vấn Thống kê cho Nhà tuyển dụng:** Dùng `GROUP BY`, `CASE WHEN`, `Window Functions` (`RANK()`, `DENSE_RANK()`) thống kê độ phổ biến tin đăng, tiếp cận ứng viên và phân phối matching score.<br>  5. **Truy vấn Thống kê cho Admin:** Thống kê lịch sử hoạt động toàn hệ thống.<br>- Tạo ít nhất **01 Database View** phục vụ chi tiết công việc hoặc tóm tắt phân tích. | - Ghép nối API hoàn thiện luồng **Phân tích CV (`/cv-analysis`)**:<br>  - Kéo thả / Upload file PDF $\rightarrow$ gọi API bóc tách kỹ năng và chấm điểm matching.<br>  - Hiển thị kết quả 3 trụ cột: Chấm điểm (Radar / Radial chart), Góp ý AI và Đề xuất việc làm phù hợp kèm nút Nộp đơn ứng tuyển (`job_applications`).<br>- Tích hợp **Chuông thông báo** trên Navbar: Hiển thị danh sách `job_notifications` và `other_notifications`, nhấp vào dẫn thẳng đến chi tiết việc làm hoặc phân tích CV.<br>- Bổ sung tab Thống kê & Lịch sử trong trang Account Ứng viên (`/candidate/account`). | - Xây dựng hoàn chỉnh giao diện **Theo dõi thống kê trong UI Nhà tuyển dụng** (đổ dữ liệu biểu đồ từ CSDL vào Dashboard tuyển dụng).<br>- Xây dựng giao diện **Thống kê hoạt động toàn hệ thống cho Admin**.<br>- Dựng **VM2 (Backend FastAPI)** và **VM1 (Frontend React + Nginx)**, cấu hình thông luồng mạng 3 VMs (`VM1 <-> VM2 <-> VM3`).<br>- Viết kịch bản kiểm thử Postman cho toàn bộ luồng Phân tích CV và Matching. |
-
-#### ✅ 3. Kết quả đạt được
-- [ ] API Upload & Parser file PDF CV $\le 10\text{MB}$, trích xuất kỹ năng vào `resume_skills`.
-- [ ] Matching Engine tính toán điểm thành phần và điểm tổng (`overall_score`, `missing_skills`, `ai_feedback`).
-- [ ] Background task tự động gửi thông báo `job_notifications` khi có tin tuyển dụng mới được duyệt.
-- [ ] API chuông thông báo (`GET /notifications`) và API nộp đơn ứng tuyển (`job_applications`).
-- [ ] Hoàn thành 08 truy vấn SQL nâng cao (CTE, Window Functions, EXISTS, Subqueries) và Mục 2 trong `docs/DESIGN.md`.
-- [ ] Hoàn thiện kết nối giao diện trang Phân tích CV (`/cv-analysis`) hiển thị kết quả 3 trụ cột.
-- [ ] Chuông thông báo trên Navbar kèm danh sách thông báo thả xuống.
-- [ ] Giao diện tab Thống kê & Lịch sử trong trang Account Ứng viên.
-- [ ] Giao diện biểu đồ Thống kê tuyển dụng trong Recruiter Dashboard (`/recruiter/dashboard`).
-- [ ] Giao diện biểu đồ Thống kê hoạt động toàn hệ thống cho Admin.
-- [ ] Đóng gói VM1 (Frontend Nginx) và thông luồng mạng 3 VMs (`VM1 <-> VM2 <-> VM3`).
-- [ ] Giao diện Thống kê trong Recruiter Dashboard và Admin Portal.
-- [ ] Triển khai thông luồng mạng 3 VMs (`VM1 <-> VM2 <-> VM3`).
-
-#### 📝 4. Review
-*(Để trống - Trưởng nhóm ghi nhận sau buổi họp Sprint 4 Retrospective)*
+> **Mục tiêu tổng quát:** Hoàn thiện toàn bộ website cơ bản trong **Tuần 1**, tối ưu & kiểm thử bảo mật (Pentest) + nghiên cứu Chatbot trong **Tuần 2**, hoàn thiện Chatbot trong **Tuần 3**, và kiểm thử hiệu năng + chống DDoS + rà soát Checklist lần cuối trong **Tuần 4**.
 
 ---
 
-### 🏃 Sprint 5 (Tuần 5): Xử Lý Tranh Chấp Đồng Thời, Tối Ưu Chỉ Mục Bảng Lớn, Migration & Sao Lưu CSDL
+### 🏃 Tuần 1 / 4 Tuần Cuối (Sprint 4): Hoàn Thiện Toàn Bộ Web Cơ Bản
 
-#### 🎯 1. Mục tiêu của sprint
-* Thực nghiệm kịch bản **Tranh chấp đồng thời (Concurrency)** với 2 kết nối chồng lấn, áp dụng cơ chế khóa và điền **Mục 3 (`docs/DESIGN.md`)**.
-* Thiết kế ít nhất **04 chỉ mục chuyên sâu**, đo đạc `EXPLAIN (ANALYZE, BUFFERS)` trước/sau Index trên bảng $\ge 100.000$ dòng và điền **Mục 4 (`docs/DESIGN.md`)**.
-* Thực hiện **01 thay đổi schema có quản lý phiên bản (Migration)** không làm mất dữ liệu; viết script `backup.sh` / `restore.sh` và nghiệm thu trên VM3 để điền **Mục 5 (`docs/DESIGN.md`)**.
-* Tinh chỉnh toàn diện trải nghiệm người dùng (UI/UX Polish) trên bộ dữ liệu lớn.
-* **Sự kiện Scrum:**
-  * *Sprint Planning:* Phân công bài toán Tranh chấp đồng thời, Tối ưu Index trên bảng $\ge 100.000$ dòng, Migration & Backup.
-  * *Daily Standup:* Rà soát số liệu đo đạc `Execution Time` và `Buffers` trước/sau khi đánh Index.
-  * *Sprint Review:* Trình diễn kết quả đo Index, demo 2 kết nối tranh chấp đồng thời và demo Backup/Restore thực tế trên VM3.
+#### 🎯 1. Mục tiêu của tuần
+* Chốt toàn bộ các chức năng cốt lõi còn thiếu để website vận hành khép kín End-to-End cho cả 3 vai trò (`CANDIDATE`, `RECRUITER`, `ADMIN`).
+* Kết nối đầy đủ Frontend với Backend API & PostgreSQL (không còn dữ liệu demo ở các luồng chính).
 
 #### 👥 2. Phân công chi tiết
-| Thành viên 1: Nguyễn Bích Uyên<br>*(Leader / Backend Chính / Integration)* | Thành viên 2: Lê Thị Hoài Thương<br>*(CSDL / Backend / Nghiệp vụ dữ liệu)* | Thành viên 3: Trần Tiến Đạt<br>*(Frontend Người dùng / Thiết kế UI)* | Thành viên 4: Nguyễn Thị Thu Uyên<br>*(Frontend Admin & Thống kê / QA / Hạ tầng 3 VMs)* |
+| Thành viên 1: Nguyễn Bích Uyên<br>*(Backend Phân tích CV)* | Thành viên 2: Lê Thị Hoài Thương<br>*(Backend Thống kê & CSDL)* | Thành viên 3: Trần Tiến Đạt<br>*(Frontend Account Ứng viên & NTD)* | Thành viên 4: Nguyễn Thị Thu Uyên<br>*(Frontend Admin Dashboard)* |
 | :--- | :--- | :--- | :--- |
-| - Phối hợp với Thương xây dựng kịch bản thực nghiệm **Tình huống Tranh chấp đồng thời (Concurrency)** với 2 kết nối chạy chồng lấn và hoàn thiện **Mục 3 (`## 3. Transaction & Đồng thời`)** trong `docs/DESIGN.md`:<br>  - *Kịch bản:* 2 Admin cùng lúc bấm duyệt/từ chối cùng 1 bài đăng `job_posts` đang `'PENDING'`, hoặc Ứng viên rút đơn ứng tuyển (`'WITHDRAWN'`) đúng lúc Nhà tuyển dụng cập nhật trạng thái đơn đó sang `'OFFERED'` trong `job_applications`.<br>  - Viết script Python đa luồng chạy 2 kết nối chồng lấn, chứng minh lỗi khi chưa khóa và áp dụng cơ chế khóa (`SELECT ... FOR UPDATE`) / Isolation Level để bảo vệ.<br>- Tối ưu hóa thời gian phản hồi API Tìm việc và Phân tích CV trên bộ dữ liệu lớn ($\ge 100.000$ bản ghi). | - **Thiết kế Chỉ mục (Index) & Phân tích Hiệu năng** (Hoàn thiện **Mục 4 `## 4. Chỉ mục (Index) & Hiệu năng`** trong `docs/DESIGN.md`):<br>  - Thiết kế ít nhất **04 chỉ mục chuyên sâu** ngoài PK/UNIQUE trên các bảng lớn: `matched_results(analysis_id, overall_score DESC)`, `activity_logs(action_type, created_at DESC)`, `job_posts(approval_status, job_type, workplace_type, salary_min)`, `search_history(domain_id, city, created_at DESC)`.<br>  - Chạy `EXPLAIN (ANALYZE, BUFFERS)` **trước và sau** khi đánh Index trên bảng $\ge 100.000$ dòng (`matched_results` & `activity_logs`), lập bảng so sánh chi tiết.<br>- **Schema Migration & Sao lưu** (Hoàn thiện **Mục 5 `## 5. Migration & Sao lưu`** trong `docs/DESIGN.md`):<br>  - Thực hiện **01 thay đổi schema có quản lý phiên bản** trên CSDL đã có sẵn dữ liệu mà không làm mất dữ liệu.<br>  - Viết script chuẩn `database/backup.sh` (`pg_dump`) và `database/restore.sh` (`pg_restore`). | - Tinh chỉnh trải nghiệm người dùng (UI/UX Polish) trên toàn bộ luồng điều hướng:<br>  - Kiểm tra tính mượt mà khi chuyển đổi giữa **Trang chủ** $\leftrightarrow$ **Phân tích CV** $\leftrightarrow$ **Tìm việc** $\leftrightarrow$ **Account Ứng viên** và cổng **Tuyển dụng**.<br>  - Tối ưu hiển thị phân trang, Skeleton Loading, Empty States và thông báo Toast khi truy vấn trên bộ dữ liệu lớn hàng trăm nghìn bản ghi.<br>- Đồng bộ hoàn toàn màu sắc, hình minh họa và font chữ trên mọi trang theo đúng phong cách bản Canva Homepage. | - Thực thi và nghiệm thu kịch bản **Backup & Restore thực tế trên VM3**:<br>  - Sao lưu CSDL đang hoạt động ra file dump, giả lập sự cố mất dữ liệu, sau đó chạy kịch bản Restore khôi phục thành công và kiểm tra lại trên giao diện VM1.<br>  - Ghi nhận log và ảnh chụp màn hình đưa vào Mục 5 của `docs/DESIGN.md`.<br>- Thực hiện kiểm thử hiệu năng (Performance Test) trên kiến trúc 3 VMs trước và sau khi đánh Index. |
+| - Hoàn thiện Backend cho luồng **Phân tích CV PDF** (`/api/v1/resumes/upload`, `/api/v1/resumes/analyze`).<br>- Hoàn thiện `pdf_parser.py` (kiểm tra magic bytes `%PDF-`, dung lượng $\\le 10\\text{MB}$, đổi tên file `UUID`, trích xuất `resume_skills`).<br>- Hoàn thiện `matching_engine.py` tính điểm so khớp (`overall_score`, `skill_score`, `experience_score`, `education_score`, `missing_skills`, `ai_feedback`) trong Transaction ACID có Rollback.<br>- Phối hợp nối API Phân tích CV thật vào `CVAnalysisPage.jsx`. | - Xây dựng hoàn chỉnh tầng truy vấn & API **Thống kê** (`backend/app/routers/statistics.py`):<br>  - `GET /api/v1/statistics/candidate`: Thống kê lịch sử phân tích CV, việc làm đã lưu/ứng tuyển, điểm matching trung bình.<br>  - `GET /api/v1/statistics/recruiter`: Thống kê hiệu quả tin đăng, trạng thái duyệt, lượt xem/ứng tuyển.<br>  - `GET /api/v1/statistics/admin`: Thống kê người dùng, tin tuyển dụng, lượt truy cập & log lỗi toàn hệ thống.<br>- Gắn phân quyền RBAC (`require_roles`) chặt chẽ cho từng endpoint thống kê. | - Hoàn thiện **Account Page cho Ứng viên** (`/candidate/account`):<br>  - Xem & cập nhật hồ sơ cá nhân (`GET/PUT /api/v1/candidate/...`).<br>  - Danh sách việc đã lưu, việc đã ứng tuyển và lịch sử phân tích CV.<br>  - Hiển thị biểu đồ/chỉ số thống kê cá nhân từ `/statistics/candidate`.<br>- Bổ sung phần **Account / Hồ sơ doanh nghiệp cho Nhà tuyển dụng**:<br>  - Xem & cập nhật thông tin công ty (`GET/PUT /api/v1/recruiter/...`) và số liệu thống kê từ `/statistics/recruiter`. | - Hoàn thiện **Frontend Admin Dashboard** (`/admin/dashboard`):<br>  - Hiển thị các thẻ & biểu đồ thống kê toàn hệ thống nối từ `GET /api/v1/statistics/admin`.<br>  - Nâng cấp bảng kiểm duyệt tin tuyển dụng: xem chi tiết đầy đủ nội dung JD (kỹ năng, chứng chỉ, mô tả, yêu cầu, quyền lợi) trước khi bấm Duyệt / Từ chối.<br>  - Bổ sung quản lý danh sách tài khoản / theo dõi log hệ thống cơ bản. |
 
-#### ✅ 3. Kết quả đạt được
-- [ ] Script Python thực nghiệm 2 kết nối tranh chấp đồng thời và cơ chế khóa `SELECT FOR UPDATE`.
-- [ ] Hoàn thành Mục 3 (Transaction & Concurrency) trong `docs/DESIGN.md`.
-- [ ] Thiết kế 04 chỉ mục chuyên sâu, chạy `EXPLAIN (ANALYZE, BUFFERS)` trước/sau Index trên bảng lớn $\ge 100.000$ dòng và hoàn thành Mục 4 `docs/DESIGN.md`.
-- [ ] Thực hiện 01 schema migration có bảo toàn dữ liệu và hoàn thành Mục 5 `docs/DESIGN.md`.
-- [ ] Script `backup.sh` và `restore.sh` chạy thành công trên VM3.
-- [ ] Tối ưu hóa UI/UX: Skeleton Loading, phân trang mượt mà trên tập dữ liệu lớn.
-- [ ] Báo cáo kiểm thử hiệu năng API trước/sau khi tối ưu CSDL.
-
-#### 📝 4. Review
-*(Để trống - Trưởng nhóm ghi nhận sau buổi họp Sprint 5 Retrospective)*
+#### ✅ 3. Tiêu chí hoàn thành Tuần 1
+- [ ] Upload CV PDF thật $\\rightarrow$ trả về điểm chấm, điểm mạnh/yếu, lời khuyên & công việc phù hợp từ PostgreSQL.
+- [ ] 3 API thống kê (`candidate`, `recruiter`, `admin`) hoạt động đúng phân quyền RBAC.
+- [ ] Trang Account Ứng viên (`/candidate/account`) & hồ sơ Nhà tuyển dụng hoạt động đầy đủ.
+- [ ] Admin Dashboard hiển thị đầy đủ thống kê và kiểm duyệt chi tiết JD.
+- [ ] **Hoàn thành web cơ bản** (Core Feature Complete).
 
 ---
 
-### 🏃 Sprint 6 (Tuần 6): Đóng Băng Tính Năng Cốt Lõi, Kiểm Thử Hồi Quy 3 VMs & Họp Decision Gate Chatbot
+### 🏃 Tuần 2 / 4 Tuần Cuối (Sprint 5): Tối Ưu, Check Lỗi (Pentest) & Nghiên Cứu Chatbot
 
-#### 🎯 1. Mục tiêu của sprint
-* **Đóng băng tính năng cốt lõi (Core Feature Freeze):** Rà soát mã nguồn Backend, Frontend, CSDL đảm bảo hoàn thành 100% yêu cầu trong `docs/REQUIREMENTS.md`.
-* Hoàn thiện 100% tài liệu `docs/DESIGN.md` (cả 5 mục lớn) và rà soát lịch sử Git/GitHub (Issues, Branches, PRs, Reviews).
-* Thực hiện **Kiểm thử hồi quy toàn diện (Full Regression Testing)** trên môi trường 03 Máy ảo (VM1, VM2, VM3).
-* **Họp chốt quyết định làm Chatbot cộng điểm (Decision Gate):** Đánh giá mức độ ổn định để kích hoạt Phương án A (làm Chatbot ở Tuần 7) hoặc Phương án B (Hardening).
-* **Sự kiện Scrum:**
-  * *Sprint Planning:* Lên danh sách kiểm tra đóng băng tính năng và kịch bản test hồi quy.
-  * *Sprint Review:* Nghiệm thu toàn bộ tính năng và tài liệu đồ án.
-  * *Decision Gate:* Bỏ phiếu thống nhất kế hoạch Sprint 7.
+#### 🎯 1. Mục tiêu của tuần
+* Rà soát, sửa toàn bộ lỗi phát sinh sau khi ghép nối các phân hệ ở Tuần 1.
+* Kiểm thử bảo mật toàn hệ thống (Pentest) theo [`docs/CHECK_LIST.md`](./CHECK_LIST.md) & [`docs/CHECK_LIST_DETAIL.md`](./CHECK_LIST_DETAIL.md) (OWASP Top 10 2025).
+* Nghiên cứu kiến trúc, prompt/context và thiết kế API cho **Chatbot AI CView**.
 
 #### 👥 2. Phân công chi tiết
-| Thành viên 1: Nguyễn Bích Uyên<br>*(Leader / Backend Chính / Integration)* | Thành viên 2: Lê Thị Hoài Thương<br>*(CSDL / Backend / Nghiệp vụ dữ liệu)* | Thành viên 3: Trần Tiến Đạt<br>*(Frontend Người dùng / Thiết kế UI)* | Thành viên 4: Nguyễn Thị Thu Uyên<br>*(Frontend Admin & Thống kê / QA / Hạ tầng 3 VMs)* |
+| Thành viên 1: Nguyễn Bích Uyên | Thành viên 2: Lê Thị Hoài Thương | Thành viên 3: Trần Tiến Đạt | Thành viên 4: Nguyễn Thị Thu Uyên |
 | :--- | :--- | :--- | :--- |
-| - Rà soát toàn bộ mã nguồn Backend: Chuẩn hóa HTTP status codes, CORS giữa VM1 và VM2, kiểm tra cơ chế tự động ghi `auth_logs`, `activity_logs` và `system_error_logs`.<br>- Kiểm tra toàn bộ lịch sử Git trên GitHub: Đảm bảo mọi đầu việc từ Tuần 1 đến Tuần 6 đều tuân thủ đúng quy trình **Issue $\rightarrow$ Nhánh `feature/*` $\rightarrow$ Commit $\rightarrow$ Pull Request $\rightarrow$ Review chéo $\rightarrow$ Merge**.<br>- **Chủ trì cuộc họp Decision Gate cuối Tuần 6:** Đánh giá mức độ ổn định của hệ thống. Nếu mọi yêu cầu bắt buộc đã ổn thỏa, chốt thiết kế API cho **Chatbot AI CView** để triển khai trong Tuần 7. | - Tổng duyệt toàn bộ file `docs/DESIGN.md` (đảm bảo cả 5 mục lớn: *1. Thiết kế 29 bảng & ERD*, *2. Truy vấn SQL & View*, *3. Transaction & Đồng thời*, *4. Chỉ mục & Hiệu năng*, *5. Migration & Sao lưu* đều hoàn chỉnh).<br>- Đối chiếu schema thực tế đang chạy trên PostgreSQL (VM3) khớp 100% với tài liệu thiết kế.<br>- Chuẩn bị sẵn câu truy vấn gom ngữ cảnh (Context Query lấy thông tin `resume_skills`, `matched_results` gồm `missing_skills`, `ai_feedback` và `job_posts`) phục vụ cho Chatbot nếu nhóm triển khai ở Tuần 7. | - Hoàn thiện Responsive UI cho toàn bộ các trang trên Navbar (*Trang chủ, Phân tích CV, Tìm việc, Đăng nhập/Đăng ký, Account Ứng viên*) và *UI Nhà tuyển dụng*.<br>- Phối hợp với Thu Uyên xử lý dứt điểm toàn bộ các lỗi giao diện (UI bugs) phát hiện trong quá trình kiểm thử tích hợp.<br>- Thiết kế sẵn khung giao diện **Floating Chatbot Widget** (mang hình ảnh linh vật tắc kè hoa CView ở góc dưới bên phải màn hình) để sẵn sàng ghép nối API ở Tuần 7. | - Thực hiện **Kiểm thử Hồi quy Toàn diện (Full Regression Testing)** cho cả 3 vai trò (`CANDIDATE`, `RECRUITER`, `ADMIN`) trực tiếp trên môi trường **03 Máy ảo (VM1, VM2, VM3)**.<br>- Đóng băng cấu hình Docker Compose, Nginx Reverse Proxy và Firewall giữa 3 VMs; viết tài liệu hướng dẫn triển khai hạ tầng (`docs/DEPLOYMENT_3VMS.md`).<br>- Tổng hợp báo cáo kết quả kiểm thử (Test Summary Report) trình bày tại buổi họp Sprint 6 Review. |
+| - Kiểm tra bảo mật tầng API & Auth: JWT, Refresh Token rotation, chống Mass Assignment, IDOR/BOLA, Rate Limiting login.<br>- Nghiên cứu tích hợp mô hình AI & thiết kế API `POST /api/v1/chatbot/ask`. | - Kiểm tra SQL Injection, tối ưu câu truy vấn chậm, thiết kế Index & Transaction/Concurrency (`SELECT FOR UPDATE`).<br>- Thiết kế tầng truy vấn ngữ cảnh (**Context Retriever SQL**) cho Chatbot. | - Rà soát & sửa lỗi UI/UX, Responsive trên toàn bộ các trang; kiểm tra chống XSS, Clickjacking, Open Redirect.<br>- Thiết kế giao diện khung **Floating Chatbot Widget** (tích hợp linh vật CView). | - Thực hiện **Check Pentest** toàn diện theo 18 mục trong `docs/CHECK_LIST_DETAIL.md`, chạy `npm audit`, `pip-audit`, kiểm tra Security Headers trên `nginx.conf`.<br>- Lập danh sách bug & lỗ hổng để cả nhóm xử lý dứt điểm. |
 
-#### ✅ 3. Kết quả đạt được
-- [ ] Đóng băng mã nguồn cốt lõi Backend & Frontend (không phát sinh bug nghiêm trọng).
-- [ ] Hoàn thành 100% nội dung 5 mục trong `docs/DESIGN.md`.
-- [ ] Kiểm tra 100% quy trình Git: Các PR đều có review chéo và liên kết Issue.
-- [ ] Khung giao diện Floating Chatbot Widget sẵn sàng cho Sprint 7.
-- [ ] Báo cáo kiểm thử hồi quy toàn diện trên hệ thống 3 VMs (`docs/DEPLOYMENT_3VMS.md`).
-- [ ] Biên bản họp Decision Gate thống nhất phương án triển khai Sprint 7.
-
-#### 📝 4. Review
-*(Để trống - Trưởng nhóm ghi nhận sau buổi họp Sprint 6 Retrospective)*
+#### ✅ 3. Tiêu chí hoàn thành Tuần 2
+- [ ] Khắc phục các lỗi chức năng và các lỗ hổng bảo mật phát hiện qua Pentest.
+- [ ] Chốt thiết kế kỹ thuật (API, Context SQL, UI Wireframe) cho Chatbot AI.
 
 ---
 
-### 🏃 Sprint 7 (Tuần 7): Triển Khai Tính Năng Cộng Điểm (Chatbot AI Tư Vấn CV & Gợi Ý Việc Làm)
+### 🏃 Tuần 3 / 4 Tuần Cuối (Sprint 6): Bổ Sung & Hoàn Thiện Chatbot AI
 
-#### 🎯 1. Mục tiêu của sprint
-* **Phương án A (Khuyến nghị lấy điểm cộng):** Triển khai **Chatbot AI Trợ lý CView** hỗ trợ ứng viên giải thích điểm matching, tư vấn bổ sung kỹ năng còn thiếu và gợi ý việc làm phù hợp dựa trên dữ liệu thật trong CSDL.
-* **Phương án B (Dự phòng nếu hệ thống lõi cần củng cố):** Tối ưu hóa sâu hiệu năng, viết thêm Unit Test và trau chuốt bộ kịch bản demo bảo vệ.
-* **Sự kiện Scrum:**
-  * *Sprint Planning:* Mở Sprint Backlog cho tính năng Chatbot (PA A) hoặc Hardening (PA B).
-  * *Daily Standup:* Tinh chỉnh prompt AI và độ trễ phản hồi của Chatbot Context Query.
-  * *Sprint Review:* Demo hỏi đáp trực tiếp với Chatbot dựa trên kết quả phân tích CV vừa tải lên.
+#### 🎯 1. Mục tiêu của tuần
+* Triển khai hoàn chỉnh tính năng **Chatbot AI Trợ lý CView** (hỗ trợ tư vấn cải thiện CV, giải thích điểm matching và gợi ý việc làm từ dữ liệu thật trong CSDL).
+* Đảm bảo Chatbot an toàn trước các rủi ro bảo mật (XSS khi render câu trả lời, giới hạn độ dài input, Rate Limit).
 
 #### 👥 2. Phân công chi tiết
-| Thành viên 1: Nguyễn Bích Uyên<br>*(Leader / Backend Chính / Integration)* | Thành viên 2: Lê Thị Hoài Thương<br>*(CSDL / Backend / Nghiệp vụ dữ liệu)* | Thành viên 3: Trần Tiến Đạt<br>*(Frontend Người dùng / Thiết kế UI)* | Thành viên 4: Nguyễn Thị Thu Uyên<br>*(Frontend Admin & Thống kê / QA / Hạ tầng 3 VMs)* |
+| Thành viên 1: Nguyễn Bích Uyên | Thành viên 2: Lê Thị Hoài Thương | Thành viên 3: Trần Tiến Đạt | Thành viên 4: Nguyễn Thị Thu Uyên |
 | :--- | :--- | :--- | :--- |
-| **[Phương án A - Làm Chatbot cộng điểm]:**<br>- Xây dựng API Backend cho Chatbot (`POST /api/v1/chatbot/ask`):<br>  - Tích hợp mô hình AI kết hợp ngữ cảnh thực tế từ CSDL (`resume_skills`, `matched_results.missing_skills`, `ai_feedback` và danh sách `job_posts` đang tuyển).<br>  - Hỗ trợ ứng viên hỏi đáp trực tiếp ngay sau khi phân tích CV hoặc khi đang tìm việc: giải thích điểm số, tư vấn bổ sung kỹ năng còn thiếu và gợi ý công việc phù hợp.<br><br>**[Phương án B - Củng cố Core]:**<br>- Refactor code Backend, bổ sung Unit Test & xử lý ngoại lệ chuyên sâu cho Matching Engine. | **[Phương án A - Làm Chatbot cộng điểm]:**<br>- Xây dựng tầng truy vấn ngữ cảnh tốc độ cao (**Chatbot Context Retriever SQL**) giúp trích xuất nhanh hồ sơ kỹ năng của ứng viên trong `resume_skills`, các kỹ năng thiếu trong `matched_results` và Top 5 bài tuyển dụng `job_posts` phù hợp nhất để cung cấp dữ liệu chính xác cho Chatbot trả lời.<br>- Ghi nhận tương tác vào `activity_logs`.<br><br>**[Phương án B - Củng cố Core]:**<br>- Tinh chỉnh bộ dữ liệu Demo tiếng Việt phong phú, sát thực tế để chuẩn bị cho buổi bảo vệ đồ án. | **[Phương án A - Làm Chatbot cộng điểm]:**<br>- Xây dựng hoàn chỉnh giao diện **CView AI Chatbot** tích hợp trên hệ thống:<br>  - Nút mở Chatbot nổi (biểu tượng chú tắc kè hoa CView) hiển thị xuyên suốt trên *Trang chủ*, *Phân tích CV* và *Tìm việc*.<br>  - Tích hợp nút *"Hỏi Trợ lý CView cách nâng điểm CV"* ngay tại màn hình kết quả *Phân tích CV*, hiển thị câu trả lời Markdown và thẻ công việc (Job Card) bấm vào xem ngay.<br><br>**[Phương án B - Củng cố Core]:**<br>- Nâng cấp UX, bổ sung tính năng xuất báo cáo kết quả phân tích CV ra file PDF/In ấn. | **[Phương án A - Làm Chatbot cộng điểm]:**<br>- Kiểm thử toàn diện tính năng Chatbot (độ chính xác câu trả lời so với dữ liệu DB, tốc độ phản hồi, xử lý timeout và ghi log vào `system_error_logs`), cập nhật container mới lên **VM1 & VM2**.<br><br>**[Phương án B - Củng cố Core]:**<br>- Kiểm thử chịu tải (Stress Test) trên 3 VMs và hoàn thiện bộ tự động hóa kiểm thử Postman. |
+| - Xây dựng hoàn chỉnh Backend API Chatbot (`POST /api/v1/chatbot/ask`), xử lý timeout, giới hạn ký tự đầu vào & tích hợp ngữ cảnh CV/Job. | - Hoàn thiện truy vấn ngữ cảnh tốc độ cao lấy kỹ năng trong `resume_skills`, `matched_results` và Top việc làm phù hợp từ `job_posts`; ghi log tương tác. | - Xây dựng hoàn chỉnh UI **Floating Chatbot Widget** và tích hợp nút hỏi trợ lý ngay trên trang Kết quả Phân tích CV & Tìm việc (render text an toàn, không dùng `dangerouslySetInnerHTML`). | - Kiểm thử chức năng, độ chính xác ngữ cảnh & kiểm thử bảo mật cho Chatbot; cập nhật container mới lên môi trường Docker / 3 VMs. |
 
-#### ✅ 3. Kết quả đạt được
-- [ ] API Chatbot AI (`POST /api/v1/chatbot/ask`) kết nối ngữ cảnh dữ liệu từ CSDL.
-- [ ] Tầng truy vấn ngữ cảnh tốc độ cao (Context Retriever SQL) lấy kỹ năng thiếu và việc làm gợi ý.
-- [ ] Giao diện Floating Chatbot Widget linh vật CView và Markdown renderer.
-- [ ] Tích hợp nút gợi ý nâng điểm CV ngay trên màn hình kết quả Phân tích CV.
-- [ ] Kiểm thử tự động tính năng Chatbot và ghi nhận log vào hệ thống.
-
-#### 📝 4. Review
-*(Để trống - Trưởng nhóm ghi nhận sau buổi họp Sprint 7 Retrospective)*
+#### ✅ 3. Tiêu chí hoàn thành Tuần 3
+- [ ] Chatbot AI hoạt động ổn định trên cả trang Phân tích CV và các trang chính.
+- [ ] Kết nối dữ liệu thật từ PostgreSQL để trả lời đúng theo CV & tin tuyển dụng hiện có.
 
 ---
 
-### 🏃 Sprint 8 (Tuần 8): Đóng Gói Phát Hành v1.0, Báo Cáo Tổng Hợp & Diễn Tập Bảo Vệ Trên 3 VMs
+### 🏃 Tuần 4 / 4 Tuần Cuối (Sprint 7): Check Hiệu Năng, Chống DDoS & Checklist Lần Cuối
 
-#### 🎯 1. Mục tiêu của sprint
-* Đóng gói sản phẩm phát hành chính thức (`Release v1.0.0`), merge nhánh `develop` vào `main`.
-* Hoàn thiện Báo cáo Đồ án cuối kỳ, Slide thuyết trình và rà soát 100% minh chứng làm việc nhóm trên GitHub.
-* Diễn tập chạy thử buổi bảo vệ (Dry-run) trên hệ thống 3 VMs, quay video demo backup phòng sự cố mạng.
-* **Sự kiện Scrum:**
-  * *Sprint Review (Final):* Nghiệm thu toàn diện đồ án và kịch bản thuyết trình.
-  * *Sprint Retrospective:* Đánh giá tổng kết dự án, đóng góp của 4 thành viên.
+#### 🎯 1. Mục tiêu của tuần
+* Kiểm thử hiệu năng toàn hệ thống (Frontend + Backend + PostgreSQL) trên bộ dữ liệu lớn ($\\ge 100.000$ bản ghi).
+* Kiểm tra và cấu hình cơ chế chống flood / DDoS tầng ứng dụng (Rate Limiting trên Nginx & FastAPI).
+* Rà soát [`docs/CHECK_LIST.md`](./CHECK_LIST.md) lần cuối, hoàn thiện báo cáo, backup/restore CSDL và diễn tập bảo vệ đồ án.
 
 #### 👥 2. Phân công chi tiết
-| Thành viên 1: Nguyễn Bích Uyên<br>*(Leader / Backend Chính / Integration)* | Thành viên 2: Lê Thị Hoài Thương<br>*(CSDL / Backend / Nghiệp vụ dữ liệu)* | Thành viên 3: Trần Tiến Đạt<br>*(Frontend Người dùng / Thiết kế UI)* | Thành viên 4: Nguyễn Thị Thu Uyên<br>*(Frontend Admin & Thống kê / QA / Hạ tầng 3 VMs)* |
+| Thành viên 1: Nguyễn Bích Uyên | Thành viên 2: Lê Thị Hoài Thương | Thành viên 3: Trần Tiến Đạt | Thành viên 4: Nguyễn Thị Thu Uyên |
 | :--- | :--- | :--- | :--- |
-| - Thực hiện Merge nhánh `develop` vào `main`, tạo tag phát hành chính thức (`v1.0.0`) trên GitHub.<br>- Rà soát lần cuối toàn bộ minh chứng làm việc nhóm trên GitHub (Issues, Branches, Commits, Pull Requests, Cross-review comments) đảm bảo tuân thủ 100% yêu cầu quy trình của giảng viên.<br>- Biên tập tổng thể **Báo cáo Đồ án Cuối kỳ** và **Slide thuyết trình**.<br>- Điều phối buổi **Dry-run (Chạy thử bảo vệ)**, bấm giờ và chuẩn bị câu hỏi phản biện về kiến trúc Backend, thuật toán Matching & Chatbot. | - Kiểm tra lần cuối cả **02 bộ dữ liệu** trên **VM3** (Bộ dữ liệu Demo gọn để trình diễn luồng nghiệp vụ & Bộ dữ liệu Lớn $\ge 100.000$ bản ghi ở `matched_results` và `activity_logs` để chứng minh hiệu năng).<br>- Chuẩn bị sẵn các file script SQL mở sẵn khi bảo vệ:<br>  1. Sơ đồ ERD 29 bảng & kiểm tra ràng buộc (`CHECK`, `UNIQUE`, `FK`).<br>  2. Demo chạy trực tiếp 08 truy vấn SQL nâng cao & View.<br>  3. Demo `EXPLAIN (ANALYZE, BUFFERS)` trước/sau Index trên bảng $\ge 100.000$ dòng.<br>  4. Demo Transaction Rollback & Concurrency 2 kết nối.<br>  5. Demo lịch sử Migration. | - Kiểm tra toàn bộ luồng giao diện phục vụ Live Demo trên **VM1** theo đúng cấu trúc Navbar:<br>  1. Mở **Trang chủ** (giới thiệu dự án) $\rightarrow$ bấm *Đăng nhập* $\rightarrow$ hiện **Hình Account** trên Navbar.<br>  2. Bấm vào tab **Phân tích CV** (hoặc nút *"BẮT ĐẦU PHÂN TÍCH CV $\rightarrow$"*) $\rightarrow$ tải PDF & chọn bộ lọc $\rightarrow$ xem *Chấm điểm, Góp ý, Đề xuất việc làm*.<br>  3. Bấm vào tab **Tìm việc** $\rightarrow$ tìm kiếm nhanh theo từ khóa; bấm vào **Hình Account** xem lịch sử & thống kê ứng viên.<br>  4. Bấm vào nút **Tuyển dụng** $\rightarrow$ Đăng nhập NTD $\rightarrow$ vào UI Nhà tuyển dụng demo **Đăng bài** & **Theo dõi thống kê**.<br>- Quay video backup toàn bộ luồng demo phòng sự cố mạng. | - Kiểm tra trạng thái hoạt động ổn định của cả **03 Máy ảo (VM1: Frontend React, VM2: Backend FastAPI, VM3: PostgreSQL + Storage)** trước ngày bảo vệ, cấu hình Docker tự khởi động (`restart: unless-stopped`).<br>- Chuẩn bị sẵn cửa sổ terminal trên 3 VMs để trình diễn trực tiếp kiến trúc phân tán 3 VMs, giao diện **Admin** và chạy demo **Backup & Restore CSDL** ngay tại buổi bảo vệ.<br>- Hoàn thiện phần báo cáo Kiểm thử và Hạ tầng trong cuốn báo cáo chung. |
+| - Cấu hình Rate Limiting trên FastAPI, rà soát log lỗi `system_error_logs`, chuẩn bị kịch bản demo tổng thể & chốt release `v1.0.0`. | - Nạp bộ dữ liệu lớn (`02_seed_data_big.py`), chạy `EXPLAIN (ANALYZE, BUFFERS)` tối ưu Index, kiểm thử `pg_dump` / `pg_restore` và hoàn thiện `docs/DESIGN.md`. | - Kiểm tra hiệu năng Frontend (Lighthouse, kích thước bundle `vite build`), chạy kiểm thử toàn bộ luồng UI người dùng & quay video backup demo. | - Thực hiện **Load Test / Stress Test** (`autocannon` / `locust`) và kiểm thử chống DDoS (`limit_req_zone` trên `nginx.conf`).<br>- Chạy hồi quy `pytest`, `eslint`, Newman và ký xác nhận hoàn thành **18 mục `docs/CHECK_LIST.md`** lần cuối. |
 
-#### ✅ 3. Kết quả đạt được
-- [ ] Merge nhánh `develop` vào `main` và gắn tag phát hành `v1.0.0` trên GitHub.
-- [ ] Hoàn thành Báo cáo Đồ án Cuối kỳ và Slide thuyết trình.
-- [ ] Chuẩn bị sẵn sàng 5 kịch bản demo CSDL (ERD, 8 Queries, Index $\ge 100k$, Concurrency, Migration).
-- [ ] Kịch bản Live Demo giao diện thông suốt trên VM1 theo 4 luồng chính và video backup.
-- [ ] Hệ thống 3 VMs sẵn sàng, cấu hình tự khởi động ổn định trước ngày bảo vệ.
-- [ ] Biên bản họp Sprint Retrospective tổng kết toàn khóa đồ án.
-
-#### 📝 4. Review
-*(Để trống - Trưởng nhóm ghi nhận sau buổi họp Sprint 8 Retrospective)*
+#### ✅ 3. Tiêu chí hoàn thành Tuần 4
+- [ ] Truy vấn trên bảng lớn $\\ge 100.000$ dòng đạt hiệu năng mục tiêu sau khi đánh Index.
+- [ ] Có cấu hình Rate Limiting / chống DDoS hoạt động thực tế.
+- [ ] Vượt qua 100% kiểm tra `eslint`, `vite build`, `pytest` và [`docs/CHECK_LIST.md`](./CHECK_LIST.md).
+- [ ] Sẵn sàng bảo vệ đồ án.
 
 ---
 
