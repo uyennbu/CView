@@ -169,35 +169,35 @@ INSERT INTO certificates (certificate_name, issuer, score, category) VALUES
 --     file_size_bytes: > 0 va <= 10 485 760 (10 MB)
 -- =============================================================================
 INSERT INTO resumes (resume_id, candidate_id, title, file_name, file_url, file_size_bytes) VALUES
-    ('g7000000-0000-0000-0000-000000000001',
+    ('07000000-0000-0000-0000-000000000001',
      'f6000000-0000-0000-0000-000000000001',
      'CV Backend Developer 2026',
      'NguyenVanAn_CV_Backend_2026.pdf',
      'https://storage.cview.vn/resumes/f6-01/NguyenVanAn_CV_Backend_2026.pdf',
      524288),   -- ~512 KB
 
-    ('g7000000-0000-0000-0000-000000000002',
+    ('07000000-0000-0000-0000-000000000002',
      'f6000000-0000-0000-0000-000000000002',
      'CV Frontend Developer 2026',
      'TranThiBichNgoc_CV_Frontend_2026.pdf',
      'https://storage.cview.vn/resumes/f6-02/TranThiBichNgoc_CV_Frontend_2026.pdf',
      409600),   -- ~400 KB
 
-    ('g7000000-0000-0000-0000-000000000003',
+    ('07000000-0000-0000-0000-000000000003',
      'f6000000-0000-0000-0000-000000000003',
      'CV DevOps Senior 2026',
      'LeHoangNam_CV_DevOps_2026.pdf',
      'https://storage.cview.vn/resumes/f6-03/LeHoangNam_CV_DevOps_2026.pdf',
      786432),   -- ~768 KB
 
-    ('g7000000-0000-0000-0000-000000000004',
+    ('07000000-0000-0000-0000-000000000004',
      'f6000000-0000-0000-0000-000000000004',
      'CV Fresher Developer 2026',
      'PhamNgocLinh_CV_Fresher_2026.pdf',
      'https://storage.cview.vn/resumes/f6-04/PhamNgocLinh_CV_Fresher_2026.pdf',
      307200),   -- ~300 KB
 
-    ('g7000000-0000-0000-0000-000000000005',
+    ('07000000-0000-0000-0000-000000000005',
      'f6000000-0000-0000-0000-000000000005',
      'CV Data Engineer Senior 2026',
      'VoDucThinh_CV_DataEng_2026.pdf',
@@ -214,11 +214,11 @@ INSERT INTO resumes (resume_id, candidate_id, title, file_name, file_url, file_s
 INSERT INTO resume_skills (resume_id, skill_id, years_experience, proficiency_level, confidence_score)
 SELECT r.resume_id, s.skill_id, m.years_experience, m.proficiency_level, m.confidence_score
 FROM (VALUES
-    ('g7000000-0000-0000-0000-000000000001'::UUID, 'Java Spring Boot',    3.0, 'ADVANCED', 0.950),
-    ('g7000000-0000-0000-0000-000000000002'::UUID, 'Python',             1.5, 'MEDIUM',   0.880),
-    ('g7000000-0000-0000-0000-000000000003'::UUID, 'Docker & Kubernetes', 5.0, 'EXPERT',   0.970),
-    ('g7000000-0000-0000-0000-000000000004'::UUID, 'Giao tiep hieu qua', 0.0, 'MEDIUM',   0.750),
-    ('g7000000-0000-0000-0000-000000000005'::UUID, 'Python',             8.5, 'EXPERT',   0.990)
+    ('07000000-0000-0000-0000-000000000001'::UUID, 'Java Spring Boot',    3.0, 'ADVANCED', 0.950),
+    ('07000000-0000-0000-0000-000000000002'::UUID, 'Python',             1.5, 'MEDIUM',   0.880),
+    ('07000000-0000-0000-0000-000000000003'::UUID, 'Docker & Kubernetes', 5.0, 'EXPERT',   0.970),
+    ('07000000-0000-0000-0000-000000000004'::UUID, 'Giao tiep hieu qua', 0.0, 'MEDIUM',   0.750),
+    ('07000000-0000-0000-0000-000000000005'::UUID, 'Python',             8.5, 'EXPERT',   0.990)
 ) AS m(resume_id, skill_name, years_experience, proficiency_level, confidence_score)
 JOIN resumes r ON r.resume_id = m.resume_id
 JOIN skills  s ON s.skill_name = m.skill_name;
