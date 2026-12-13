@@ -1,257 +1,228 @@
+
 import { useState } from 'react'
 
-const companyColors = [
-  'bg-emerald-100 text-emerald-700',
-  'bg-blue-100 text-blue-700',
-  'bg-rose-100 text-rose-600',
-  'bg-violet-100 text-violet-700',
-  'bg-orange-100 text-orange-700',
-]
+const demoAnalysis = {
+  scoreReason:
+    'Hồ sơ của bạn có mức độ tương thích cao với vị trí này nhờ sự trùng khớp giữa các kỹ năng chuyên môn, kinh nghiệm và yêu cầu tuyển dụng. Điểm số được tổng hợp từ mức độ đáp ứng các tiêu chí quan trọng trong mô tả công việc.',
 
-function buildJobAnalysis(job) {
-  if (job.analysis) return job.analysis
+  strengths: [
+    'Có nền tảng và kinh nghiệm liên quan đến một số kỹ năng cốt lõi của vị trí.',
+    'Khả năng vận dụng công cụ chuyên môn và xử lý công việc theo quy trình phù hợp với yêu cầu tuyển dụng.',
+    'Có tiềm năng phối hợp với các bộ phận liên quan và tiếp tục phát triển chuyên môn.',
+  ],
 
-  return {
-    scoreReason: `CV của bạn đạt mức độ phù hợp ${job.match}% với vị trí ${job.title} nhờ trùng khớp tốt về kỹ năng cốt lõi (${job.tags.join(', ')}) và định hướng kinh nghiệm.`,
-    strengths: [
-      `Đáp ứng các kỹ năng trọng tâm của JD như ${job.tags.slice(0, 2).join(', ')}.`,
-      'Kinh nghiệm thực tế và nền tảng học vấn phù hợp với cấp bậc tuyển dụng.',
-    ],
-    weaknesses: [
-      'Chưa thể hiện rõ số liệu định lượng (KPI/hiệu năng) trong các dự án đã làm.',
-      'Thiếu một số từ khóa phụ hoặc chứng chỉ chuyên môn để đạt điểm tối đa.',
-    ],
-    advice: [
-      `Bổ sung kết quả cụ thể bằng con số cho các đầu việc liên quan đến ${job.tags[0] || 'chuyên môn'}.`,
-      'Nhấn mạnh vai trò cá nhân, công cụ đã sử dụng và thêm chứng chỉ liên quan nếu có.',
-    ],
-  }
+  weaknesses: [
+    'Chưa thể hiện đầy đủ kinh nghiệm thực tế với một số công nghệ hoặc công cụ được đề cập trong mô tả công việc.',
+    'Thiếu ví dụ cụ thể về dự án, quy mô công việc và kết quả định lượng.',
+    'Một số kỹ năng cần được bổ sung để đáp ứng toàn diện hơn yêu cầu của vị trí.',
+  ],
+
+  advice: [
+    'Bổ sung dự án cá nhân hoặc sản phẩm thực hành liên quan trực tiếp đến các kỹ năng còn thiếu trong mô tả tuyển dụng.',
+    'Mô tả rõ vai trò, công cụ sử dụng và kết quả đạt được trong từng kinh nghiệm làm việc.',
+    'Điều chỉnh CV theo từ khóa của vị trí ứng tuyển và ưu tiên những minh chứng có thể kiểm chứng.',
+  ],
+}
+
+const statusStyle = {
+  match: 'border-[#B8EBCB] bg-[#E6F9ED] text-[#368B57]',
+  partial: 'border-[#F8D978] bg-[#FFF4C9] text-[#A77912]',
+  missing: 'border-[#D9E1EA] bg-[#F0F3F7] text-[#8290A0]',
+}
+
+function MetaItem({ icon, children }) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-slate-500 sm:text-[11px]">
+      <span aria-hidden="true">{icon}</span>
+      {children}
+    </span>
+  )
+}
+
+function InsightList({ items, type }) {
+  const positive = type === 'positive'
+
+  return (
+    <ul className="space-y-1.5">
+      {items.map((item, index) => (
+        <li
+          key={index}
+          className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-700 sm:text-[11px]"
+        >
+          <span
+            className={`mt-px shrink-0 font-bold ${
+              positive ? 'text-[#35A96A]' : 'text-[#E34C4C]'
+            }`}
+          >
+            {positive ? '✓' : '×'}
+          </span>
+
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 export default function JobMatchCard({ job, onViewDetails }) {
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
-  const color = companyColors[job.id % companyColors.length]
-  const analysis = buildJobAnalysis(job)
+
+  const score = Number(job.match) || 0
+  const analysis = job.analysis || demoAnalysis
+
+  const evidence =
+    job.skillEvidence ||
+    (job.tags || []).map((label, index) => ({
+      label,
+      status: index < 2 ? 'match' : 'partial',
+    }))
 
   return (
-    <article className="
-      group w-full min-w-0 rounded-xl
-      border border-[#E5EDE2] bg-white p-3
-      transition-all duration-200
-      hover:border-[#A8D99B] hover:shadow-md
-      sm:p-4
-    ">
-      <div className="
-        flex w-full min-w-0 flex-col gap-3
-        sm:gap-4 lg:flex-row lg:items-center
-      ">
-        {/* Company Logo + Job Information */}
-        <div className="
-          flex min-w-0 flex-1 items-start gap-3
-          sm:gap-4
-        ">
-          {/* Company Logo */}
-          <div
-            className={`
-              flex h-11 w-11 shrink-0
-              items-center justify-center
-              rounded-xl text-sm font-extrabold
-              sm:h-12 sm:w-12 sm:text-base
-              ${color}
-            `}
-          >
-            {job.logo}
-          </div>
+    <article className="w-full min-w-0 rounded-xl border border-[#DCE5F0] bg-white p-3 shadow-sm transition hover:border-[#8CB5FF] hover:shadow-md sm:p-4">
+      {/* Tên công việc và điểm matching */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words text-[13px] font-extrabold leading-snug text-[#202B3A] sm:text-sm">
+            #{job.rank || 1}. {job.title}
+          </h3>
 
-          {/* Job Information */}
-          <div className="min-w-0 flex-1">
-            <h3 className="
-              break-words text-sm font-extrabold
-              leading-snug text-cview-dark
-              transition-colors
-              group-hover:text-cview-primary
-              sm:text-base
-            ">
-              {job.title}
-            </h3>
-
-            <p className="
-              mt-1 break-words text-xs
-              leading-relaxed text-gray-500
-              sm:text-sm
-            ">
-              {job.company}
-              <span className="mx-1 text-gray-300">·</span>
-              {job.location}
-            </p>
-
-            {/* Skills Tags */}
-            <div className="
-              mt-2 flex min-w-0 flex-wrap
-              gap-1.5
-            ">
-              {job.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="
-                    max-w-full break-words
-                    rounded-md bg-[#F0F7ED]
-                    px-2 py-1 text-[10px]
-                    font-medium leading-relaxed
-                    text-[#52724D]
-                  "
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-
-            {/* Salary */}
-            <p className="
-              mt-2 break-words text-xs
-              font-semibold text-cview-primary
-              sm:text-sm
-            ">
-              {job.salary}
-            </p>
-          </div>
+          <p className="mt-1 flex items-center gap-1 text-[10px] leading-relaxed text-slate-500 sm:text-[11px]">
+            <span aria-hidden="true">🏢</span>
+            <span className="break-words">{job.company}</span>
+          </p>
         </div>
 
-        {/* Match Score + Action */}
-        <div className="
-          flex w-full shrink-0
-          items-center justify-between
-          gap-3 border-t border-gray-100
-          pt-3
-          sm:pt-3
-          lg:w-auto lg:min-w-[125px]
-          lg:flex-col lg:items-end
-          lg:justify-center lg:border-0
-          lg:pt-0
-        ">
-          {/* Match Score */}
-          <div className="min-w-0 text-left lg:text-right">
-            <span className="
-              block text-[10px]
-              text-gray-500 sm:text-xs
-            ">
-              Mức độ phù hợp
-            </span>
+        <span className="shrink-0 rounded-md border border-[#B8D5FF] bg-[#EAF3FF] px-2.5 py-1.5 text-xs font-extrabold tabular-nums text-[#2868C7] sm:text-sm">
+          {score} / 100
+        </span>
+      </div>
 
-            <span className="
-              text-base font-extrabold
-              text-cview-primary sm:text-lg
-            ">
-              {job.match}%
-            </span>
-          </div>
+      {/* Thông tin công việc */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-dashed border-slate-200 pb-2.5">
+        <MetaItem icon="📍">
+          {job.location || 'Chưa cập nhật'}
+        </MetaItem>
 
-          {/* Action Buttons */}
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setIsAnalysisOpen((prev) => !prev)}
-              aria-expanded={isAnalysisOpen}
-              className={`
-                flex min-h-10 shrink-0 items-center
-                justify-center gap-1.5 rounded-lg
-                border px-3.5 py-2 text-xs font-bold
-                transition-colors sm:px-4
-                focus-visible:outline-none
-                focus-visible:ring-2
-                focus-visible:ring-cview-green
-                focus-visible:ring-offset-2
-                ${
-                  isAnalysisOpen
-                    ? 'border-[#1E5631] bg-[#1E5631]/10 text-[#1E5631]'
-                    : 'border-[#1E5631]/30 bg-[#E6FADD] text-[#1E5631] hover:bg-[#d5f4c6]'
-                }
-              `}
+        <MetaItem icon="💰">
+          {job.salary || 'Thỏa thuận'}
+        </MetaItem>
+
+        <MetaItem icon="⏱️">
+          Kinh nghiệm: {job.experience || 'Không yêu cầu'}
+        </MetaItem>
+
+        <MetaItem icon="🎓">
+          Bằng cấp: {job.education || 'Không yêu cầu'}
+        </MetaItem>
+      </div>
+
+      {/* Đối sánh kỹ năng */}
+      <div className="mt-2.5">
+        <p className="mb-2 text-[10px] font-semibold text-slate-600 sm:text-[11px]">
+          Đối sánh kỹ năng (Skill Graph Evidence):
+        </p>
+
+        <div className="flex flex-wrap gap-1.5">
+          {evidence.map((skill, index) => (
+            <span
+              key={`${skill.label}-${index}`}
+              className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${
+                statusStyle[skill.status] || statusStyle.match
+              }`}
             >
-              <span>Phân tích chi tiết</span>
-              <span aria-hidden="true" className="text-[10px]">
-                {isAnalysisOpen ? '▲' : '▼'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onViewDetails?.(job)}
-              className="
-                flex min-h-10 shrink-0
-                items-center justify-center
-                rounded-lg bg-cview-primary
-                px-4 py-2 text-xs font-bold
-                text-white transition-colors
-                hover:bg-cview-green
-                focus-visible:outline-none
-                focus-visible:ring-2
-                focus-visible:ring-cview-green
-                focus-visible:ring-offset-2
-                sm:px-5
-              "
-            >
-              Xem chi tiết công việc
-            </button>
-          </div>
+              {skill.status === 'match'
+                ? '✓'
+                : skill.status === 'partial'
+                  ? '≋'
+                  : '×'}{' '}
+              {skill.label}
+            </span>
+          ))}
         </div>
       </div>
 
-      {/* Inline Toggle Panel: Giải thích điểm số chi tiết */}
+      {/* Các nút chức năng */}
+      <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <button
+          type="button"
+          onClick={() => setIsAnalysisOpen((value) => !value)}
+          aria-expanded={isAnalysisOpen}
+          className="inline-flex min-h-8 items-center justify-center gap-1.5 self-start rounded-md border border-[#A8D5FF] bg-[#F0F8FF] px-3 py-1.5 text-[10px] font-bold text-[#2674C8] transition hover:bg-[#E1F0FF] sm:text-[11px]"
+        >
+          <span aria-hidden="true">
+            {isAnalysisOpen ? '🔽' : '🔼'}
+          </span>
+
+          {isAnalysisOpen
+            ? 'Thu Gọn Giải Thích'
+            : 'Xem Giải Thích Chi Tiết (AI)'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onViewDetails?.(job)}
+          className="inline-flex min-h-8 items-center justify-center rounded-md border border-[#B8D5FF] bg-[#F5F9FF] px-3 py-1.5 text-[10px] font-bold text-[#2868C7] transition hover:bg-[#E8F1FF] sm:text-[11px]"
+        >
+          Xem Tin Tuyển Dụng & Ứng Tuyển ↗
+        </button>
+      </div>
+
+      {/* Khu vực giải thích chi tiết */}
       {isAnalysisOpen && (
-        <div className="mt-4 space-y-3 border-t border-[#E5EDE2] pt-4">
-          <div className="rounded-xl border border-[#DCE8D8] bg-[#F7FBF5] p-3.5">
-            <h4 className="text-xs font-extrabold uppercase tracking-wide text-[#1E5631]">
-              Lý do chấm điểm ({job.match}%)
+        <div className="mt-3 rounded-lg bg-[#F7F9FC] p-2.5 sm:p-3.5">
+          {/* Lý giải điểm số */}
+          <section className="rounded-md border-l-[3px] border-[#3478F6] bg-[#EEF5FF] p-3">
+            <h4 className="text-[11px] font-extrabold text-[#2D5FAD] sm:text-xs">
+              📊 Lý giải điểm số ({score}/100):
             </h4>
-            <p className="mt-1 text-xs leading-relaxed text-gray-700 sm:text-sm">
+
+            <p className="mt-1 text-[10px] leading-relaxed text-slate-700 sm:text-[11px]">
               {analysis.scoreReason}
             </p>
+          </section>
+
+          {/* Điểm mạnh và điểm yếu */}
+          <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            <section className="rounded-lg border border-[#A8F0C3] bg-[#F0FCF4] p-3">
+              <h4 className="mb-2 text-[11px] font-extrabold text-[#21834B] sm:text-xs">
+                ✓ Điểm Mạnh Với Vị Trí Này
+              </h4>
+
+              <InsightList
+                items={analysis.strengths || []}
+                type="positive"
+              />
+            </section>
+
+            <section className="rounded-lg border border-[#FFC5C5] bg-[#FFF4F4] p-3">
+              <h4 className="mb-2 text-[11px] font-extrabold text-[#D13F3F] sm:text-xs">
+                × Điểm Yếu / Kỹ Năng Thiếu
+              </h4>
+
+              <InsightList
+                items={analysis.weaknesses || []}
+                type="negative"
+              />
+            </section>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5">
-              <h4 className="text-xs font-extrabold uppercase tracking-wide text-emerald-800">
-                Điểm mạnh
-              </h4>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-gray-700">
-                {analysis.strengths.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="mt-0.5 font-bold text-emerald-600">✓</span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          {/* Gợi ý cải thiện */}
+          <section className="mt-2.5 rounded-lg border border-[#FFE39A] bg-[#FFFBED] p-3">
+            <h4 className="mb-2 text-[11px] font-extrabold text-[#B7791F] sm:text-xs">
+              💡 Gợi Ý Cải Thiện Để Ứng Tuyển Thành Công Công Việc Này:
+            </h4>
 
-            <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3.5">
-              <h4 className="text-xs font-extrabold uppercase tracking-wide text-amber-800">
-                Điểm yếu
-              </h4>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-gray-700">
-                {analysis.weaknesses.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="mt-0.5 font-bold text-amber-600">!</span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5">
-              <h4 className="text-xs font-extrabold uppercase tracking-wide text-blue-800">
-                Lời khuyên cải thiện CV
-              </h4>
-              <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-gray-700">
-                {analysis.advice.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-1.5">
-                    <span className="mt-0.5 font-bold text-blue-600">→</span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+            <ul className="space-y-1.5">
+              {(analysis.advice || []).map((item, index) => (
+                <li
+                  key={index}
+                  className="text-[10px] leading-relaxed text-[#75521E] sm:text-[11px]"
+                >
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       )}
     </article>
