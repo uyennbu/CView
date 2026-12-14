@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import IncidentDetailModal from '../components/admin/IncidentDetailModal'
+import { getIncidentSeverityLabel, getRoleLabel, getSecurityEventLabel, getServiceLabel } from '../utils/statusLabels'
 
 const mockSecurityData = {
   header: {
@@ -135,6 +136,86 @@ function toCsvCell(value) {
   return `"${safeText.replace(/"/g, '""')}"`
 }
 
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function toFiniteNumber(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : 0
+}
+
+function normalizeSecurityData(data) {
+  const source = isRecord(data) ? data : {}
+  const header = isRecord(source.header) ? source.header : {}
+  const topCards = isRecord(source.topCards) ? source.topCards : {}
+  const sessionAndLogin = isRecord(source.sessionAndLogin) ? source.sessionAndLogin : {}
+  const apiLatency = isRecord(source.apiLatency) ? source.apiLatency : {}
+
+  const rows = (value) => (Array.isArray(value) ? value.filter(isRecord) : [])
+
+  return {
+    header: {
+      lastUpdated: header.lastUpdated ?? mockSecurityData.header.lastUpdated,
+    },
+    topCards: {
+      activeSessions: toFiniteNumber(topCards.activeSessions),
+      loginSuccessRate: toFiniteNumber(topCards.loginSuccessRate),
+      avgLatencyMs: toFiniteNumber(topCards.avgLatencyMs),
+      criticalErrors: toFiniteNumber(topCards.criticalErrors),
+    },
+    sessionAndLogin: {
+      authenticatedCount: toFiniteNumber(sessionAndLogin.authenticatedCount),
+      anonymousCount: toFiniteNumber(sessionAndLogin.anonymousCount),
+      breakdown: rows(sessionAndLogin.breakdown).map((item, index) => ({
+        type: String(item.type ?? `EVENT_${index + 1}`),
+        label: String(item.label ?? 'Sự kiện đăng nhập'),
+        count: toFiniteNumber(item.count),
+        percent: toFiniteNumber(item.percent),
+        color: item.color ?? 'bg-cview-dark/20',
+      })),
+    },
+    apiLatency: {
+      avgMs: toFiniteNumber(apiLatency.avgMs),
+      p95Ms: toFiniteNumber(apiLatency.p95Ms),
+      timeline: rows(apiLatency.timeline).map((item, index) => ({
+        time: String(item.time ?? `Mốc ${index + 1}`),
+        ms: toFiniteNumber(item.ms),
+      })),
+    },
+    suspiciousIps: rows(source.suspiciousIps).map((item, index) => ({
+      ip: String(item.ip ?? `unknown-${index + 1}`),
+      failedCount: toFiniteNumber(item.failedCount),
+      lastAttempt: String(item.lastAttempt ?? '—'),
+      blocked: Boolean(item.blocked),
+    })),
+    endpointLatencies: rows(source.endpointLatencies).map((item, index) => ({
+      method: String(item.method ?? '—'),
+      path: String(item.path ?? `endpoint-${index + 1}`),
+      ms: toFiniteNumber(item.ms),
+    })),
+    serviceErrors: rows(source.serviceErrors).map((item, index) => ({
+      service: String(item.service ?? `SERVICE_${index + 1}`),
+      warning: toFiniteNumber(item.warning),
+      error: toFiniteNumber(item.error),
+      critical: toFiniteNumber(item.critical),
+    })),
+    incidentLogs: rows(source.incidentLogs).map((item, index) => ({
+      ...item,
+      id: String(item.id ?? `incident-${index + 1}`),
+      traceId: String(item.traceId ?? ''),
+      time: String(item.time ?? '—'),
+      date: String(item.date ?? '—'),
+      severity: String(item.severity ?? 'UNKNOWN'),
+      service: String(item.service ?? '—'),
+      errorCode: String(item.errorCode ?? '—'),
+      message: String(item.message ?? ''),
+      resolved: Boolean(item.resolved),
+      stackTrace: String(item.stackTrace ?? ''),
+    })),
+  }
+}
+
 export default function AdminSecurityPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
@@ -162,8 +243,8 @@ export default function AdminSecurityPage() {
     setErrorMessage('')
     try {
       const res = await apiRequest('/admin/security/overview')
-      if (res && res.topCards) {
-        setSecurityData(res)
+      if (isRecord(res) && isRecord(res.topCards)) {
+        setSecurityData(normalizeSecurityData(res))
         setIsUsingMockData(false)
         setLastUpdated(new Date())
       } else {
@@ -196,7 +277,7 @@ export default function AdminSecurityPage() {
   const handleToggleBlockIp = (targetIp) => {
     setSecurityData((prev) => ({
       ...prev,
-      suspiciousIps: prev.suspiciousIps.map((item) =>
+      suspiciousIps: (Array.isArray(prev.suspiciousIps) ? prev.suspiciousIps : []).map((item) =>
         item.ip === targetIp ? { ...item, blocked: !item.blocked } : item
       ),
     }))
@@ -207,7 +288,7 @@ export default function AdminSecurityPage() {
   const handleResolveIncident = (incidentId) => {
     setSecurityData((prev) => ({
       ...prev,
-      incidentLogs: prev.incidentLogs.map((log) =>
+      incidentLogs: (Array.isArray(prev.incidentLogs) ? prev.incidentLogs : []).map((log) =>
         log.id === incidentId ? { ...log, resolved: true } : log
       ),
     }))
@@ -218,7 +299,7 @@ export default function AdminSecurityPage() {
   const handleExport = () => {
     const rows = [
       ['Loại dữ liệu', 'Trường', 'Giá trị'],
-      ...securityData.suspiciousIps.map((item) => [
+      ...(Array.isArray(securityData.suspiciousIps) ? securityData.suspiciousIps : []).map((item) => [
         'IP bất thường',
         item.ip,
         `${item.failedCount} lần thất bại; lần cuối ${item.lastAttempt}; ${item.blocked ? 'đã chặn' : 'chưa chặn'}`,
@@ -257,14 +338,14 @@ export default function AdminSecurityPage() {
 
   // Lọc và sắp xếp nhật ký sự cố
   const query = searchQuery.trim().toLowerCase()
-  const matchingIncidents = securityData.incidentLogs.filter((item) => {
+  const matchingIncidents = (Array.isArray(securityData.incidentLogs) ? securityData.incidentLogs : []).filter((item) => {
     const matchService = serviceFilter === 'ALL' || item.service === serviceFilter
     const matchSeverity = severityFilter === 'ALL' || item.severity === severityFilter
     const matchSearch =
       !query ||
-      item.errorCode.toLowerCase().includes(query) ||
-      item.traceId.toLowerCase().includes(query) ||
-      item.message.toLowerCase().includes(query)
+      String(item.errorCode ?? '').toLowerCase().includes(query) ||
+      String(item.traceId ?? '').toLowerCase().includes(query) ||
+      String(item.message ?? '').toLowerCase().includes(query)
     return matchService && matchSeverity && matchSearch
   })
   const filteredIncidents = sortOrder === 'OLDEST'
@@ -273,7 +354,9 @@ export default function AdminSecurityPage() {
 
   // Tính tọa độ biểu đồ đường SVG cho Latency
   const chartGeometry = useMemo(() => {
-    const points = securityData.apiLatency.timeline
+    const points = Array.isArray(securityData.apiLatency?.timeline)
+      ? securityData.apiLatency.timeline.filter(isRecord)
+      : []
     const width = 520
     const height = 160
     const padX = 28
@@ -302,11 +385,11 @@ export default function AdminSecurityPage() {
     return (
       <main className="mx-auto max-w-[720px] px-6 py-12">
         <div className="rounded-3xl border border-cview-dark/10 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực Quản trị viên (Admin)</h1>
+          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực {getRoleLabel('ADMIN')}</h1>
           <p className="mt-2 text-sm text-cview-dark/65">
             {isAuthenticated
               ? 'Tài khoản hiện tại không có quyền truy cập khu vực quản trị.'
-              : 'Vui lòng đăng nhập bằng tài khoản có vai trò ADMIN để truy cập trang an ninh & hệ thống.'}
+              : `Vui lòng đăng nhập bằng tài khoản có vai trò ${getRoleLabel('ADMIN')} để truy cập trang an ninh & hệ thống.`}
           </p>
           {!isAuthenticated && (
             <div className="mt-6 flex justify-center">
@@ -338,7 +421,7 @@ export default function AdminSecurityPage() {
           <div className="mb-5 flex items-center justify-between lg:mb-9 lg:block">
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight text-cview-dark">CView.</h1>
-              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">ADMIN CONSOLE</span>
+              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">KHU VỰC QUẢN TRỊ</span>
             </div>
             <span className="rounded-full bg-cview-mint px-3 py-1 text-xs font-bold text-cview-primary lg:hidden">Quản trị</span>
           </div>
@@ -356,12 +439,21 @@ export default function AdminSecurityPage() {
             >
               Kiểm duyệt tin
             </Link>
-            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+            
+            <Link
+              to="/admin/candidates"
+              className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
+            >
               Ứng viên
-            </span>
-            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+            </Link>
+
+            <Link
+              to="/admin/recruiters"
+              className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
+            >
               Nhà tuyển dụng
-            </span>
+            </Link>
+
             <Link
               to="/admin/security"
               aria-current="page"
@@ -461,12 +553,12 @@ export default function AdminSecurityPage() {
             </div>
 
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-dark/60">API latency trung bình</div>
+              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Độ trễ API trung bình</div>
               <div className="text-3xl font-extrabold text-cview-dark">{securityData.topCards.avgLatencyMs} ms</div>
             </div>
 
             <div className="rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-accent">Lỗi CRITICAL</div>
+              <div className="mb-2 text-xs font-semibold text-cview-accent">Lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()}</div>
               <div className="text-3xl font-extrabold text-cview-accent">
                 {String(securityData.topCards.criticalErrors).padStart(2, '0')}
               </div>
@@ -505,7 +597,7 @@ export default function AdminSecurityPage() {
                     key={item.type}
                     className={`h-full ${item.color}`}
                     style={{ width: `${item.percent}%` }}
-                    title={`${item.type}: ${item.percent}%`}
+                    title={`${getSecurityEventLabel(item.type)}: ${item.percent}%`}
                   />
                 ))}
               </div>
@@ -523,7 +615,7 @@ export default function AdminSecurityPage() {
                             : 'text-cview-accent'
                       }`}
                     >
-                      {item.type}
+                      {getSecurityEventLabel(item.type)}
                     </span>
                     <span className="text-right font-extrabold text-cview-dark">
                       {item.count.toLocaleString('vi-VN')}
@@ -629,7 +721,7 @@ export default function AdminSecurityPage() {
             </div>
           </div>
 
-          {/* 3. KHỐI ĐĂNG NHẬP BẤT THƯỜNG & LATENCY THEO ENDPOINT */}
+          {/* 3. KHỐI ĐĂNG NHẬP BẤT THƯỜNG & ĐỘ TRỄ THEO ĐƯỜNG DẪN API */}
           <div className="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
             {/* Đăng nhập bất thường */}
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
@@ -669,9 +761,9 @@ export default function AdminSecurityPage() {
               </div>
             </div>
 
-            {/* Latency theo endpoint */}
+            {/* Độ trễ theo đường dẫn API */}
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
-              <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Latency theo endpoint</h3>
+              <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Độ trễ theo đường dẫn API</h3>
               <div className="space-y-3">
                 {securityData.endpointLatencies.map((ep) => (
                   <div
@@ -702,16 +794,16 @@ export default function AdminSecurityPage() {
               <table className="w-full min-w-[600px] text-left text-xs">
                 <thead>
                   <tr className="border-b border-cview-dark/10 bg-cview-background text-cview-dark/65">
-                    <th className="py-3 px-4">Phân hệ / service_name</th>
-                    <th className="py-3 px-4">WARNING</th>
-                    <th className="py-3 px-4">ERROR</th>
-                    <th className="py-3 px-4 text-cview-accent">CRITICAL</th>
+                    <th className="py-3 px-4">Phân hệ / dịch vụ</th>
+                    <th className="py-3 px-4">Cảnh báo</th>
+                    <th className="py-3 px-4">Lỗi</th>
+                    <th className="py-3 px-4 text-cview-accent">Nghiêm trọng</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cview-dark/5">
                   {securityData.serviceErrors.map((row) => (
                     <tr key={row.service} className="transition-colors hover:bg-cview-mint/20">
-                      <td className="py-3.5 px-4 font-mono font-bold text-cview-dark">{row.service}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-cview-dark">{getServiceLabel(row.service)}</td>
                       <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.warning}</td>
                       <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.error}</td>
                       <td
@@ -749,10 +841,10 @@ export default function AdminSecurityPage() {
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Phân hệ: Tất cả</option>
-                <option value="AUTH_SERVICE">AUTH_SERVICE</option>
-                <option value="CV_PARSER">CV_PARSER</option>
-                <option value="MATCHING_ENGINE">MATCHING_ENGINE</option>
-                <option value="JOB_MODERATION">JOB_MODERATION</option>
+                <option value="AUTH_SERVICE">{getServiceLabel('AUTH_SERVICE')}</option>
+                <option value="CV_PARSER">{getServiceLabel('CV_PARSER')}</option>
+                <option value="MATCHING_ENGINE">{getServiceLabel('MATCHING_ENGINE')}</option>
+                <option value="JOB_MODERATION">{getServiceLabel('JOB_MODERATION')}</option>
               </select>
 
               <select
@@ -762,9 +854,9 @@ export default function AdminSecurityPage() {
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Mức độ: Tất cả</option>
-                <option value="CRITICAL">CRITICAL</option>
-                <option value="ERROR">ERROR</option>
-                <option value="WARNING">WARNING</option>
+                <option value="CRITICAL">{getIncidentSeverityLabel('CRITICAL')}</option>
+                <option value="ERROR">{getIncidentSeverityLabel('ERROR')}</option>
+                <option value="WARNING">{getIncidentSeverityLabel('WARNING')}</option>
               </select>
 
               <input
@@ -772,7 +864,7 @@ export default function AdminSecurityPage() {
                 aria-label="Tìm trong nhật ký sự cố"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm error_code / trace ID..."
+                placeholder="Tìm mã lỗi / mã theo dõi..."
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
 
@@ -795,7 +887,7 @@ export default function AdminSecurityPage() {
                     <th className="py-3 px-3">Thời gian</th>
                     <th className="py-3 px-3">Mức độ</th>
                     <th className="py-3 px-3">Phân hệ</th>
-                    <th className="py-3 px-3">error_code</th>
+                    <th className="py-3 px-3">Mã lỗi</th>
                     <th className="py-3 px-3">Thông báo</th>
                     <th className="py-3 px-3 text-center">Chi tiết</th>
                   </tr>
@@ -825,11 +917,11 @@ export default function AdminSecurityPage() {
                                 : 'text-amber-700'
                             }`}
                           >
-                            {item.severity}
+                            {getIncidentSeverityLabel(item.severity)}
                           </span>
                         </td>
                         <td className="py-3.5 px-3 font-mono font-semibold text-cview-dark">
-                          {item.service}
+                          {getServiceLabel(item.service)}
                         </td>
                         <td className="py-3.5 px-3 font-mono font-semibold text-cview-dark/80">
                           {item.errorCode}
@@ -848,7 +940,7 @@ export default function AdminSecurityPage() {
                             onClick={() => setSelectedIncident(item)}
                             className="rounded-full bg-cview-mint/70 px-3.5 py-1.5 text-[11px] font-bold text-cview-primary transition hover:bg-cview-primary hover:text-white"
                           >
-                            Xem stack trace →
+                            Xem dấu vết lỗi →
                           </button>
                         </td>
                       </tr>
