@@ -1218,7 +1218,503 @@ def admin_export_statistics_report(
     """Xuất báo cáo tổng hợp số liệu thống kê Admin theo khoảng thời gian chọn."""
     return {"status": "ready", "section": section, "format": export_format}
 
+
+# ==============================================================================
+# Quản lý thông tin Ứng viên (Trang /admin/candidates) — Chuẩn schema DESIGN_2.md
+# ==============================================================================
+
+
+@router.get("/admin/candidates")
+def admin_list_candidates(
+    search: Optional[str] = Query(
+        default=None,
+        description="Tìm theo tên ứng viên, email, username hoặc mã UV (candidate_id / account_id)",
+    ),
+    account_status: str = Query(
+        default="ALL",
+        pattern="^(ALL|ACTIVE|LOCKED|PENDING|DELETED)$",
+        description="Lọc trạng thái tài khoản: ALL, ACTIVE, LOCKED (SUSPENDED), PENDING, DELETED",
+    ),
+    cv_filter: str = Query(
+        default="ALL",
+        pattern="^(ALL|HAS_CV|NO_CV|ANALYZED)$",
+        description="Lọc hồ sơ CV: ALL (Tất cả), HAS_CV (Đã tải CV), NO_CV (Chưa có CV), ANALYZED (Đã phân tích AI)",
+    ),
+    sort_by: str = Query(
+        default="newest",
+        pattern="^(newest|oldest|last_active|most_analyses)$",
+        description="Sắp xếp: newest, oldest, last_active, most_analyses",
+    ),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """Lấy KPI tổng quan và danh sách quản lý thông tin ứng viên cho trang Admin (/admin/candidates)."""
+    kpi_row = db.execute(
+        text("""
+            SELECT
+                COUNT(DISTINCT cp.candidate_id) AS total_candidates,
+                COUNT(DISTINCT cp.candidate_id) FILTER (WHERE a.status = 'ACTIVE') AS active_candidates,
+                COUNT(DISTINCT cp.candidate_id) FILTER (WHERE a.status = 'SUSPENDED') AS locked_candidates,
+                (
+                    SELECT COUNT(*)
+                    FROM cv_analyses ca
+                    JOIN resumes r ON r.resume_id = ca.resume_id
+                ) AS total_cv_analyses
+            FROM candidate_profiles cp
+            JOIN accounts a ON a.account_id = cp.account_id
+        """)
+    ).mappings().one()
+
+    conditions = ["1=1"]
+    params: dict = {"limit": limit, "offset": offset}
+
+    if search and search.strip():
+        conditions.append("""
+            (
+                cp.full_name ILIKE :kw
+                OR a.email ILIKE :kw
+                OR a.username ILIKE :kw
+                OR CAST(cp.candidate_id AS TEXT) ILIKE :kw
+                OR CAST(a.account_id AS TEXT) ILIKE :kw
+            )
+        """)
+        params["kw"] = f"%{search.strip()}%"
+
+    if account_status == "LOCKED":
+        conditions.append("a.status = 'SUSPENDED'")
+    elif account_status != "ALL":
+        conditions.append("a.status = :acc_status")
+        params["acc_status"] = account_status
+
+    if cv_filter == "HAS_CV":
+        conditions.append("COALESCE(cv_stat.resumes_count, 0) > 0")
+    elif cv_filter == "NO_CV":
+        conditions.append("COALESCE(cv_stat.resumes_count, 0) = 0")
+    elif cv_filter == "ANALYZED":
+        conditions.append("COALESCE(cv_stat.analyzed_cv_count, 0) > 0")
+
+    where_clause = " AND ".join(conditions)
+
+    order_map = {
+        "newest": "a.created_at DESC",
+        "oldest": "a.created_at ASC",
+        "last_active": "last_active_at DESC NULLS LAST",
+        "most_analyses": "analyzed_cv_count DESC, a.created_at DESC",
+    }
+    order_clause = order_map[sort_by]
+
+    base_cte = """
+        WITH cv_stat AS (
+            SELECT
+                r.candidate_id,
+                COUNT(DISTINCT r.resume_id) AS resumes_count,
+                COUNT(DISTINCT ca.analysis_id) AS analyzed_cv_count
+            FROM resumes r
+            LEFT JOIN cv_analyses ca ON ca.resume_id = r.resume_id
+            GROUP BY r.candidate_id
+        ),
+        saved_stat AS (
+            SELECT
+                candidate_id,
+                COUNT(*) AS saved_jobs_count
+            FROM saved_jobs
+            GROUP BY candidate_id
+        ),
+        activity_stat AS (
+            SELECT
+                s.account_id,
+                MAX(al.created_at) AS last_activity_at
+            FROM sessions s
+            JOIN activity_logs al ON al.sessions_id = s.session_id
+            WHERE s.account_id IS NOT NULL
+            GROUP BY s.account_id
+        )
+    """
+
+    total_filtered = db.execute(
+        text(f"""
+            {base_cte}
+            SELECT COUNT(*)
+            FROM candidate_profiles cp
+            JOIN accounts a ON a.account_id = cp.account_id
+            LEFT JOIN cv_stat ON cv_stat.candidate_id = cp.candidate_id
+            WHERE {where_clause}
+        """),
+        params,
+    ).scalar() or 0
+
+    rows = db.execute(
+        text(f"""
+            {base_cte}
+            SELECT
+                cp.candidate_id,
+                a.account_id,
+                a.username,
+                cp.full_name,
+                a.email,
+                a.phone_number,
+                a.status AS raw_status,
+                a.last_login_at,
+                a.created_at AS joined_at,
+                COALESCE(NULLIF(TRIM(cp.current_job_title), ''), 'Không xác định') AS target_position,
+                cp.years_of_experience,
+                cp.education_level,
+                COALESCE(NULLIF(TRIM(addr.city), ''), 'Không xác định') AS city,
+                COALESCE(cv_stat.resumes_count, 0) AS resumes_count,
+                COALESCE(cv_stat.analyzed_cv_count, 0) AS analyzed_cv_count,
+                COALESCE(saved_stat.saved_jobs_count, 0) AS saved_jobs_count,
+                COALESCE(activity_stat.last_activity_at, a.last_login_at, a.created_at) AS last_active_at
+            FROM candidate_profiles cp
+            JOIN accounts a ON a.account_id = cp.account_id
+            LEFT JOIN addresses addr ON addr.address_id = cp.address_id
+            LEFT JOIN cv_stat ON cv_stat.candidate_id = cp.candidate_id
+            LEFT JOIN saved_stat ON saved_stat.candidate_id = cp.candidate_id
+            LEFT JOIN activity_stat ON activity_stat.account_id = a.account_id
+            WHERE {where_clause}
+            ORDER BY {order_clause}
+            LIMIT :limit OFFSET :offset
+        """),
+        params,
+    ).mappings().all()
+
+    items = []
+    for r in rows:
+        raw_status = r["raw_status"]
+        ui_status = "LOCKED" if raw_status == "SUSPENDED" else raw_status
+        short_code = f"UV-{str(r['candidate_id']).split('-')[0][:4].upper()}"
+        items.append(
+            {
+                "candidate_id": str(r["candidate_id"]),
+                "account_id": str(r["account_id"]),
+                "candidate_code": short_code,
+                "username": r["username"],
+                "full_name": r["full_name"],
+                "email": r["email"],
+                "phone_number": r["phone_number"],
+                "target_position": r["target_position"],
+                "years_of_experience": float(r["years_of_experience"] or 0.0),
+                "education_level": r["education_level"],
+                "city": r["city"],
+                "activity": {
+                    "resumes_count": int(r["resumes_count"]),
+                    "analyzed_cv_count": int(r["analyzed_cv_count"]),
+                    "saved_jobs_count": int(r["saved_jobs_count"]),
+                },
+                "last_active_at": r["last_active_at"].isoformat() if r["last_active_at"] else None,
+                "joined_at": r["joined_at"].isoformat() if r["joined_at"] else None,
+                "status": ui_status,
+                "raw_status": raw_status,
+            }
+        )
+
+    return {
+        "kpis": {
+            "total_candidates": int(kpi_row["total_candidates"] or 0),
+            "active_candidates": int(kpi_row["active_candidates"] or 0),
+            "total_cv_analyses": int(kpi_row["total_cv_analyses"] or 0),
+            "locked_candidates": int(kpi_row["locked_candidates"] or 0),
+        },
+        "total": int(total_filtered),
+        "items": items,
+    }
+
+
+@router.get("/admin/candidates/{candidate_id}")
+def admin_get_candidate_detail(candidate_id: UUID, db: Session = Depends(get_db)):
+    """Xem chi tiết hồ sơ ứng viên (nút 'Xem hồ sơ'): thông tin cá nhân, CV, kỹ năng trích xuất (resume_skills), lịch sử phân tích AI, việc làm đã lưu và đơn ứng tuyển."""
+    profile = db.execute(
+        text("""
+            SELECT
+                cp.candidate_id,
+                a.account_id,
+                a.username,
+                cp.full_name,
+                a.email,
+                a.phone_number,
+                cp.date_of_birth,
+                cp.gender,
+                cp.current_job_title,
+                cp.years_of_experience,
+                cp.education_level,
+                a.status AS raw_status,
+                a.last_login_at,
+                a.created_at AS joined_at,
+                addr.address_id,
+                addr.street_address,
+                addr.ward,
+                addr.city,
+                addr.country
+            FROM candidate_profiles cp
+            JOIN accounts a ON a.account_id = cp.account_id
+            LEFT JOIN addresses addr ON addr.address_id = cp.address_id
+            WHERE cp.candidate_id = :candidate_id
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().first()
+
+    if not profile:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ ứng viên.")
+
+    resumes = db.execute(
+        text("""
+            SELECT
+                r.resume_id,
+                r.title,
+                r.file_name,
+                r.file_url,
+                r.file_size_bytes,
+                r.created_at,
+                COUNT(DISTINCT ca.analysis_id) AS analyses_count
+            FROM resumes r
+            LEFT JOIN cv_analyses ca ON ca.resume_id = r.resume_id
+            WHERE r.candidate_id = :candidate_id
+            GROUP BY r.resume_id
+            ORDER BY r.created_at DESC
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().all()
+
+    extracted_skills = db.execute(
+        text("""
+            SELECT
+                rs.resume_id,
+                r.title AS resume_title,
+                s.skill_id,
+                s.skill_name,
+                s.category,
+                rs.years_experience,
+                rs.proficiency_level,
+                rs.confidence_score
+            FROM resume_skills rs
+            JOIN resumes r ON r.resume_id = rs.resume_id
+            JOIN skills s ON s.skill_id = rs.skill_id
+            WHERE r.candidate_id = :candidate_id
+            ORDER BY rs.confidence_score DESC, rs.years_experience DESC NULLS LAST
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().all()
+
+    analyses = db.execute(
+        text("""
+            SELECT
+                ca.analysis_id,
+                ca.resume_id,
+                r.title AS resume_title,
+                ca.target_city,
+                d.domain_name AS target_domain,
+                ca.target_job_type,
+                ca.target_workplace_type,
+                ca.target_min_salary,
+                ca.target_experience_years,
+                ca.target_job_level,
+                ca.status,
+                ca.total_jobs_scanned,
+                ca.matched_jobs_count,
+                ca.execution_time_ms,
+                ca.created_at
+            FROM cv_analyses ca
+            JOIN resumes r ON r.resume_id = ca.resume_id
+            LEFT JOIN domains d ON d.domain_id = ca.target_domain_id
+            WHERE r.candidate_id = :candidate_id
+            ORDER BY ca.created_at DESC
+            LIMIT 20
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().all()
+
+    saved_jobs = db.execute(
+        text("""
+            SELECT
+                sj.job_post_id,
+                jp.title AS job_title,
+                c.name AS company_name,
+                sj.notes,
+                sj.created_at AS saved_at
+            FROM saved_jobs sj
+            JOIN job_posts jp ON jp.job_post_id = sj.job_post_id
+            JOIN companies c ON c.company_id = jp.company_id
+            WHERE sj.candidate_id = :candidate_id
+            ORDER BY sj.created_at DESC
+            LIMIT 20
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().all()
+
+    applications = db.execute(
+        text("""
+            SELECT
+                ja.application_id,
+                ja.status,
+                ja.applied_at,
+                ja.resume_id,
+                r.title AS resume_title,
+                jp.job_post_id,
+                jp.title AS job_title,
+                c.name AS company_name
+            FROM job_applications ja
+            JOIN job_posts jp ON jp.job_post_id = ja.job_post_id
+            JOIN companies c ON c.company_id = jp.company_id
+            JOIN resumes r ON r.resume_id = ja.resume_id
+            WHERE ja.candidate_id = :candidate_id
+            ORDER BY ja.applied_at DESC
+            LIMIT 20
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().all()
+
+    raw_status = profile["raw_status"]
+    ui_status = "LOCKED" if raw_status == "SUSPENDED" else raw_status
+
+    return {
+        "candidate_id": str(candidate_id),
+        "profile": {
+            **dict(profile),
+            "account_id": str(profile["account_id"]),
+            "candidate_id": str(profile["candidate_id"]),
+            "address_id": str(profile["address_id"]) if profile["address_id"] else None,
+            "years_of_experience": float(profile["years_of_experience"] or 0.0),
+            "status": ui_status,
+        },
+        "resumes": [{**dict(r), "resume_id": str(r["resume_id"])} for r in resumes],
+        "extracted_skills": [
+            {
+                **dict(s),
+                "resume_id": str(s["resume_id"]),
+                "years_experience": float(s["years_experience"]) if s["years_experience"] is not None else None,
+                "confidence_score": float(s["confidence_score"]),
+            }
+            for s in extracted_skills
+        ],
+        "cv_analyses": [
+            {
+                **dict(ca),
+                "analysis_id": str(ca["analysis_id"]),
+                "resume_id": str(ca["resume_id"]),
+                "target_experience_years": float(ca["target_experience_years"])
+                if ca["target_experience_years"] is not None
+                else None,
+            }
+            for ca in analyses
+        ],
+        "saved_jobs": [
+            {
+                **dict(sj),
+                "job_post_id": str(sj["job_post_id"]),
+            }
+            for sj in saved_jobs
+        ],
+        "recent_applications": [
+            {
+                **dict(app),
+                "application_id": str(app["application_id"]),
+                "job_post_id": str(app["job_post_id"]),
+                "resume_id": str(app["resume_id"]),
+            }
+            for app in applications
+        ],
+    }
+
+
+@router.patch("/admin/candidates/{candidate_id}/lock", status_code=status.HTTP_200_OK)
+def admin_lock_candidate_account(
+    candidate_id: UUID,
+    reason: Optional[str] = Body(default=None, embed=True, max_length=1000, description="Lý do khóa tài khoản ứng viên"),
+    db: Session = Depends(get_db),
+):
+    """Khóa tài khoản ứng viên (nút 'Khóa' -> cập nhật accounts.status = 'SUSPENDED' và gửi thông báo vào other_notifications)."""
+    row = db.execute(
+        text("""
+            UPDATE accounts a
+            SET status = 'SUSPENDED'
+            FROM candidate_profiles cp
+            WHERE cp.candidate_id = :candidate_id
+              AND cp.account_id = a.account_id
+            RETURNING a.account_id, cp.full_name
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().first()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản ứng viên.")
+
+    msg = "Tài khoản ứng viên của bạn đã bị tạm khóa bởi quản trị viên."
+    if reason and reason.strip():
+        msg += f" Lý do: {reason.strip()}"
+
+    db.execute(
+            text("""
+                SELECT setval(
+                    pg_get_serial_sequence('other_notifications', 'notification_id'),
+                    COALESCE((SELECT MAX(notification_id) FROM other_notifications), 0) + 1,
+                    false
+                );
+                INSERT INTO other_notifications (account_id, notification_type, title, message)
+                VALUES (:account_id, 'ACCOUNT_SECURITY', :title, :message);
+            """),
+            {
+                "account_id": str(row["account_id"]),
+                "title": "Tài khoản bị tạm khóa",
+                "message": msg,
+            },
+        )
+    db.commit()
+
+    return {
+        "candidate_id": str(candidate_id),
+        "account_id": str(row["account_id"]),
+        "status": "LOCKED",
+        "raw_status": "SUSPENDED",
+        "message": f"Đã khóa tài khoản ứng viên {row['full_name']}.",
+    }
+
+
+@router.patch("/admin/candidates/{candidate_id}/unlock", status_code=status.HTTP_200_OK)
+def admin_unlock_candidate_account(candidate_id: UUID, db: Session = Depends(get_db)):
+    """Mở khóa tài khoản ứng viên (nút 'Mở khóa' -> cập nhật accounts.status = 'ACTIVE' và gửi thông báo vào other_notifications)."""
+    row = db.execute(
+        text("""
+            UPDATE accounts a
+            SET status = 'ACTIVE'
+            FROM candidate_profiles cp
+            WHERE cp.candidate_id = :candidate_id
+              AND cp.account_id = a.account_id
+            RETURNING a.account_id, cp.full_name
+        """),
+        {"candidate_id": str(candidate_id)},
+    ).mappings().first()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản ứng viên.")
+
+    db.execute(
+        text("""
+            INSERT INTO other_notifications (account_id, notification_type, title, message)
+            VALUES (:account_id, 'ACCOUNT_SECURITY', :title, :message)
+        """),
+        {
+            "account_id": str(row["account_id"]),
+            "title": "Tài khoản đã được mở khóa",
+            "message": "Tài khoản ứng viên của bạn đã được mở khóa và hoạt động bình thường trở lại.",
+        },
+    )
+    db.commit()
+
+    return {
+        "candidate_id": str(candidate_id),
+        "account_id": str(row["account_id"]),
+        "status": "ACTIVE",
+        "raw_status": "ACTIVE",
+        "message": f"Đã mở khóa tài khoản ứng viên {row['full_name']}.",
+    }
+
+
+
+
+
 from fastapi import FastAPI
 
 app = FastAPI()
 app.include_router(router)
+
+
