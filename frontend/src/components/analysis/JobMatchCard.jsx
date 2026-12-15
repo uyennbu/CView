@@ -67,9 +67,8 @@ function InsightList({ items, type }) {
             className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-700 sm:text-[11px]"
           >
             <span
-              className={`mt-px shrink-0 font-bold ${
-                positive ? 'text-[#35A96A]' : 'text-[#E34C4C]'
-              }`}
+              className={`mt-px shrink-0 font-bold ${positive ? 'text-[#35A96A]' : 'text-[#E34C4C]'
+                }`}
             >
               {positive ? '✓' : '×'}
             </span>
@@ -102,10 +101,10 @@ export default function JobMatchCard({ job, onViewDetails }) {
   // Chuẩn hóa dữ liệu đối sánh kỹ năng
   const evidence = safeArray(
     job.skillEvidence ??
-      safeArray(job.tags).map((label, index) => ({
-        label,
-        status: index < 2 ? 'match' : 'partial',
-      }))
+    safeArray(job.tags).map((label, index) => ({
+      label,
+      status: index < 2 ? 'match' : 'partial',
+    }))
   )
 
   return (
@@ -171,9 +170,8 @@ export default function JobMatchCard({ job, onViewDetails }) {
               return (
                 <span
                   key={getItemKey(skill, index, 'skill')}
-                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${
-                    statusStyle[status] || statusStyle.match
-                  }`}
+                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${statusStyle[status] || statusStyle.match
+                    }`}
                 >
                   {status === 'match'
                     ? '✓'

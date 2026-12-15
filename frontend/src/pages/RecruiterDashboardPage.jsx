@@ -4,54 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import logoCView from '../assets/logo-cview.png'
 import NotificationBell from '../components/NotificationBell'
-import RecruiterReachChart from '../components/RecruiterReachChart';
-// Dữ liệu mẫu dự phòng khi chưa đăng nhập hoặc Backend chưa chạy
-const SAMPLE_FALLBACK_JOBS = [
-  {
-    id: 'sample-1',
-    title: 'Chuyên viên tuyển dụng',
-    createdAt: '10/11/2026',
-    status: 'PENDING',
-    statusLabel: 'Chờ duyệt',
-    domain: 'Nhân sự / Tuyển dụng',
-    salaryMin: 12000000,
-    salaryMax: 18000000,
-    city: 'Hà Nội',
-    skills: ['Tuyển dụng', 'Phỏng vấn', 'HR'],
-    description: 'Tìm kiếm, sàng lọc hồ sơ và tổ chức phỏng vấn các vị trí nhân sự cho công ty. Đánh giá ứng viên và theo dõi kết quả thử việc.',
-    views: 128,
-  },
-  {
-    id: 'sample-2',
-    title: 'Frontend Developer (ReactJS)',
-    createdAt: '08/11/2026',
-    status: 'APPROVED',
-    statusLabel: 'Đã duyệt',
-    domain: 'Công nghệ thông tin',
-    salaryMin: 18000000,
-    salaryMax: 30000000,
-    city: 'TP. Hồ Chí Minh',
-    skills: ['ReactJS', 'TailwindCSS', 'JavaScript'],
-    description: 'Phát triển giao diện ứng dụng web hiện đại bằng ReactJS. Tối ưu trải nghiệm người dùng và phối hợp với Backend.',
-    views: 520,
-  },
-  {
-    id: 'sample-3',
-    title: 'Nhân viên kinh doanh',
-    createdAt: '05/11/2026',
-    status: 'REJECTED',
-    statusLabel: 'Từ chối',
-    rejectionReason: 'Mô tả công việc và mức lương chưa chi tiết theo chính sách kiểm duyệt.',
-    domain: 'Kinh doanh / Bán hàng',
-    salaryMin: 10000000,
-    salaryMax: 20000000,
-    city: 'Đà Nẵng',
-    skills: ['Giao tiếp', 'Đàm phán', 'Bán hàng'],
-    description: 'Tìm kiếm và mở rộng tệp khách hàng tiềm năng. Tư vấn giải pháp và chăm sóc khách hàng.',
-    views: 45,
-  },
-]
-
+import RecruiterReachChart from '../components/RecruiterReachChart'
 
 export default function RecruiterDashboardPage() {
   const { user, isAuthenticated, logout } = useAuth()
@@ -60,10 +13,11 @@ export default function RecruiterDashboardPage() {
   // Trạng thái kết nối CSDL thực tế
   const [isDbConnected, setIsDbConnected] = useState(false)
   const [loadingJobs, setLoadingJobs] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
 
-  // Danh sách tin tuyển dụng từ CSDL (khởi tạo sẵn với dữ liệu mẫu)
-  const [jobs, setJobs] = useState(SAMPLE_FALLBACK_JOBS)
-  const [totalDbCount, setTotalDbCount] = useState(SAMPLE_FALLBACK_JOBS.length)
+  // Danh sách tin tuyển dụng từ CSDL
+  const [jobs, setJobs] = useState([])
+  const [totalDbCount, setTotalDbCount] = useState(0)
   const [dbStats, setDbStats] = useState(null)
 
   // Bộ lọc trạng thái ở bảng: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
@@ -77,6 +31,7 @@ export default function RecruiterDashboardPage() {
   // 2. Hàm gọi API lấy danh sách tin tuyển dụng thực tế của Nhà tuyển dụng từ CSDL
   const fetchMyJobsFromDb = useCallback(async () => {
     setLoadingJobs(true)
+    setErrorMessage('')
 
     try {
       // Query param lọc theo trạng thái duyệt nếu người dùng chọn
@@ -118,11 +73,11 @@ export default function RecruiterDashboardPage() {
         }))
         setJobs(mapped)
       }
-    } catch {
+    } catch (err) {
       setIsDbConnected(false)
-      // Nếu chưa login hoặc chưa có DB, sử dụng dữ liệu mẫu trực quan
-      setJobs(SAMPLE_FALLBACK_JOBS)
-      setTotalDbCount(SAMPLE_FALLBACK_JOBS.length)
+      setJobs([])
+      setTotalDbCount(0)
+      setErrorMessage(err?.message || 'Không thể tải danh sách tin tuyển dụng từ máy chủ.')
     } finally {
       setLoadingJobs(false)
     }
@@ -193,13 +148,14 @@ export default function RecruiterDashboardPage() {
   const startIndex = (currentPage - 1) * itemsPerPage
   const currentJobs = isDbConnected ? jobs : jobs.slice(startIndex, startIndex + itemsPerPage)
 
-  // Tính toán số liệu thống kê THỰC TẾ từ danh sách tin (hoặc fallback nếu là tài khoản mới)
-  const dynamicTotalJobs = isDbConnected ? dbStats?.total ?? '—' : 12
-  const dynamicPendingJobs = isDbConnected ? dbStats?.pending ?? '—' : 3
-  const dynamicAvgViews = isDbConnected ? dbStats?.avgViews ?? '—' : 345
-  const listTotalJobs = isDbConnected ? totalDbCount : dynamicTotalJobs
+  // Tính toán số liệu thống kê THỰC TẾ từ danh sách tin
+  const dynamicTotalJobs = isDbConnected ? (dbStats?.total ?? 0) : 0
+  const dynamicPendingJobs = isDbConnected ? (dbStats?.pending ?? 0) : 0
+  const dynamicAvgViews = isDbConnected ? (dbStats?.avgViews ?? 0) : 0
+  const listTotalJobs = isDbConnected ? totalDbCount : 0
 
-  const recruiterName = user?.full_name || user?.username || 'Nguyễn Thị Anh'
+  const recruiterName = user?.full_name || user?.username || 'Nhà tuyển dụng'
+  const currentMonthLabel = new Date().toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })
 
   return (
     <div className="min-h-screen bg-transparent text-[#1A241E] font-['Manrope',sans-serif]">
@@ -306,21 +262,24 @@ export default function RecruiterDashboardPage() {
                   Tổng quan tuyển dụng
                 </h1>
                 <p className="mt-1 text-sm text-gray-500">
-                  Chào {recruiterName.split(' ').slice(-1)[0] || 'Anh'}, cùng CView tìm kiếm những ứng viên phù hợp nhất.
+                  Chào {recruiterName.split(' ').slice(-1)[0] || 'bạn'}, cùng CView tìm kiếm những ứng viên phù hợp nhất.
                 </p>
               </div>
 
-              {/* Dropdown chọn tháng: Tháng 11, 2026 */}
-              <div className="flex items-center gap-2 rounded-xl border border-gray-200/80 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs cursor-pointer hover:border-gray-300 w-fit">
+              {/* Tháng hiện tại */}
+              <div className="flex items-center gap-2 rounded-xl border border-gray-200/80 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs w-fit capitalize">
                 <svg className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
-                <span>Tháng 11, 2026</span>
-                <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                </svg>
+                <span>{currentMonthLabel}</span>
               </div>
             </div>
+
+            {errorMessage && (
+              <div role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">
+                {errorMessage}
+              </div>
+            )}
 
             {/* 3 Thẻ chỉ số KPI (Stat Cards - ĐỌC ĐỘNG TỪ CSDL) */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">

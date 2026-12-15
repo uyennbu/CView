@@ -8,6 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db  # Đổi đường dẫn import nếu file get_db nằm ở app.db.session
+from app.core.dependencies import bearer_scheme, require_roles
+from app.schemas.statistics import AdminSecurityOverviewResponse
 
 router = APIRouter(
     prefix="/statistics",
@@ -21,19 +23,217 @@ def _resolve_date_range(start_date: Optional[date], end_date: Optional[date]) ->
     return start_dt, end_dt
 
 
-@router.get("/candidate")
+@router.get(
+    "/candidate",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("CANDIDATE", "ADMIN"))],
+)
 def candidate_statistics(db: Session = Depends(get_db)):
     """Thống kê lịch sử sử dụng và kết quả matching trong trang Account Ứng viên."""
     return {"summary": {}}
 
 
-@router.get("/recruiter")
-def recruiter_statistics(db: Session = Depends(get_db)):
-    """Thống kê độ phổ biến bài đăng, tiếp cận ứng viên và phân phối điểm matching trong UI Nhà tuyển dụng."""
-    return {"summary": {}}
+@router.get("/recruiter", dependencies=[Depends(bearer_scheme)])
+def recruiter_statistics(
+    token_payload: dict = Depends(require_roles("RECRUITER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Thống kê lượt tiếp cận bài đăng theo ngày/tuần/tháng cho Nhà tuyển dụng."""
+    account_id = str(token_payload.get("sub"))
+    recruiter_row = db.execute(
+        text("SELECT recruiter_id FROM recruiter_profiles WHERE account_id = :account_id"),
+        {"account_id": account_id},
+    ).mappings().first()
+
+    today = date.today()
+    day_keys = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    prev_day_start = today - timedelta(days=13)
+    prev_day_end = today - timedelta(days=7)
+
+    current_week_start = today - timedelta(days=today.weekday())
+    week_starts = [current_week_start - timedelta(weeks=offset) for offset in range(6, -1, -1)]
+
+    month_keys = []
+    cur_y, cur_m = today.year, today.month
+    for _ in range(6):
+        month_keys.append((cur_y, cur_m))
+        cur_m -= 1
+        if cur_m == 0:
+            cur_m = 12
+            cur_y -= 1
+    month_keys.reverse()
+
+    day_counts = {d: 0 for d in day_keys}
+    prev_7d_total = 0
+    week_counts = {w: 0 for w in week_starts}
+    month_counts = {m: 0 for m in month_keys}
+
+    if recruiter_row:
+        recruiter_id = str(recruiter_row["recruiter_id"])
+        rows = db.execute(
+            text("""
+                SELECT
+                    DATE(al.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS log_date,
+                    COUNT(*) AS cnt
+                FROM activity_logs al
+                JOIN job_posts jp
+                  ON al.target_entity = 'JOB_POST'
+                 AND al.target_id = CAST(jp.job_post_id AS VARCHAR)
+                WHERE jp.recruiter_id = :recruiter_id
+                  AND al.action_type IN ('VIEW_JOB', 'SAVE_JOB', 'APPLY_JOB')
+                  AND al.created_at >= NOW() - INTERVAL '190 days'
+                GROUP BY log_date
+            """),
+            {"recruiter_id": recruiter_id},
+        ).mappings().all()
+
+        for row in rows:
+            log_d = row["log_date"]
+            cnt = int(row["cnt"] or 0)
+            if log_d in day_counts:
+                day_counts[log_d] += cnt
+            if prev_day_start <= log_d <= prev_day_end:
+                prev_7d_total += cnt
+            w_start = log_d - timedelta(days=log_d.weekday())
+            if w_start in week_counts:
+                week_counts[w_start] += cnt
+            ym = (log_d.year, log_d.month)
+            if ym in month_counts:
+                month_counts[ym] += cnt
+
+    day_total = sum(day_counts.values())
+    if prev_7d_total > 0:
+        day_growth = round((day_total - prev_7d_total) * 100.0 / prev_7d_total, 1)
+    else:
+        day_growth = 100.0 if day_total > 0 else 0.0
+
+    week_total = sum(week_counts.values())
+    month_total = sum(month_counts.values())
+
+    return {
+        "summary": {
+            "reach": {
+                "Ngày": {
+                    "total": day_total,
+                    "growth_pct": day_growth,
+                    "range_label": f"{day_keys[0].strftime('%d/%m')} – {day_keys[-1].strftime('%d/%m/%Y')}",
+                    "dates": [d.strftime("%d/%m") for d in day_keys],
+                    "values": [day_counts[d] for d in day_keys],
+                },
+                "Tuần": {
+                    "total": week_total,
+                    "growth_pct": 0.0,
+                    "range_label": f"{week_starts[0].strftime('%d/%m')} – {today.strftime('%d/%m/%Y')}",
+                    "dates": [f"Tuần {w.strftime('%d/%m')}" for w in week_starts],
+                    "values": [week_counts[w] for w in week_starts],
+                },
+                "Tháng": {
+                    "total": month_total,
+                    "growth_pct": 0.0,
+                    "range_label": f"Tháng {month_keys[0][1]}/{month_keys[0][0]} – {month_keys[-1][1]}/{month_keys[-1][0]}",
+                    "dates": [f"T{m}/{y % 100:02d}" for (y, m) in month_keys],
+                    "values": [month_counts[ym] for ym in month_keys],
+                },
+            }
+        }
+    }
 
 
-@router.get("/admin")
+@router.get("/admin/moderation", dependencies=[Depends(bearer_scheme)])
+def admin_moderation_statistics(
+    days: Optional[int] = Query(
+        default=30,
+        ge=1,
+        le=3650,
+        description="Số ngày gần nhất cho thống kê duyệt/từ chối (bỏ trống để lấy toàn thời gian)",
+    ),
+    sla_hours: int = Query(default=24, ge=1, description="Ngưỡng giờ cảnh báo quá hạn SLA"),
+    _token_payload: dict = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Thống kê hàng đợi kiểm duyệt, tỷ lệ duyệt/từ chối và top lý do từ chối cho trang Admin Moderation."""
+    pending_row = db.execute(
+        text("""
+            SELECT
+                COUNT(*) AS pending_total,
+                COUNT(*) FILTER (WHERE created_at < NOW() - (:sla_hours * INTERVAL '1 hour')) AS overdue_sla
+            FROM job_posts
+            WHERE approval_status = 'PENDING'
+        """),
+        {"sla_hours": sla_hours},
+    ).mappings().one()
+
+    cutoff_filter = ""
+    params: dict = {}
+    if days is not None:
+        cutoff_filter = "AND COALESCE(approved_at, created_at) >= NOW() - (:days * INTERVAL '1 day')"
+        params["days"] = days
+
+    decision_row = db.execute(
+        text(f"""
+            SELECT
+                COUNT(*) FILTER (WHERE approval_status = 'APPROVED') AS approved_count,
+                COUNT(*) FILTER (WHERE approval_status = 'REJECTED') AS rejected_count
+            FROM job_posts
+            WHERE approval_status IN ('APPROVED', 'REJECTED')
+              {cutoff_filter}
+        """),
+        params,
+    ).mappings().one()
+
+    approved_count = int(decision_row["approved_count"] or 0)
+    rejected_count = int(decision_row["rejected_count"] or 0)
+    total_decided = approved_count + rejected_count
+    approved_pct = round(approved_count * 100.0 / total_decided, 1) if total_decided else 0.0
+    rejected_pct = round(rejected_count * 100.0 / total_decided, 1) if total_decided else 0.0
+
+    reason_rows = db.execute(
+        text(f"""
+            SELECT
+                COALESCE(
+                    NULLIF(SUBSTRING(rejection_reason FROM '^\\[([^\\]]+)\\]'), ''),
+                    NULLIF(TRIM(rejection_reason), ''),
+                    'Lý do khác'
+                ) AS reason_label,
+                COUNT(*) AS cnt
+            FROM job_posts
+            WHERE approval_status = 'REJECTED'
+              {cutoff_filter}
+            GROUP BY reason_label
+            ORDER BY cnt DESC
+            LIMIT 5
+        """),
+        params,
+    ).mappings().all()
+
+    return {
+        "topCards": {
+            "pending": int(pending_row["pending_total"] or 0),
+            "overdueSla": int(pending_row["overdue_sla"] or 0),
+            "approvedCount": approved_count,
+            "rejectedCount": rejected_count,
+        },
+        "decisionSummary": {
+            "total": total_decided,
+            "approvedCount": approved_count,
+            "approvedPercent": approved_pct,
+            "rejectedCount": rejected_count,
+            "rejectedPercent": rejected_pct,
+        },
+        "rejectReasons": [
+            {
+                "label": r["reason_label"],
+                "count": int(r["cnt"] or 0),
+                "percent": round(int(r["cnt"] or 0) * 100.0 / rejected_count, 1) if rejected_count else 0.0,
+            }
+            for r in reason_rows
+        ],
+    }
+
+
+@router.get(
+    "/admin",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_statistics(
     start_date: Optional[date] = Query(default=None, description="Ngày bắt đầu lọc thống kê (mặc định 30 ngày trước)"),
     end_date: Optional[date] = Query(default=None, description="Ngày kết thúc lọc thống kê (mặc định hôm nay)"),
@@ -384,7 +584,10 @@ def admin_statistics(
     }
 
 
-@router.get("/admin/growth")
+@router.get(
+    "/admin/growth",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_growth_statistics(
     start_date: Optional[date] = Query(default=None, description="Ngày bắt đầu lọc thống kê (mặc định 30 ngày trước)"),
     end_date: Optional[date] = Query(default=None, description="Ngày kết thúc lọc thống kê (mặc định hôm nay)"),
@@ -614,7 +817,10 @@ def admin_growth_statistics(
     }
 
 
-@router.get("/admin/ai-matching")
+@router.get(
+    "/admin/ai-matching",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_ai_matching_statistics(
     start_date: Optional[date] = Query(default=None),
     end_date: Optional[date] = Query(default=None),
@@ -785,7 +991,10 @@ def admin_ai_matching_statistics(
     }
 
 
-@router.get("/admin/candidate-behavior")
+@router.get(
+    "/admin/candidate-behavior",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_candidate_behavior_statistics(
     start_date: Optional[date] = Query(default=None),
     end_date: Optional[date] = Query(default=None),
@@ -967,7 +1176,10 @@ def admin_candidate_behavior_statistics(
     }
 
 
-@router.get("/admin/job-notifications")
+@router.get(
+    "/admin/job-notifications",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_get_job_notification_history(
     is_read: Optional[bool] = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
@@ -1015,7 +1227,10 @@ def admin_get_job_notification_history(
 # ==============================================================================
 
 
-@router.get("/admin/priority-queue/{job_post_id}/quick-view")
+@router.get(
+    "/admin/priority-queue/{job_post_id}/quick-view",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_quick_view_job_post(job_post_id: UUID, db: Session = Depends(get_db)):
     """Xem nhanh chi tiết nội dung JD, thông tin công ty, kỹ năng và chứng chỉ yêu cầu trước khi duyệt."""
     job = db.execute(
@@ -1106,7 +1321,11 @@ def admin_quick_view_job_post(job_post_id: UUID, db: Session = Depends(get_db)):
     }
 
 
-@router.patch("/admin/priority-queue/{job_post_id}/approve", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/priority-queue/{job_post_id}/approve",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_approve_job_post(job_post_id: UUID, db: Session = Depends(get_db)):
     """Phê duyệt tin tuyển dụng (APPROVED) và gửi thông báo vào other_notifications."""
     row = db.execute(
@@ -1146,7 +1365,11 @@ def admin_approve_job_post(job_post_id: UUID, db: Session = Depends(get_db)):
     }
 
 
-@router.patch("/admin/priority-queue/{job_post_id}/reject", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/priority-queue/{job_post_id}/reject",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_reject_job_post(
     job_post_id: UUID,
     rejection_reason: str = Body(..., embed=True, min_length=5, max_length=1000, description="Lý do từ chối duyệt tin"),
@@ -1190,7 +1413,176 @@ def admin_reject_job_post(
     }
 
 
-@router.get("/admin/system-errors/{error_id}")
+@router.get(
+    "/admin/security",
+    response_model=AdminSecurityOverviewResponse,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
+def admin_security_overview(db: Session = Depends(get_db)):
+    """Thống kê an ninh, phiên đăng nhập, IP bất thường và nhật ký sự cố hệ thống."""
+    active_sessions = db.execute(
+        text("SELECT COUNT(*) FROM sessions WHERE is_revoked = FALSE AND expires_at > NOW()")
+    ).scalar() or 0
+
+    auth_row = db.execute(
+        text("""
+            SELECT
+                COUNT(*) FILTER (WHERE event_type = 'LOGIN_SUCCESS') AS ok_cnt,
+                COUNT(*) FILTER (WHERE event_type = 'LOGIN_FAILED') AS fail_cnt,
+                COUNT(*) FILTER (WHERE event_type = 'ACCOUNT_LOCKED') AS lock_cnt
+            FROM auth_logs
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+        """)
+    ).mappings().one()
+    ok_cnt = int(auth_row["ok_cnt"] or 0)
+    fail_cnt = int(auth_row["fail_cnt"] or 0)
+    lock_cnt = int(auth_row["lock_cnt"] or 0)
+    total_auth = ok_cnt + fail_cnt + lock_cnt
+    success_rate = round(ok_cnt * 100.0 / total_auth, 1) if total_auth else 100.0
+
+    lat_row = db.execute(
+        text("""
+            SELECT
+                COALESCE(ROUND(AVG(execution_time_ms)), 0) AS avg_ms,
+                COALESCE(ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_time_ms)), 0) AS p95_ms
+            FROM cv_analyses
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+              AND execution_time_ms IS NOT NULL
+        """)
+    ).mappings().one()
+
+    ip_rows = db.execute(
+        text("""
+            SELECT
+                ip_address,
+                COUNT(*) AS failed_attempts,
+                MAX(created_at) AS last_attempt_at
+            FROM auth_logs
+            WHERE event_type = 'LOGIN_FAILED'
+              AND created_at >= NOW() - INTERVAL '24 hours'
+            GROUP BY ip_address
+            HAVING COUNT(*) >= 3
+            ORDER BY failed_attempts DESC
+            LIMIT 10
+        """)
+    ).mappings().all()
+
+    service_rows = db.execute(
+        text("""
+            SELECT
+                service_name,
+                COUNT(*) FILTER (WHERE severity = 'WARNING') AS warning_cnt,
+                COUNT(*) FILTER (WHERE severity = 'ERROR') AS error_cnt,
+                COUNT(*) FILTER (WHERE severity = 'CRITICAL') AS critical_cnt
+            FROM system_error_logs
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+            GROUP BY service_name
+            ORDER BY critical_cnt DESC, error_cnt DESC
+        """)
+    ).mappings().all()
+
+    incident_rows = db.execute(
+        text("""
+            SELECT
+                error_id,
+                service_name,
+                severity,
+                error_code,
+                message,
+                stack_trace,
+                TO_CHAR(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI') AS time_str,
+                TO_CHAR(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM') AS date_str,
+                created_at
+            FROM system_error_logs
+            ORDER BY created_at DESC
+            LIMIT 30
+        """)
+    ).mappings().all()
+
+    critical_count = sum(int(r["critical_cnt"] or 0) for r in service_rows)
+
+    return {
+        "topCards": {
+            "activeSessions": int(active_sessions),
+            "loginSuccessRate": success_rate,
+            "avgLatencyMs": int(lat_row["avg_ms"] or 0),
+            "criticalErrors": critical_count,
+        },
+        "sessionAndLogin": {
+            "authenticatedCount": int(active_sessions),
+            "anonymousCount": 0,
+            "breakdown": [
+                {
+                    "type": "LOGIN_SUCCESS",
+                    "label": "Đăng nhập thành công",
+                    "count": ok_cnt,
+                    "percent": round(ok_cnt * 100.0 / total_auth, 1) if total_auth else 0.0,
+                    "color": "bg-cview-primary",
+                },
+                {
+                    "type": "LOGIN_FAILED",
+                    "label": "Đăng nhập thất bại",
+                    "count": fail_cnt,
+                    "percent": round(fail_cnt * 100.0 / total_auth, 1) if total_auth else 0.0,
+                    "color": "bg-amber-500",
+                },
+                {
+                    "type": "ACCOUNT_LOCKED",
+                    "label": "Tài khoản bị khóa",
+                    "count": lock_cnt,
+                    "percent": round(lock_cnt * 100.0 / total_auth, 1) if total_auth else 0.0,
+                    "color": "bg-cview-accent",
+                },
+            ],
+        },
+        "apiLatency": {
+            "avgMs": int(lat_row["avg_ms"] or 0),
+            "p95Ms": int(lat_row["p95_ms"] or 0),
+            "timeline": [],
+        },
+        "suspiciousIps": [
+            {
+                "ip": r["ip_address"],
+                "failedCount": int(r["failed_attempts"]),
+                "lastAttempt": r["last_attempt_at"].strftime("%d/%m %H:%M") if r["last_attempt_at"] else "—",
+                "blocked": False,
+            }
+            for r in ip_rows
+        ],
+        "endpointLatencies": [
+            {"method": "POST", "path": "/api/v1/resumes/analyze", "ms": int(lat_row["avg_ms"] or 0)},
+        ],
+        "serviceErrors": [
+            {
+                "service": r["service_name"],
+                "warning": int(r["warning_cnt"] or 0),
+                "error": int(r["error_cnt"] or 0),
+                "critical": int(r["critical_cnt"] or 0),
+            }
+            for r in service_rows
+        ],
+        "incidentLogs": [
+            {
+                "id": f"ERR-{r['error_id']}",
+                "traceId": f"err-{r['error_id']}",
+                "time": r["time_str"],
+                "date": r["date_str"],
+                "severity": r["severity"],
+                "service": r["service_name"],
+                "errorCode": r["error_code"],
+                "message": r["message"],
+                "resolved": False,
+                "stackTrace": r["stack_trace"] or "",
+            }
+            for r in incident_rows
+        ],
+    }
+
+
+@router.get(
+    "/admin/system-errors/{error_id}",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_get_system_error_detail(error_id: int, db: Session = Depends(get_db)):
     """Xem chi tiết thông báo lỗi và stack_trace từ bảng system_error_logs."""
     row = db.execute(
@@ -1208,7 +1600,10 @@ def admin_get_system_error_detail(error_id: int, db: Session = Depends(get_db)):
     return dict(row)
 
 
-@router.get("/admin/export")
+@router.get(
+    "/admin/export",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_export_statistics_report(
     section: str = Query(default="overview", pattern="^(overview|ai-matching|candidate-behavior|growth)$"),
     start_date: Optional[date] = Query(default=None),
@@ -1224,7 +1619,10 @@ def admin_export_statistics_report(
 # ==============================================================================
 
 
-@router.get("/admin/candidates")
+@router.get(
+    "/admin/candidates",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_list_candidates(
     search: Optional[str] = Query(
         default=None,
@@ -1420,7 +1818,10 @@ def admin_list_candidates(
     }
 
 
-@router.get("/admin/candidates/{candidate_id}")
+@router.get(
+    "/admin/candidates/{candidate_id}",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_get_candidate_detail(candidate_id: UUID, db: Session = Depends(get_db)):
     """Xem chi tiết hồ sơ ứng viên (nút 'Xem hồ sơ'): thông tin cá nhân, CV, kỹ năng trích xuất (resume_skills), lịch sử phân tích AI, việc làm đã lưu và đơn ứng tuyển."""
     profile = db.execute(
@@ -1616,7 +2017,11 @@ def admin_get_candidate_detail(candidate_id: UUID, db: Session = Depends(get_db)
     }
 
 
-@router.patch("/admin/candidates/{candidate_id}/lock", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/candidates/{candidate_id}/lock",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_lock_candidate_account(
     candidate_id: UUID,
     reason: Optional[str] = Body(default=None, embed=True, max_length=1000, description="Lý do khóa tài khoản ứng viên"),
@@ -1669,7 +2074,11 @@ def admin_lock_candidate_account(
     }
 
 
-@router.patch("/admin/candidates/{candidate_id}/unlock", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/candidates/{candidate_id}/unlock",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_unlock_candidate_account(candidate_id: UUID, db: Session = Depends(get_db)):
     """Mở khóa tài khoản ứng viên (nút 'Mở khóa' -> cập nhật accounts.status = 'ACTIVE' và gửi thông báo vào other_notifications)."""
     row = db.execute(
@@ -1714,7 +2123,10 @@ def admin_unlock_candidate_account(candidate_id: UUID, db: Session = Depends(get
 # ==============================================================================
 
 
-@router.get("/admin/recruiters")
+@router.get(
+    "/admin/recruiters",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_list_recruiters(
     search: Optional[str] = Query(
         default=None,
@@ -1912,7 +2324,10 @@ def admin_list_recruiters(
     }
 
 
-@router.get("/admin/recruiters/{recruiter_id}")
+@router.get(
+    "/admin/recruiters/{recruiter_id}",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_get_recruiter_detail(recruiter_id: UUID, db: Session = Depends(get_db)):
     """Xem chi tiết nhà tuyển dụng & doanh nghiệp (nút 'Xem chi tiết'): thông tin pháp nhân, địa chỉ trụ sở, người đại diện và danh sách tin tuyển dụng."""
     row = db.execute(
@@ -2030,7 +2445,11 @@ def admin_get_recruiter_detail(recruiter_id: UUID, db: Session = Depends(get_db)
     }
 
 
-@router.patch("/admin/companies/{company_id}/verify-tax", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/companies/{company_id}/verify-tax",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_verify_company_tax_code(company_id: UUID, db: Session = Depends(get_db)):
     """Phê duyệt xác thực mã số thuế doanh nghiệp (nút 'Duyệt MST' -> cập nhật companies.verification_status = 'VERIFIED' và gửi thông báo cho Recruiter)."""
     comp = db.execute(
@@ -2080,7 +2499,11 @@ def admin_verify_company_tax_code(company_id: UUID, db: Session = Depends(get_db
     }
 
 
-@router.patch("/admin/companies/{company_id}/reject-tax", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/companies/{company_id}/reject-tax",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_reject_company_tax_code(
     company_id: UUID,
     reason: Optional[str] = Body(default=None, embed=True, max_length=1000, description="Lý do từ chối xác thực MST"),
@@ -2138,7 +2561,11 @@ def admin_reject_company_tax_code(
     }
 
 
-@router.patch("/admin/recruiters/{recruiter_id}/lock", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/recruiters/{recruiter_id}/lock",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_lock_recruiter_account(
     recruiter_id: UUID,
     reason: Optional[str] = Body(default=None, embed=True, max_length=1000, description="Lý do khóa tài khoản nhà tuyển dụng"),
@@ -2191,7 +2618,11 @@ def admin_lock_recruiter_account(
     }
 
 
-@router.patch("/admin/recruiters/{recruiter_id}/unlock", status_code=status.HTTP_200_OK)
+@router.patch(
+    "/admin/recruiters/{recruiter_id}/unlock",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
 def admin_unlock_recruiter_account(recruiter_id: UUID, db: Session = Depends(get_db)):
     """Mở khóa tài khoản nhà tuyển dụng (nút 'Mở khóa' -> cập nhật accounts.status = 'ACTIVE' và gửi thông báo)."""
     row = db.execute(

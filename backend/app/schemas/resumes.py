@@ -196,3 +196,23 @@ class JobExplanationResponse(BaseModel):
     job_post_id: uuid.UUID
     ai_feedback: str
     cached: bool = False
+
+
+class ResumeListResponse(BaseModel):
+    """Danh sách CV có phân trang."""
+
+    items: list[ResumeResponse] = Field(default_factory=list)
+    total: int = Field(..., ge=0)
+    page: int = Field(..., ge=1)
+    limit: int = Field(..., ge=1, le=100)
+    total_pages: int = Field(..., ge=0)
+
+
+class CVAnalysisListResponse(BaseModel):
+    """Danh sách lịch sử phân tích CV có phân trang."""
+
+    items: list[CVAnalysisResponse] = Field(default_factory=list)
+    total: int = Field(..., ge=0)
+    page: int = Field(..., ge=1)
+    limit: int = Field(..., ge=1, le=100)
+    total_pages: int = Field(..., ge=0)

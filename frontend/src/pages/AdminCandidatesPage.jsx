@@ -6,95 +6,13 @@ import CandidateDetailModal from '../components/admin/CandidateDetailModal'
 import AccountStatusModal from '../components/admin/AccountStatusModal'
 import { getAccountStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
-const mockCandidatesData = [
-  {
-    id: 'UV-1042',
-    fullName: 'Nguyễn Minh Anh',
-    email: 'minhanh.nguyen@gmail.com',
-    phone: '0912 345 678',
-    location: 'Hà Nội',
-    targetRole: 'Data Analyst',
-    experience: '2 năm kinh nghiệm',
-    cvCount: 4,
-    savedJobsCount: 9,
-    joinedAt: '12/10/2026',
-    lastActive: '15 phút trước',
-    status: 'ACTIVE',
-    lockReason: '',
-    recentCvs: [
-      { id: 'CV-881', fileName: 'CV_NguyenMinhAnh_DA.pdf', matchedJob: 'Data Analyst · Lá Digital', score: 86, analyzedAt: '25/11/2026' },
-      { id: 'CV-840', fileName: 'CV_MinhAnh_BI_2026.pdf', matchedJob: 'BI Analyst · Bình Minh', score: 79, analyzedAt: '18/11/2026' },
-    ],
-  },
-  {
-    id: 'UV-1041',
-    fullName: 'Trần Quốc Bảo',
-    email: 'quocbao.dev@gmail.com',
-    phone: '0987 654 321',
-    location: 'TP. Hồ Chí Minh',
-    targetRole: 'Backend Engineer (Python)',
-    experience: '3 năm kinh nghiệm',
-    cvCount: 2,
-    savedJobsCount: 5,
-    joinedAt: '03/11/2026',
-    lastActive: '2 giờ trước',
-    status: 'ACTIVE',
-    lockReason: '',
-    recentCvs: [
-      { id: 'CV-875', fileName: 'TranQuocBao_Backend_CV.pdf', matchedJob: 'Backend Engineer · Nếp Commerce', score: 91, analyzedAt: '24/11/2026' },
-    ],
-  },
-  {
-    id: 'UV-1040',
-    fullName: 'Lê Thảo Vy',
-    email: 'thaovy.design@gmail.com',
-    phone: '0903 112 233',
-    location: 'Đà Nẵng',
-    targetRole: 'UI/UX Designer',
-    experience: '1 năm kinh nghiệm',
-    cvCount: 3,
-    savedJobsCount: 12,
-    joinedAt: '19/09/2026',
-    lastActive: '1 ngày trước',
-    status: 'ACTIVE',
-    lockReason: '',
-    recentCvs: [
-      { id: 'CV-860', fileName: 'Portfolio_LeThaoVy_UIUX.pdf', matchedJob: 'UI/UX Designer · Mây Studio', score: 84, analyzedAt: '22/11/2026' },
-    ],
-  },
-  {
-    id: 'UV-1039',
-    fullName: 'Phạm Hoàng Nam',
-    email: 'hoangnam.mkt@yahoo.com',
-    phone: '0938 998 877',
-    location: 'Hà Nội',
-    targetRole: 'Performance Marketing',
-    experience: 'Chưa cập nhật',
-    cvCount: 0,
-    savedJobsCount: 2,
-    joinedAt: '21/11/2026',
-    lastActive: '3 ngày trước',
-    status: 'ACTIVE',
-    lockReason: '',
-    recentCvs: [],
-  },
-  {
-    id: 'UV-1038',
-    fullName: 'Tài khoản Spam Test 09',
-    email: 'bot.spam09@tempmail.org',
-    phone: '0900 000 009',
-    location: 'Không xác định',
-    targetRole: 'Không xác định',
-    experience: 'Chưa cập nhật',
-    cvCount: 18,
-    savedJobsCount: 0,
-    joinedAt: '23/11/2026',
-    lastActive: '2 ngày trước',
-    status: 'LOCKED',
-    lockReason: '[Spam / Đăng nội dung rác] Tải lên hàng loạt tệp PDF rác gây quá tải hàng đợi phân tích CV.',
-    recentCvs: [],
-  },
-]
+function formatDateVi(value) {
+  if (typeof value !== 'string' || !value) return null
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return value
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('vi-VN')
+}
 
 function getDateTimestamp(value) {
   if (typeof value !== 'string' || !value) return 0
@@ -114,20 +32,28 @@ function normalizeCandidate(candidate, index) {
   const recentCvs = Array.isArray(candidate.recentCvs)
     ? candidate.recentCvs.filter((cv) => cv && typeof cv === 'object' && !Array.isArray(cv))
     : []
+  const activity = candidate.activity && typeof candidate.activity === 'object' ? candidate.activity : {}
+  const joinedRaw = candidate.joined_at ?? candidate.joinedAt ?? candidate.created_at ?? null
+  const lastActiveRaw = candidate.last_active_at ?? candidate.lastActive ?? candidate.last_active ?? null
+  const yearsExp = candidate.years_of_experience
 
   return {
     ...candidate,
-    id: String(candidate.id ?? candidate.candidate_id ?? candidate.account_id ?? `candidate-${index}`),
-    fullName: String(candidate.fullName ?? candidate.full_name ?? candidate.name ?? 'Chưa cập nhật'),
+    id: String(candidate.candidate_id ?? candidate.id ?? candidate.account_id ?? `candidate-${index}`),
+    candidateCode: String(candidate.candidate_code ?? ''),
+    fullName: String(candidate.full_name ?? candidate.fullName ?? candidate.name ?? candidate.username ?? 'Chưa cập nhật'),
     email: String(candidate.email ?? ''),
-    phone: candidate.phone ?? candidate.phone_number ?? null,
-    location: candidate.location ?? candidate.address?.city ?? null,
-    targetRole: candidate.targetRole ?? candidate.target_role ?? candidate.job_title ?? null,
-    experience: candidate.experience ?? null,
-    cvCount: Number(candidate.cvCount ?? candidate.cv_count) || 0,
-    savedJobsCount: Number(candidate.savedJobsCount ?? candidate.saved_jobs_count) || 0,
-    joinedAt: candidate.joinedAt ?? candidate.created_at ?? null,
-    lastActive: candidate.lastActive ?? candidate.last_active ?? null,
+    phone: candidate.phone_number ?? candidate.phone ?? null,
+    location: candidate.city ?? candidate.location ?? candidate.address?.city ?? null,
+    targetRole: candidate.target_position ?? candidate.targetRole ?? candidate.target_role ?? candidate.job_title ?? null,
+    experience: yearsExp !== undefined && yearsExp !== null
+      ? `${yearsExp} năm kinh nghiệm`
+      : (candidate.experience ?? null),
+    cvCount: Number(activity.analyzed_cv_count ?? activity.resumes_count ?? candidate.cvCount ?? candidate.cv_count) || 0,
+    savedJobsCount: Number(activity.saved_jobs_count ?? candidate.savedJobsCount ?? candidate.saved_jobs_count) || 0,
+    joinedAtRaw: joinedRaw,
+    joinedAt: formatDateVi(joinedRaw),
+    lastActive: formatDateVi(lastActiveRaw),
     status: candidate.status ?? 'ACTIVE',
     lockReason: candidate.lockReason ?? candidate.lock_reason ?? '',
     recentCvs: recentCvs.map((cv, cvIndex) => ({
@@ -135,8 +61,8 @@ function normalizeCandidate(candidate, index) {
       id: cv.id ?? cv.resume_id ?? `resume-${index}-${cvIndex}`,
       fileName: cv.fileName ?? cv.file_name ?? 'CV',
       matchedJob: cv.matchedJob ?? cv.matched_job ?? '—',
-      analyzedAt: cv.analyzedAt ?? cv.analyzed_at ?? '—',
-      score: cv.score ?? cv.matching_score ?? 0,
+      analyzedAt: formatDateVi(cv.analyzedAt ?? cv.analyzed_at) ?? '—',
+      score: Number(cv.score ?? cv.matching_score ?? 0) || 0,
     })),
   }
 }
@@ -146,8 +72,8 @@ export default function AdminCandidatesPage() {
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
   //const isAdmin = true
 
-  const [candidates, setCandidates] = useState(mockCandidatesData)
-  const [isUsingMockData, setIsUsingMockData] = useState(true)
+  const [candidates, setCandidates] = useState([])
+  const [kpis, setKpis] = useState(null)
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
@@ -169,24 +95,53 @@ export default function AdminCandidatesPage() {
     setLoadingData(true)
     setErrorMessage('')
     try {
-      const res = await apiRequest('/admin/candidates')
+      const res = await apiRequest('/statistics/admin/candidates?limit=100')
       if (Array.isArray(res)) {
         setCandidates(res.map(normalizeCandidate).filter(Boolean))
-        setIsUsingMockData(false)
+        setKpis(null)
       } else if (Array.isArray(res?.items)) {
         setCandidates(res.items.map(normalizeCandidate).filter(Boolean))
-        setIsUsingMockData(false)
+        setKpis(res.kpis ?? null)
       } else {
         throw new Error('Dữ liệu ứng viên không hợp lệ.')
       }
-    } catch {
-      setCandidates(mockCandidatesData)
-      setIsUsingMockData(true)
-      setErrorMessage('Không thể kết nối máy chủ. Đang hiển thị danh sách ứng viên mẫu.')
+    } catch (err) {
+      setCandidates([])
+      setKpis(null)
+      setErrorMessage(err?.message || 'Không thể tải danh sách ứng viên từ máy chủ.')
     } finally {
       setLoadingData(false)
     }
   }, [isAdmin])
+
+  const handleOpenCandidateDetail = async (candidateId) => {
+    setSelectedCandidateId(candidateId)
+    try {
+      const detail = await apiRequest(`/statistics/admin/candidates/${candidateId}`)
+      const analyses = Array.isArray(detail?.cv_analyses) ? detail.cv_analyses : []
+      const mappedCvs = analyses.map((ca, idx) => ({
+        id: ca.analysis_id ?? `analysis-${idx}`,
+        fileName: ca.resume_title ?? 'CV',
+        matchedJob: [ca.target_domain, ca.target_city].filter(Boolean).join(' · ')
+          || `${Number(ca.matched_jobs_count) || 0} việc làm phù hợp`,
+        analyzedAt: formatDateVi(ca.created_at) ?? '—',
+        score: Number(ca.matched_jobs_count) || 0,
+      }))
+      setCandidates((prev) =>
+        prev.map((item) =>
+          item.id === candidateId
+            ? {
+                ...item,
+                recentCvs: mappedCvs,
+                lastActive: formatDateVi(detail?.profile?.last_login_at) ?? item.lastActive,
+              }
+            : item
+        )
+      )
+    } catch {
+      // Giữ thông tin cơ bản đã có nếu không tải được chi tiết
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -205,10 +160,14 @@ export default function AdminCandidatesPage() {
     setErrorMessage('')
     setSubmittingId(candidateId)
     try {
-      if (!isUsingMockData) {
-        await apiRequest(`/admin/candidates/${candidateId}/status`, {
+      if (status === 'LOCKED') {
+        await apiRequest(`/statistics/admin/candidates/${candidateId}/lock`, {
           method: 'PATCH',
-          body: JSON.stringify({ status, reason }),
+          body: JSON.stringify({ reason }),
+        })
+      } else {
+        await apiRequest(`/statistics/admin/candidates/${candidateId}/unlock`, {
+          method: 'PATCH',
         })
       }
 
@@ -219,11 +178,18 @@ export default function AdminCandidatesPage() {
             : item
         )
       )
+      setKpis((prev) => {
+        if (!prev) return prev
+        const delta = status === 'LOCKED' ? 1 : -1
+        return {
+          ...prev,
+          active_candidates: Math.max(0, (Number(prev.active_candidates) || 0) - delta),
+          locked_candidates: Math.max(0, (Number(prev.locked_candidates) || 0) + delta),
+        }
+      })
       setStatusTarget(null)
       setToastMessage(
-        isUsingMockData
-          ? `Đã mô phỏng ${status === 'LOCKED' ? 'khóa' : 'mở khóa'} tài khoản ${candidateId} trên dữ liệu mẫu.`
-          : `Đã ${status === 'LOCKED' ? 'khóa' : 'mở khóa'} tài khoản ${candidateId} thành công!`
+        `Đã ${status === 'LOCKED' ? 'khóa' : 'mở khóa'} tài khoản thành công!`
       )
     } catch (err) {
       setErrorMessage(err.message || 'Không thể cập nhật trạng thái tài khoản.')
@@ -234,12 +200,20 @@ export default function AdminCandidatesPage() {
 
   // Tính toán 4 chỉ số tổng quan
   const stats = useMemo(() => {
+    if (kpis) {
+      return {
+        total: Number(kpis.total_candidates) || 0,
+        active: Number(kpis.active_candidates) || 0,
+        locked: Number(kpis.locked_candidates) || 0,
+        totalCvs: Number(kpis.total_cv_analyses) || 0,
+      }
+    }
     const total = candidates.length
     const active = candidates.filter((c) => c.status === 'ACTIVE').length
     const locked = candidates.filter((c) => c.status === 'LOCKED').length
     const totalCvs = candidates.reduce((sum, c) => sum + (Number(c.cvCount) || 0), 0)
     return { total, active, locked, totalCvs }
-  }, [candidates])
+  }, [candidates, kpis])
 
   // Lọc & sắp xếp danh sách
   const filteredCandidates = useMemo(() => {
@@ -249,7 +223,8 @@ export default function AdminCandidatesPage() {
         !q ||
         item.fullName.toLowerCase().includes(q) ||
         item.email.toLowerCase().includes(q) ||
-        item.id.toLowerCase().includes(q)
+        item.id.toLowerCase().includes(q) ||
+        item.candidateCode.toLowerCase().includes(q)
       const matchStatus = statusFilter === 'ALL' || item.status === statusFilter
       const matchCv =
         cvFilter === 'ALL' ||
@@ -264,8 +239,8 @@ export default function AdminCandidatesPage() {
 
     return [...list].sort(
       (a, b) =>
-        getDateTimestamp(b.joinedAt || b.created_at)
-        - getDateTimestamp(a.joinedAt || a.created_at)
+        getDateTimestamp(b.joinedAtRaw || b.joinedAt)
+        - getDateTimestamp(a.joinedAtRaw || a.joinedAt)
     )
   }, [candidates, searchQuery, statusFilter, cvFilter, sortOrder])
 
@@ -398,12 +373,6 @@ export default function AdminCandidatesPage() {
             </div>
           )}
 
-          {isUsingMockData && (
-            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-              Dữ liệu mẫu — thao tác khóa/mở khóa tài khoản chỉ mô phỏng trên giao diện khi chưa kết nối Backend.
-            </div>
-          )}
-
           {/* 4 STAT CARDS */}
           <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
@@ -495,7 +464,7 @@ export default function AdminCandidatesPage() {
                           <td className="py-3.5 px-4">
                             <div className="font-bold text-cview-dark">{item.fullName}</div>
                             <div className="mt-0.5 text-[11px] text-cview-dark/55">
-                              {item.email} · <span className="font-mono">{item.id}</span>
+                              {item.email} · <span className="font-mono">{item.candidateCode || item.id}</span>
                             </div>
                           </td>
                           <td className="py-3.5 px-4">
@@ -525,7 +494,7 @@ export default function AdminCandidatesPage() {
                             <div className="flex items-center justify-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => setSelectedCandidateId(item.id)}
+                                onClick={() => handleOpenCandidateDetail(item.id)}
                                 className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 text-[11px] font-bold text-cview-dark transition hover:border-cview-primary hover:text-cview-primary"
                               >
                                 Xem hồ sơ

@@ -32,6 +32,13 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, [logout]);
 
+  // Đồng bộ trạng thái đăng xuất khi nhận sự kiện hết phiên từ apiRequest
+  useEffect(() => {
+    const onExpired = () => setUser(null);
+    window.addEventListener('cview:session-expired', onExpired);
+    return () => window.removeEventListener('cview:session-expired', onExpired);
+  }, []);
+
   const login = (tokenData) => {
     localStorage.setItem('access_token', tokenData.access_token);
     localStorage.setItem('refresh_token', tokenData.refresh_token);

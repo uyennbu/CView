@@ -5,129 +5,24 @@ import { apiRequest } from '../services/api'
 import IncidentDetailModal from '../components/admin/IncidentDetailModal'
 import { getIncidentSeverityLabel, getRoleLabel, getSecurityEventLabel, getServiceLabel } from '../utils/statusLabels'
 
-const mockSecurityData = {
-  header: {
-    lastUpdated: '25/11/2026 · 10:30 (UTC+7)',
-  },
+const emptySecurityData = {
+  header: { lastUpdated: '' },
   topCards: {
-    activeSessions: 1348,
-    loginSuccessRate: 94.6,
-    avgLatencyMs: 184,
-    criticalErrors: 3,
+    activeSessions: 0,
+    loginSuccessRate: 100,
+    avgLatencyMs: 0,
+    criticalErrors: 0,
   },
   sessionAndLogin: {
-    authenticatedCount: 1024,
-    anonymousCount: 324,
-    breakdown: [
-      { type: 'LOGIN_SUCCESS', label: 'Đăng nhập thành công', count: 9840, percent: 94.6, color: 'bg-cview-primary' },
-      { type: 'LOGIN_FAILED', label: 'Đăng nhập thất bại', count: 480, percent: 4.6, color: 'bg-amber-500' },
-      { type: 'ACCOUNT_LOCKED', label: 'Tài khoản bị khóa', count: 80, percent: 0.8, color: 'bg-cview-accent' },
-    ],
+    authenticatedCount: 0,
+    anonymousCount: 0,
+    breakdown: [],
   },
-  apiLatency: {
-    avgMs: 184,
-    p95Ms: 420,
-    timeline: [
-      { time: '12h', ms: 140 },
-      { time: '15h', ms: 156 },
-      { time: '18h', ms: 164 },
-      { time: '21h', ms: 180 },
-      { time: '00h', ms: 220 },
-      { time: '03h', ms: 198 },
-      { time: '06h', ms: 230 },
-      { time: '09h', ms: 184 },
-    ],
-  },
-  suspiciousIps: [
-    { ip: '198.51.100.24', failedCount: 64, lastAttempt: '5 phút trước', blocked: false },
-    { ip: '203.0.113.18', failedCount: 38, lastAttempt: '18 phút trước', blocked: false },
-    { ip: '192.0.2.42', failedCount: 27, lastAttempt: '42 phút trước', blocked: false },
-  ],
-  endpointLatencies: [
-    { method: 'GET', path: '/jobs/search', ms: 156 },
-    { method: 'POST', path: '/cv/analyze', ms: 420 },
-    { method: 'POST', path: '/auth/login', ms: 118 },
-    { method: 'PATCH', path: '/jobs/{id}/moderation', ms: 186 },
-  ],
-  serviceErrors: [
-    { service: 'AUTH_SERVICE', warning: 18, error: 6, critical: 0 },
-    { service: 'CV_PARSER', warning: 20, error: 9, critical: 1 },
-    { service: 'MATCHING_ENGINE', warning: 15, error: 7, critical: 2 },
-    { service: 'JOB_MODERATION', warning: 8, error: 2, critical: 0 },
-  ],
-  incidentLogs: [
-    {
-      id: 'INC-9021',
-      traceId: 'tr-8f92a1c4-match',
-      time: '10:24',
-      date: '25/11',
-      severity: 'CRITICAL',
-      service: 'MATCHING_ENGINE',
-      errorCode: 'MATCH_TIMEOUT',
-      message: 'Tác vụ ghép cặp vượt giới hạn thời gian xử lý.',
-      resolved: false,
-      stackTrace: `TimeoutError: Scoring pipeline exceeded 5000ms threshold
-  at SemanticRanker.computeSimilarity (app/services/matching/ranker.py:142)
-  at HybridPipeline.rankCandidates (app/services/matching/pipeline.py:89)
-  at async Post /cv/analyze (app/api/v1/endpoints/matching.py:54)`,
-    },
-    {
-      id: 'INC-9020',
-      traceId: 'tr-3b71e9d0-parse',
-      time: '10:19',
-      date: '25/11',
-      severity: 'ERROR',
-      service: 'CV_PARSER',
-      errorCode: 'CV_PARSE_FAILED',
-      message: 'Không thể trích xuất văn bản từ CV được tải lên.',
-      resolved: false,
-      stackTrace: `PDFSyntaxError: Encrypted or corrupted PDF stream (EOF marker not found)
-  at PyMuPDFExtractor.extractText (app/services/parser/pdf_reader.py:67)
-  at CVParserWorker.processUpload (app/workers/cv_worker.py:112)`,
-    },
-    {
-      id: 'INC-9019',
-      traceId: 'tr-1c40d2a8-auth',
-      time: '10:14',
-      date: '25/11',
-      severity: 'WARNING',
-      service: 'AUTH_SERVICE',
-      errorCode: 'RATE_LIMIT_WARN',
-      message: 'Phát hiện nhiều lần đăng nhập thất bại từ cùng IP.',
-      resolved: false,
-      stackTrace: `RateLimitWarning: IP 198.51.100.24 reached 20 failed login attempts in 10m window
-  at LoginRateLimiter.checkAttempt (app/core/security/rate_limit.py:45)
-  at AuthController.login (app/api/v1/endpoints/auth.py:78)`,
-    },
-    {
-      id: 'INC-9018',
-      traceId: 'tr-9a55f0b2-pool',
-      time: '09:52',
-      date: '25/11',
-      severity: 'CRITICAL',
-      service: 'MATCHING_ENGINE',
-      errorCode: 'MATCH_POOL_EXHAUSTED',
-      message: 'Hàng đợi tác vụ ghép cặp vượt ngưỡng tài nguyên.',
-      resolved: false,
-      stackTrace: `ResourceExhaustedError: Worker pool queue size (256/256) full
-  at InferencePool.acquire (app/services/matching/pool.py:34)
-  at async BatchMatcher.run (app/services/matching/batch.py:101)`,
-    },
-    {
-      id: 'INC-9017',
-      traceId: 'tr-6e12c8f9-mem',
-      time: '08:43',
-      date: '25/11',
-      severity: 'CRITICAL',
-      service: 'CV_PARSER',
-      errorCode: 'CV_MEMORY_LIMIT',
-      message: 'Tiến trình phân tích CV vượt giới hạn bộ nhớ.',
-      resolved: false,
-      stackTrace: `MemoryError: OCR fallback allocated 1.8GB exceeding 1.5GB container limit
-  at TesseractFallback.runOCR (app/services/parser/ocr.py:93)
-  at CVParserWorker.processUpload (app/workers/cv_worker.py:128)`,
-    },
-  ],
+  apiLatency: { avgMs: 0, p95Ms: 0, timeline: [] },
+  suspiciousIps: [],
+  endpointLatencies: [],
+  serviceErrors: [],
+  incidentLogs: [],
 }
 
 function toCsvCell(value) {
@@ -156,7 +51,7 @@ function normalizeSecurityData(data) {
 
   return {
     header: {
-      lastUpdated: header.lastUpdated ?? mockSecurityData.header.lastUpdated,
+      lastUpdated: header.lastUpdated ?? '',
     },
     topCards: {
       activeSessions: toFiniteNumber(topCards.activeSessions),
@@ -221,8 +116,7 @@ export default function AdminSecurityPage() {
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
   // const isAdmin = true
 
-  const [securityData, setSecurityData] = useState(mockSecurityData)
-  const [isUsingMockData, setIsUsingMockData] = useState(true)
+  const [securityData, setSecurityData] = useState(emptySecurityData)
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
@@ -242,19 +136,17 @@ export default function AdminSecurityPage() {
     setLoadingData(true)
     setErrorMessage('')
     try {
-      const res = await apiRequest('/admin/security/overview')
+      const res = await apiRequest('/statistics/admin/security')
       if (isRecord(res) && isRecord(res.topCards)) {
         setSecurityData(normalizeSecurityData(res))
-        setIsUsingMockData(false)
         setLastUpdated(new Date())
       } else {
         throw new Error('Dữ liệu giám sát không hợp lệ.')
       }
-    } catch {
-      setSecurityData(mockSecurityData)
-      setIsUsingMockData(true)
+    } catch (err) {
+      setSecurityData(emptySecurityData)
       setLastUpdated(null)
-      setErrorMessage('Không thể kết nối máy chủ giám sát. Đang hiển thị dữ liệu mẫu.')
+      setErrorMessage(err?.message || 'Không thể kết nối máy chủ giám sát.')
     } finally {
       setLoadingData(false)
     }
@@ -272,29 +164,6 @@ export default function AdminSecurityPage() {
     const timer = setTimeout(() => setToastMessage(''), 3500)
     return () => clearTimeout(timer)
   }, [toastMessage])
-
-  // Chặn / Mở chặn IP bất thường
-  const handleToggleBlockIp = (targetIp) => {
-    setSecurityData((prev) => ({
-      ...prev,
-      suspiciousIps: (Array.isArray(prev.suspiciousIps) ? prev.suspiciousIps : []).map((item) =>
-        item.ip === targetIp ? { ...item, blocked: !item.blocked } : item
-      ),
-    }))
-    setToastMessage(`Đã mô phỏng chặn IP ${targetIp}; thay đổi chỉ áp dụng trên dữ liệu mẫu.`)
-  }
-
-  // Đánh dấu đã xử lý sự cố
-  const handleResolveIncident = (incidentId) => {
-    setSecurityData((prev) => ({
-      ...prev,
-      incidentLogs: (Array.isArray(prev.incidentLogs) ? prev.incidentLogs : []).map((log) =>
-        log.id === incidentId ? { ...log, resolved: true } : log
-      ),
-    }))
-    setSelectedIncident(null)
-    setToastMessage(`Đã mô phỏng xử lý sự cố ${incidentId}; thay đổi chỉ áp dụng trên dữ liệu mẫu.`)
-  }
 
   const handleExport = () => {
     const rows = [
@@ -319,9 +188,7 @@ export default function AdminSecurityPage() {
     link.click()
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 0)
-    setToastMessage(isUsingMockData
-      ? 'Đã xuất báo cáo CSV từ dữ liệu mẫu và bộ lọc hiện tại.'
-      : 'Đã xuất báo cáo CSV với dữ liệu và bộ lọc hiện tại.')
+    setToastMessage('Đã xuất báo cáo CSV với dữ liệu và bộ lọc hiện tại.')
   }
 
   // Tính tổng bảng lỗi theo phân hệ
@@ -439,7 +306,7 @@ export default function AdminSecurityPage() {
             >
               Kiểm duyệt tin
             </Link>
-            
+
             <Link
               to="/admin/candidates"
               className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
@@ -463,10 +330,16 @@ export default function AdminSecurityPage() {
             </Link>
           </nav>
 
-          <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
-            <div className="text-xs font-bold text-cview-accent">12 tin quá hạn SLA</div>
-            <div className="mt-1 text-[11px] text-cview-dark/65">Chờ hơn 24 giờ, cần ưu tiên kiểm duyệt.</div>
-          </div>
+          {securityData.topCards.criticalErrors > 0 && (
+            <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
+              <div className="text-xs font-bold text-cview-accent">
+                {securityData.topCards.criticalErrors} lỗi nghiêm trọng
+              </div>
+              <div className="mt-1 text-[11px] text-cview-dark/65">
+                Phát hiện trong 30 ngày gần đây, cần kiểm tra nhật ký sự cố.
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="hidden text-xs text-cview-dark/50 lg:block">
@@ -488,7 +361,7 @@ export default function AdminSecurityPage() {
               <div className="mt-1 text-xs text-cview-dark/50">
                 {lastUpdated
                   ? `Tải dữ liệu lúc ${lastUpdated.toLocaleString('vi-VN')}`
-                  : `Cập nhật mẫu: ${securityData.header.lastUpdated}`}
+                  : 'Chưa có dữ liệu giám sát'}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -527,12 +400,6 @@ export default function AdminSecurityPage() {
           {errorMessage && (
             <div role="alert" className="mb-5 rounded-2xl border border-cview-accent/25 bg-cview-accent/5 p-4 text-sm font-semibold text-cview-dark">
               {errorMessage}
-            </div>
-          )}
-
-          {isUsingMockData && (
-            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-              Dữ liệu mẫu — thao tác chặn IP và xử lý sự cố chỉ mô phỏng trên trang này, không thay đổi hệ thống thật.
             </div>
           )}
 
@@ -607,13 +474,12 @@ export default function AdminSecurityPage() {
                 {securityData.sessionAndLogin.breakdown.map((item) => (
                   <div key={item.type} className="grid grid-cols-3 items-center">
                     <span
-                      className={`font-mono font-bold ${
-                        item.type === 'LOGIN_SUCCESS'
+                      className={`font-mono font-bold ${item.type === 'LOGIN_SUCCESS'
                           ? 'text-cview-primary'
                           : item.type === 'LOGIN_FAILED'
                             ? 'text-amber-700'
                             : 'text-cview-accent'
-                      }`}
+                        }`}
                     >
                       {getSecurityEventLabel(item.type)}
                     </span>
@@ -731,33 +597,31 @@ export default function AdminSecurityPage() {
               </div>
 
               <div className="space-y-3">
-                {securityData.suspiciousIps.map((item) => (
-                  <div
-                    key={item.ip}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cview-accent/15 bg-cview-accent/5 px-4 py-3 text-xs"
-                  >
-                    <div>
-                      <span className="font-mono font-bold text-cview-dark">{item.ip}</span>
-                      <span className="ml-2 text-[11px] text-cview-dark/50">· {item.lastAttempt}</span>
+                {securityData.suspiciousIps.length > 0 ? (
+                  securityData.suspiciousIps.map((item) => (
+                    <div
+                      key={item.ip}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cview-accent/15 bg-cview-accent/5 px-4 py-3 text-xs"
+                    >
+                      <div>
+                        <span className="font-mono font-bold text-cview-dark">{item.ip}</span>
+                        <span className="ml-2 text-[11px] text-cview-dark/50">· {item.lastAttempt}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-cview-accent">{item.failedCount} lần thất bại</span>
+                        {item.blocked && (
+                          <span className="rounded-lg bg-cview-dark px-2.5 py-1 text-[11px] font-bold text-white">
+                            Đã chặn
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-cview-accent">{item.failedCount} lần thất bại</span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleBlockIp(item.ip)}
-                        disabled={!isUsingMockData}
-                        title={isUsingMockData ? 'Chỉ mô phỏng trên dữ liệu mẫu' : 'API chặn IP chưa được tích hợp'}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                          item.blocked
-                            ? 'bg-cview-dark text-white'
-                            : 'bg-white text-cview-accent border border-cview-accent/25 hover:bg-cview-accent hover:text-white'
-                        }`}
-                      >
-                        {item.blocked ? 'Mô phỏng: đã chặn' : 'Mô phỏng chặn IP'}
-                      </button>
-                    </div>
+                  ))
+                ) : (
+                  <div className="rounded-xl border border-dashed border-cview-dark/15 p-5 text-center text-xs text-cview-dark/50">
+                    Không ghi nhận IP đăng nhập thất bại bất thường trong 24 giờ qua.
                   </div>
-                ))}
+                )}
               </div>
             </div>
 
@@ -765,24 +629,29 @@ export default function AdminSecurityPage() {
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
               <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Độ trễ theo đường dẫn API</h3>
               <div className="space-y-3">
-                {securityData.endpointLatencies.map((ep) => (
-                  <div
-                    key={`${ep.method}-${ep.path}`}
-                    className="flex items-center justify-between rounded-xl bg-cview-background px-4 py-3 text-xs"
-                  >
-                    <div className="font-mono font-semibold text-cview-dark">
-                      <span className="mr-2 font-bold text-cview-primary">{ep.method}</span>
-                      <span>{ep.path}</span>
-                    </div>
-                    <span
-                      className={`font-bold ${
-                        ep.ms >= 400 ? 'text-amber-700' : 'text-cview-primary'
-                      }`}
+                {securityData.endpointLatencies.length > 0 ? (
+                  securityData.endpointLatencies.map((ep) => (
+                    <div
+                      key={`${ep.method}-${ep.path}`}
+                      className="flex items-center justify-between rounded-xl bg-cview-background px-4 py-3 text-xs"
                     >
-                      {ep.ms} ms
-                    </span>
+                      <div className="font-mono font-semibold text-cview-dark">
+                        <span className="mr-2 font-bold text-cview-primary">{ep.method}</span>
+                        <span>{ep.path}</span>
+                      </div>
+                      <span
+                        className={`font-bold ${ep.ms >= 400 ? 'text-amber-700' : 'text-cview-primary'
+                          }`}
+                      >
+                        {ep.ms} ms
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="rounded-xl border border-dashed border-cview-dark/15 p-5 text-center text-xs text-cview-dark/50">
+                    Chưa có dữ liệu độ trễ API.
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </div>
@@ -801,20 +670,27 @@ export default function AdminSecurityPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cview-dark/5">
-                  {securityData.serviceErrors.map((row) => (
-                    <tr key={row.service} className="transition-colors hover:bg-cview-mint/20">
-                      <td className="py-3.5 px-4 font-mono font-bold text-cview-dark">{getServiceLabel(row.service)}</td>
-                      <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.warning}</td>
-                      <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.error}</td>
-                      <td
-                        className={`py-3.5 px-4 font-bold ${
-                          row.critical > 0 ? 'text-cview-accent' : 'text-cview-dark/50'
-                        }`}
-                      >
-                        {row.critical}
+                  {securityData.serviceErrors.length > 0 ? (
+                    securityData.serviceErrors.map((row) => (
+                      <tr key={row.service} className="transition-colors hover:bg-cview-mint/20">
+                        <td className="py-3.5 px-4 font-mono font-bold text-cview-dark">{getServiceLabel(row.service)}</td>
+                        <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.warning}</td>
+                        <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.error}</td>
+                        <td
+                          className={`py-3.5 px-4 font-bold ${row.critical > 0 ? 'text-cview-accent' : 'text-cview-dark/50'
+                            }`}
+                        >
+                          {row.critical}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4} className="py-6 text-center text-cview-dark/50">
+                        Chưa ghi nhận lỗi hệ thống nào trong 30 ngày gần đây.
                       </td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
                 <tfoot>
                   <tr className="bg-cview-mint/45 font-extrabold text-cview-dark">
@@ -897,13 +773,12 @@ export default function AdminSecurityPage() {
                     filteredIncidents.map((item) => (
                       <tr
                         key={item.id}
-                        className={`transition-colors ${
-                          item.resolved
+                        className={`transition-colors ${item.resolved
                             ? 'bg-cview-background/50 opacity-60'
                             : item.severity === 'CRITICAL'
                               ? 'bg-cview-accent/5 hover:bg-cview-accent/10'
                               : 'hover:bg-cview-mint/20'
-                        }`}
+                          }`}
                       >
                         <td className="py-3.5 px-3 font-medium text-cview-dark/75">
                           <div>{item.time}</div>
@@ -911,11 +786,10 @@ export default function AdminSecurityPage() {
                         </td>
                         <td className="py-3.5 px-3">
                           <span
-                            className={`font-extrabold ${
-                              item.severity === 'CRITICAL' || item.severity === 'ERROR'
+                            className={`font-extrabold ${item.severity === 'CRITICAL' || item.severity === 'ERROR'
                                 ? 'text-cview-accent'
                                 : 'text-amber-700'
-                            }`}
+                              }`}
                           >
                             {getIncidentSeverityLabel(item.severity)}
                           </span>
@@ -930,7 +804,7 @@ export default function AdminSecurityPage() {
                           <span>{item.message}</span>
                           {item.resolved && (
                             <span className="ml-2 rounded-full bg-cview-mint px-2 py-0.5 text-[10px] font-bold text-cview-primary">
-                              {isUsingMockData ? 'Đã mô phỏng' : 'Đã xử lý'}
+                              Đã xử lý
                             </span>
                           )}
                         </td>
@@ -962,8 +836,6 @@ export default function AdminSecurityPage() {
       <IncidentDetailModal
         incident={selectedIncident}
         onClose={() => setSelectedIncident(null)}
-        onResolve={isUsingMockData ? handleResolveIncident : undefined}
-        isUsingMockData={isUsingMockData}
       />
     </div>
   )

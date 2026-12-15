@@ -31,7 +31,6 @@ export default function RejectJobModal({
   job,
   onClose,
   onSubmit,
-  isUsingMockData = false,
   submittingId = null,
   errorMessage = '',
 }) {
@@ -43,7 +42,7 @@ export default function RejectJobModal({
   const company = job?.company || job?.company_name || 'Doanh nghiệp'
   const isSubmitting = Boolean(job && submittingId === jobId)
   const trimmedDetail = detailReason.trim()
-  const isDisabled = isUsingMockData || isSubmitting || !onSubmit
+  const isDisabled = isSubmitting || !onSubmit
   const selectedReasonGroup = REJECT_REASON_GROUPS.find((group) => group.value === reasonGroup)
 
   useEffect(() => {

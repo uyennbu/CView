@@ -1,67 +1,6 @@
-
 import { useMemo, useState } from 'react'
 import JobMatchCard from './JobMatchCard'
 import { JobDetailMatchModal } from './JobMatchModals'
-
-const sampleJobs = [
-  {
-    id: 1,
-    logo: 'X',
-    title: 'Fullstack Developer (NodeJS/PHP/Go) – E-Commerce',
-    company: 'XIPAT FLEXIBLE SOLUTIONS COMPANY LIMITED',
-    location: 'Hà Nội',
-    salary: 'Thỏa thuận',
-    experience: '5 năm',
-    education: 'Đại học trở lên',
-    match: 100,
-    category: 'Technology',
-    tags: ['python', 'sql', 'react', 'php', 'api'],
-    skillEvidence: [
-      { label: 'python', status: 'match' },
-      { label: 'sql', status: 'match' },
-      { label: 'react', status: 'partial' },
-      { label: 'php', status: 'partial' },
-      { label: 'api', status: 'missing' },
-    ],
-  },
-  {
-    id: 2,
-    logo: 'M',
-    title: 'Marketing Executive (Campaign Planning, Data)',
-    company: 'CÔNG TY TNHH MARKETING VIỆT NAM',
-    location: 'Hà Nội',
-    salary: 'Thỏa thuận',
-    experience: '2 năm',
-    education: 'Đại học trở lên',
-    match: 99.1,
-    category: 'Business',
-    tags: ['marketing', 'campaign', 'data', 'excel'],
-    skillEvidence: [
-      { label: 'marketing', status: 'match' },
-      { label: 'campaign', status: 'match' },
-      { label: 'data', status: 'match' },
-      { label: 'excel', status: 'partial' },
-    ],
-  },
-  {
-    id: 3,
-    logo: 'A',
-    title: 'Data Analyst',
-    company: 'ANALYTICS SOLUTIONS',
-    location: 'Hà Nội',
-    salary: '15–20 triệu/tháng',
-    experience: '1–3 năm',
-    education: 'Đại học',
-    match: 96,
-    category: 'Business',
-    tags: ['sql', 'power bi', 'excel'],
-    skillEvidence: [
-      { label: 'sql', status: 'match' },
-      { label: 'power bi', status: 'match' },
-      { label: 'excel', status: 'partial' },
-    ],
-  },
-]
 
 const categories = [
   'Tất cả',
@@ -70,17 +9,14 @@ const categories = [
   'Business',
 ]
 
-export default function MatchingJobs({
-  jobs = sampleJobs,
-  onViewDetails,
-}) {
+export default function MatchingJobs({ matchedResults = [], onViewDetails }) {
   const [activeCategory, setActiveCategory] = useState('Tất cả')
   const [selectedJobDetail, setSelectedJobDetail] = useState(null)
 
   // Đảm bảo dữ liệu đầu vào luôn là một mảng hợp lệ.
   const safeJobs = useMemo(
-    () => (Array.isArray(jobs) ? jobs.filter(Boolean) : []),
-    [jobs]
+    () => (Array.isArray(matchedResults) ? matchedResults.filter(Boolean) : []),
+    [matchedResults]
   )
 
   // Lọc công việc theo danh mục.
@@ -128,11 +64,10 @@ export default function MatchingJobs({
               type="button"
               onClick={() => setActiveCategory(category)}
               aria-pressed={active}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${
-                active
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${active
                   ? 'border-[#3478F6] bg-[#3478F6] text-white'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-[#3478F6]'
-              }`}
+                }`}
             >
               {category}
             </button>
@@ -168,11 +103,6 @@ export default function MatchingJobs({
           </div>
         )}
       </div>
-
-      {/* Ghi chú dữ liệu mẫu */}
-      <p className="mt-3 text-[10px] text-slate-400">
-        * Dữ liệu công việc hiển thị hiện là dữ liệu minh họa phục vụ kiểm thử giao diện.
-      </p>
 
       {/* Modal chi tiết công việc */}
       {!onViewDetails && (
