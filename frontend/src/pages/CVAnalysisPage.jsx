@@ -1,0 +1,114 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import CVUpload from '../components/CVUpload'
+import CVAnalysisOverview from '../components/analysis/CVAnalysisOverview'
+import { useAuth } from '../context/AuthContext'
+import { analyzeResume, uploadResume } from '../services/resumeService'
+
+export default function CVAnalysisPage() {
+  const { isAuthenticated } = useAuth()
+  const navigate = useNavigate()
+
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [analysisResult, setAnalysisResult] = useState(null)
+  const [uploadMeta, setUploadMeta] = useState(null)
+
+  const handleAnalyze = async (file) => {
+    if (!file || isLoading) return
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: '/cv-analysis' } })
+      return
+    }
+
+    setError('')
+    setIsLoading(true)
+    try {
+      const uploadRes = await uploadResume(file)
+      setUploadMeta(uploadRes)
+      const analyzeRes = await analyzeResume(uploadRes.resume.resume_id, { top_k: 20 })
+      setAnalysisResult(analyzeRes)
+    } catch (err) {
+      if (!err?.isSessionExpired) {
+        setError(err.message || 'Không thể phân tích CV. Vui lòng thử lại.')
+      }
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleReset = () => {
+    setAnalysisResult(null)
+    setUploadMeta(null)
+    setError('')
+  }
+
+  return (
+    <main className="relative w-full overflow-x-clip">
+      <div
+        className="
+          mx-auto w-full max-w-[1140px]
+          px-4 pb-6 pt-3
+          sm:px-6 sm:pb-8 sm:pt-4
+          lg:px-12 lg:pb-10 lg:pt-5
+        "
+      >
+        {!analysisResult ? (
+          <>
+            <section
+              className="
+                mx-auto mb-5 w-full max-w-2xl
+                text-center
+                sm:mb-6
+              "
+            >
+              <h1
+                className="
+                  break-words text-2xl font-extrabold
+                  uppercase leading-tight tracking-tight
+                  text-cview-dark
+                  sm:text-3xl
+                  md:text-4xl
+                "
+              >
+                Phân tích CV
+              </h1>
+
+              <p
+                className="
+                  mx-auto mt-2 max-w-xl
+                  text-xs leading-relaxed text-cview-dark
+                  sm:mt-2.5 sm:text-sm
+                  md:text-base
+                "
+              >
+                Phân tích độ phù hợp của CV với các công việc đang có,
+                gợi ý cách cải thiện CV, nâng cao cơ hội nghề nghiệp.
+              </p>
+            </section>
+
+            <section className="mx-auto w-full max-w-3xl">
+              <CVUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
+              {error && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-xs font-medium text-red-600 sm:text-sm"
+                >
+                  {error}
+                </p>
+              )}
+            </section>
+          </>
+        ) : (
+          <section className="w-full min-w-0">
+            <CVAnalysisOverview
+              analysisResult={analysisResult}
+              uploadMeta={uploadMeta}
+              onReset={handleReset}
+            />
+          </section>
+        )}
+      </div>
+    </main>
+  )
+}

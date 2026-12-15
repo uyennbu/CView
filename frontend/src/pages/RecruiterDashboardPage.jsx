@@ -1,0 +1,615 @@
+import { useState, useEffect, useCallback } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { apiRequest } from '../services/api'
+import logoCView from '../assets/logo-cview.png'
+import NotificationBell from '../components/NotificationBell'
+import RecruiterReachChart from '../components/RecruiterReachChart'
+
+export default function RecruiterDashboardPage() {
+  const { user, isAuthenticated, logout } = useAuth()
+  const navigate = useNavigate()
+
+  // Trạng thái kết nối CSDL thực tế
+  const [isDbConnected, setIsDbConnected] = useState(false)
+  const [loadingJobs, setLoadingJobs] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+
+  // Danh sách tin tuyển dụng từ CSDL
+  const [jobs, setJobs] = useState([])
+  const [totalDbCount, setTotalDbCount] = useState(0)
+  const [dbStats, setDbStats] = useState(null)
+
+  // Bộ lọc trạng thái ở bảng: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 3 // 3 tin mỗi trang 
+
+  // Modal chi tiết
+  const [selectedJob, setSelectedJob] = useState(null)
+
+  // 2. Hàm gọi API lấy danh sách tin tuyển dụng thực tế của Nhà tuyển dụng từ CSDL
+  const fetchMyJobsFromDb = useCallback(async () => {
+    setLoadingJobs(true)
+    setErrorMessage('')
+
+    try {
+      // Query param lọc theo trạng thái duyệt nếu người dùng chọn
+      const params = new URLSearchParams()
+      params.append('page', String(currentPage))
+      params.append('limit', String(itemsPerPage))
+      if (statusFilter !== 'ALL') {
+        params.append('approval_status', statusFilter)
+      }
+
+      const res = await apiRequest(`/jobs/my-jobs?${params.toString()}`)
+
+      // Đã kết nối thành công với Backend & DB
+      setIsDbConnected(true)
+
+      if (res && res.items) {
+        setTotalDbCount(res.total || 0)
+        const mapped = res.items.map((item) => ({
+          id: item.job_id,
+          title: item.title,
+          createdAt: item.created_at
+            ? new Date(item.created_at).toLocaleDateString('vi-VN')
+            : 'Mới đăng',
+          status: item.approval_status || 'PENDING',
+          statusLabel:
+            item.approval_status === 'APPROVED'
+              ? 'Đã duyệt'
+              : item.approval_status === 'REJECTED'
+                ? 'Từ chối'
+                : 'Chờ duyệt',
+          rejectionReason: item.rejection_reason || null,
+          domain: (item.domains && item.domains[0]?.domain_name) || 'Chưa phân loại',
+          salaryMin: item.salary_min || 0,
+          salaryMax: item.salary_max || 0,
+          city: (item.address && item.address.city) || 'Toàn quốc',
+          skills: (item.skills && item.skills.map((s) => s.skill_name)) || [],
+          description: item.job_description || '',
+          views: item.view_count || item.views || 0,
+        }))
+        setJobs(mapped)
+      }
+    } catch (err) {
+      setIsDbConnected(false)
+      setJobs([])
+      setTotalDbCount(0)
+      setErrorMessage(err?.message || 'Không thể tải danh sách tin tuyển dụng từ máy chủ.')
+    } finally {
+      setLoadingJobs(false)
+    }
+  }, [currentPage, statusFilter])
+
+  const fetchMyJobStats = useCallback(async () => {
+    try {
+      const firstPage = await apiRequest('/jobs/my-jobs?page=1&limit=100')
+      const pageCount = Math.ceil((firstPage.total || 0) / 100)
+      const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+          apiRequest(`/jobs/my-jobs?page=${index + 2}&limit=100`)
+        )
+      )
+      const allJobs = [firstPage, ...remainingPages].flatMap((page) => page.items || [])
+      const totalViews = allJobs.reduce(
+        (total, job) => total + (job.view_count || job.views || 0),
+        0
+      )
+
+      setDbStats({
+        total: firstPage.total || 0,
+        pending: allJobs.filter((job) => job.approval_status === 'PENDING').length,
+        avgViews: allJobs.length ? Math.round(totalViews / allJobs.length) : 0,
+      })
+    } catch (err) {
+      setDbStats(null)
+      console.warn('Lỗi tải thống kê tin tuyển dụng:', err)
+    }
+  }, [])
+
+  // Kích hoạt nạp dữ liệu khi đổi trang hoặc đổi bộ lọc trạng thái
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchMyJobsFromDb()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fetchMyJobsFromDb])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchMyJobStats()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fetchMyJobStats])
+
+  // Lắng nghe phím ESC để đóng Modal
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setSelectedJob(null)
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [])
+
+  // Khóa cuộn trang khi Modal chi tiết đang mở
+  useEffect(() => {
+    document.body.style.overflow = selectedJob ? "hidden" : "unset"
+    return () => {
+      document.body.style.overflow = "unset"
+    }
+  }, [selectedJob])
+
+  // Phân trang dữ liệu
+  const totalPages = Math.ceil((isDbConnected ? totalDbCount : jobs.length) / itemsPerPage) || 1
+  const startIndex = (currentPage - 1) * itemsPerPage
+  const currentJobs = isDbConnected ? jobs : jobs.slice(startIndex, startIndex + itemsPerPage)
+
+  // Tính toán số liệu thống kê THỰC TẾ từ danh sách tin
+  const dynamicTotalJobs = isDbConnected ? (dbStats?.total ?? 0) : 0
+  const dynamicPendingJobs = isDbConnected ? (dbStats?.pending ?? 0) : 0
+  const dynamicAvgViews = isDbConnected ? (dbStats?.avgViews ?? 0) : 0
+  const listTotalJobs = isDbConnected ? totalDbCount : 0
+
+  const recruiterName = user?.full_name || user?.username || 'Nhà tuyển dụng'
+  const currentMonthLabel = new Date().toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })
+
+  return (
+    <div className="min-h-screen bg-transparent text-[#1A241E] font-['Manrope',sans-serif]">
+      {/* =========================================================================
+          HEADER DÀNH RIÊNG CHO NHÀ TUYỂN DỤNG (ĐỒNG BỘ STYLE NAVBAR TRANG CHỦ)
+      ========================================================================= */}
+      <header className="relative z-50 w-full bg-transparent">
+        <nav
+          aria-label="Điều hướng Nhà tuyển dụng"
+          className="mx-auto flex max-w-[1200px] items-center justify-between px-6 py-3 md:px-10 lg:px-12"
+        >
+          {/* Logo CView */}
+          <Link to="/" aria-label="CView - Trang chủ" className="shrink-0">
+            <img
+              src={logoCView}
+              alt="CView"
+              className="w-[115px] h-auto object-contain"
+            />
+          </Link>
+
+          {/* Navigation Links */}
+          <div className="hidden md:flex items-center gap-8 lg:gap-10">
+            <Link
+              to="/"
+              className="relative py-1.5 font-semibold transition-colors whitespace-nowrap text-[15px] lg:text-[16px] text-[#1A241E] hover:text-[#4CAF50]"
+            >
+              Trang chủ
+            </Link>
+
+            <Link
+              to="/recruiter/dashboard"
+              aria-current="page"
+              className="relative py-1.5 font-semibold transition-colors whitespace-nowrap text-[15px] lg:text-[16px] text-[#1E5631]"
+            >
+              Tổng quan
+              <span className="absolute bottom-0 left-0 h-[3px] w-full rounded-full bg-[#4CAF50]" />
+            </Link>
+
+            <Link
+              to="/recruiter/post-job"
+              className="relative py-1.5 font-semibold transition-colors whitespace-nowrap text-[15px] lg:text-[16px] text-[#1A241E] hover:text-[#4CAF50]"
+            >
+              Đăng tuyển
+            </Link>
+          </div>
+
+          {/* Action Cluster: [Profile] | [Đăng xuất] */}
+          <div className="hidden md:flex items-center gap-2.5">
+              {/* Chuông thông báo */}
+              <NotificationBell />
+              {/* Thông tin tài khoản */}
+            <Link
+              to="/recruiter/dashboard"
+              className="flex items-center gap-2 rounded-full bg-[#E6FADD] px-3.5 py-1.5 border border-[#4CAF50]/30 shadow-sm transition hover:bg-[#d8f5cb]"
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E5631] text-xs font-bold text-white uppercase">
+                {recruiterName[0] || 'A'}
+              </div>
+              <div className="min-w-0 text-left">
+                <div className="truncate text-xs font-bold text-[#1E5631] leading-tight">
+                  {recruiterName}
+                </div>
+                <div className="text-[10px] text-gray-500 font-medium">
+                  RECRUITER
+                </div>
+              </div>
+            </Link>
+
+            {isAuthenticated ? (
+              <button
+                type="button"
+                onClick={() => {
+                  logout()
+                  navigate('/login')
+                }}
+                className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
+              >
+                Đăng xuất
+              </button>
+            ) : (
+              <Link
+                to="/recruiter/login"
+                className="rounded-lg border border-[#1E5631] px-3.5 py-1.5 text-xs font-semibold text-[#1A241E] transition-colors hover:bg-[#E6FADD]"
+              >
+                Đăng nhập
+              </Link>
+            )}
+          </div>
+        </nav>
+      </header>
+
+      {/* =========================================================================
+          NỘI DUNG CHÍNH
+      ========================================================================= */}
+      <main className="mx-auto max-w-[1120px] px-6 py-6 md:px-10 lg:px-12">
+        {/* =======================================================================
+           TỔNG QUAN TUYỂN DỤNG
+        ======================================================================= */}
+        <div>
+            {/* Tiêu đề & Chọn thời gian */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+              <div>
+                <h1 className="text-2xl lg:text-3xl font-extrabold text-[#1A241E] tracking-tight">
+                  Tổng quan tuyển dụng
+                </h1>
+                <p className="mt-1 text-sm text-gray-500">
+                  Chào {recruiterName.split(' ').slice(-1)[0] || 'bạn'}, cùng CView tìm kiếm những ứng viên phù hợp nhất.
+                </p>
+              </div>
+
+              {/* Tháng hiện tại */}
+              <div className="flex items-center gap-2 rounded-xl border border-gray-200/80 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs w-fit capitalize">
+                <svg className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span>{currentMonthLabel}</span>
+              </div>
+            </div>
+
+            {errorMessage && (
+              <div role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">
+                {errorMessage}
+              </div>
+            )}
+
+            {/* 3 Thẻ chỉ số KPI (Stat Cards - ĐỌC ĐỘNG TỪ CSDL) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+              {/* Card 1: Tổng tin đã đăng */}
+              <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                <div>
+                  <div className="text-xs font-semibold text-gray-500">Tổng tin đã đăng</div>
+                  <div className="mt-1.5 text-2xl sm:text-3xl font-extrabold text-[#1A241E]">{dynamicTotalJobs}</div>
+                  <div className="mt-1 text-xs text-gray-400">Tất cả tin tuyển dụng</div>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E6FADD] text-[#1E5631]">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                </div>
+              </div>
+
+              {/* Card 2: Tin đang chờ duyệt */}
+              <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                <div>
+                  <div className="text-xs font-semibold text-gray-500">Tin đang chờ duyệt</div>
+                  <div className="mt-1.5 text-2xl sm:text-3xl font-extrabold text-[#1A241E]">{dynamicPendingJobs}</div>
+                  <div className="mt-1 text-xs text-gray-400">Đang được CView xét duyệt</div>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-500">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+              </div>
+
+              {/* Card 3: Lượt xem trung bình */}
+              <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                <div>
+                  <div className="text-xs font-semibold text-gray-500">Lượt xem trung bình</div>
+                  <div className="mt-1.5 text-2xl sm:text-3xl font-extrabold text-[#1A241E]">{dynamicAvgViews}</div>
+                  <div className="mt-1 text-xs text-gray-400">Trên mỗi tin tuyển dụng</div>
+                </div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-500">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+            {/* BIỂU ĐỒ LƯỢT TIẾP CẬN */}
+            <div className="mb-8">
+              <RecruiterReachChart />
+            </div>
+
+            {/* Bảng Tin tuyển dụng của bạn (DỮ LIỆU TỪ POSTGRESQL) */}
+            <div className="rounded-2xl border border-gray-100 bg-white p-5 lg:p-6 shadow-sm mb-10">
+              {/* Header của Card Danh sách */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-100">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-lg lg:text-xl font-bold text-[#1A241E]">Tin tuyển dụng của bạn</h2>
+                    <span className="rounded-full bg-[#E6FADD] px-2.5 py-0.5 text-xs font-bold text-[#1E5631]">
+                      {listTotalJobs}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-gray-400">
+                    Theo dõi trạng thái và quản lý các tin tuyển dụng đã đăng trong CSDL.
+                  </p>
+                </div>
+
+                {/* Dropdown Lọc trạng thái (Gửi trực tiếp lên API CSDL) */}
+                <div className="relative">
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value)
+                      setCurrentPage(1)
+                    }}
+                    className="appearance-none rounded-xl border border-gray-200 bg-white px-4 py-2 pr-9 text-xs font-semibold text-gray-700 shadow-2xs hover:border-gray-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+                  >
+                    <option value="ALL">Tất cả trạng thái</option>
+                    <option value="PENDING">Chờ duyệt</option>
+                    <option value="APPROVED">Đã duyệt</option>
+                    <option value="REJECTED">Từ chối</option>
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-400">
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bảng dữ liệu */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="text-xs font-medium text-gray-400 border-b border-gray-100">
+                      <th className="py-4 font-normal">Tên công việc</th>
+                      <th className="py-4 font-normal">Ngày đăng</th>
+                      <th className="py-4 font-normal">Trạng thái</th>
+                      <th className="py-4 font-normal text-right">Hành động</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50 text-sm">
+                    {loadingJobs ? (
+                      <tr>
+                        <td colSpan={4} className="py-12 text-center text-gray-400 text-sm">
+                          <span className="inline-block animate-spin mr-2">🔄</span> Đang nạp dữ liệu từ PostgreSQL...
+                        </td>
+                      </tr>
+                    ) : currentJobs.length > 0 ? (
+                      currentJobs.map((item) => (
+                        <tr key={item.id} className="hover:bg-gray-50/50 transition-colors">
+                          {/* Tên công việc */}
+                          <td className="py-4 font-semibold text-[#1A241E]">
+                            <div>{item.title}</div>
+                            <div className="text-[11px] text-gray-400 font-normal">{item.domain} · {item.city}</div>
+                          </td>
+
+                          {/* Ngày đăng */}
+                          <td className="py-4 text-xs text-gray-500 font-medium">
+                            {item.createdAt}
+                          </td>
+
+                          {/* Trạng thái */}
+                          <td className="py-4">
+                            {item.status === 'PENDING' && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-medium text-[#B45309]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" />
+                                Chờ duyệt
+                              </span>
+                            )}
+                            {item.status === 'APPROVED' && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-medium text-[#15803D]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
+                                Đã duyệt
+                              </span>
+                            )}
+                            {item.status === 'REJECTED' && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3 py-1 text-xs font-medium text-[#B91C1C]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" />
+                                Từ chối
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Hành động */}
+                          <td className="py-4 text-right">
+                            <button
+                              onClick={() => setSelectedJob(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                            >
+                              <span>Xem chi tiết</span>
+                              <svg className="h-3 w-3 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                              </svg>
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className="py-12 text-center text-gray-400 text-sm">
+                          Không tìm thấy tin tuyển dụng nào trong CSDL phù hợp với bộ lọc.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Phân trang */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 mt-2 border-t border-gray-100 text-xs text-gray-500">
+                <div>
+                  Hiển thị {currentJobs.length} trong tổng số {listTotalJobs} tin tuyển dụng
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                  </button>
+
+                  {Array.from({ length: totalPages }).map((_, i) => (
+                    <button
+                      key={i + 1}
+                      onClick={() => setCurrentPage(i + 1)}
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold cursor-pointer transition ${
+                        currentPage === i + 1
+                          ? 'bg-[#059669] text-white shadow-xs'
+                          : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+
+                  <button
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+      </main>
+      {/* =========================================================================
+          MODAL XEM CHI TIẾT TIN TUYỂN DỤNG
+      ========================================================================= */}
+      {selectedJob && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
+            <div className="flex items-start justify-between pb-4 border-b border-gray-100">
+              <div>
+                <span className="text-xs text-gray-400 font-medium">Chi tiết bài đăng tuyển dụng</span>
+                <h3 className="text-lg font-bold text-[#1A241E] mt-0.5">{selectedJob.title}</h3>
+              </div>
+              <button
+                onClick={() => setSelectedJob(null)}
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition cursor-pointer"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="py-4 space-y-3.5 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-gray-500 text-xs">Trạng thái:</span>
+                <div>
+                  {selectedJob.status === 'PENDING' && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-0.5 text-xs font-semibold text-[#B45309]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" />
+                      Chờ duyệt
+                    </span>
+                  )}
+                  {selectedJob.status === 'APPROVED' && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-0.5 text-xs font-semibold text-[#15803D]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
+                      Đã duyệt
+                    </span>
+                  )}
+                  {selectedJob.status === 'REJECTED' && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3 py-0.5 text-xs font-semibold text-[#B91C1C]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" />
+                      Từ chối
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {selectedJob.rejectionReason && (
+                <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-100">
+                  <span className="font-bold">Lý do từ chối:</span> {selectedJob.rejectionReason}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between">
+                <span className="text-gray-500 text-xs">Ngành nghề:</span>
+                <span className="font-semibold text-gray-800">{selectedJob.domain}</span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-gray-500 text-xs">Mức lương:</span>
+                <span className="font-semibold text-[#059669]">
+                  {(selectedJob.salaryMin / 1000000).toLocaleString('vi-VN')} - {(selectedJob.salaryMax / 1000000).toLocaleString('vi-VN')} triệu VNĐ
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-gray-500 text-xs">Địa điểm:</span>
+                <span className="font-semibold text-gray-800">{selectedJob.city}</span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-gray-500 text-xs">Ngày đăng:</span>
+                <span className="font-semibold text-gray-800">{selectedJob.createdAt}</span>
+              </div>
+
+              <div>
+                <span className="block text-gray-500 text-xs mb-1.5">Kỹ năng yêu cầu:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedJob.skills.map((s) => (
+                    <span key={s} className="rounded-md bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-gray-500 text-xs mb-1">Mô tả công việc:</span>
+                <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100 leading-relaxed max-h-32 overflow-y-auto">
+                  {selectedJob.description}
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-gray-100 flex justify-end">
+              <button
+                onClick={() => setSelectedJob(null)}
+                className="rounded-xl bg-gray-100 px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-200 transition cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FOOTER */}
+      <footer className="mt-16 border-t border-gray-200/60 bg-transparent py-6 text-xs text-gray-500">
+        <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-3 px-6 lg:px-14">
+          <div>© 2026 CView. Kết nối nhân tài, kiến tạo tương lai.</div>
+          <div className="flex items-center gap-4">
+            <span className="hover:text-gray-600 cursor-pointer">Trung tâm hỗ trợ</span>
+            <span>·</span>
+            <span className="hover:text-gray-600 cursor-pointer">Chính sách bảo mật</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  )
+}
