@@ -1,34 +1,11 @@
-import { useMemo, useState } from 'react'
-
-const SAMPLE_NOTIFICATIONS = [
-  {
-    id: 'notice-1',
-    title: 'Tin tuyển dụng đã được duyệt',
-    message:
-      'Tin tuyển dụng “Frontend Developer (ReactJS)” đã được duyệt và hiện đã hiển thị trên CView.',
-    time: '10 phút trước',
-    read: false,
-    type: 'success',
-  },
-  {
-    id: 'notice-2',
-    title: 'Có ứng viên mới phù hợp',
-    message:
-      'Một hồ sơ ứng viên mới có kỹ năng phù hợp với vị trí bạn đang tuyển. Hãy truy cập trang quản lý tuyển dụng để xem thêm.',
-    time: '2 giờ trước',
-    read: false,
-    type: 'candidate',
-  },
-  {
-    id: 'notice-3',
-    title: 'Nhắc nhở cập nhật tin tuyển dụng',
-    message:
-      'Bạn nên kiểm tra lại mô tả và thông tin các tin tuyển dụng đang hoạt động để tăng khả năng tiếp cận ứng viên.',
-    time: 'Hôm qua',
-    read: true,
-    type: 'reminder',
-  },
-]
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../context/AuthContext'
+import {
+  deleteNotification,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../services/notificationService'
 
 const typeStyles = {
   success: 'bg-[#E6FADD] text-[#1E5631]',
@@ -36,37 +13,128 @@ const typeStyles = {
   reminder: 'bg-[#FFF3D9] text-[#9A7024]',
 }
 
+function formatTimeVi(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  return date.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function mapOtherType(notificationType) {
+  if (notificationType === 'JOB_APPROVAL_STATUS') return 'success'
+  if (notificationType === 'APPLICATION_UPDATE') return 'candidate'
+  return 'reminder'
+}
+
+function normalizeNotifications(res) {
+  const jobItems = (Array.isArray(res?.job_notifications) ? res.job_notifications : []).map((jn) => ({
+    id: `job-${jn.notification_id}`,
+    rawId: jn.notification_id,
+    apiType: 'JOB',
+    title: jn.title || 'Gợi ý việc làm mới',
+    message: jn.content || '',
+    time: formatTimeVi(jn.created_at),
+    createdAtMs: jn.created_at ? new Date(jn.created_at).getTime() : 0,
+    read: Boolean(jn.is_read),
+    type: 'candidate',
+  }))
+
+  const otherItems = (Array.isArray(res?.other_notifications) ? res.other_notifications : []).map((on) => ({
+    id: `other-${on.notification_id}`,
+    rawId: on.notification_id,
+    apiType: 'SYSTEM',
+    title: on.title || 'Thông báo hệ thống',
+    message: on.message || '',
+    time: formatTimeVi(on.created_at),
+    createdAtMs: on.created_at ? new Date(on.created_at).getTime() : 0,
+    read: Boolean(on.is_read),
+    type: mapOtherType(on.notification_type),
+  }))
+
+  return [...jobItems, ...otherItems].sort((a, b) => b.createdAtMs - a.createdAtMs)
+}
+
 export default function NotificationBell() {
+  const { isAuthenticated } = useAuth()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(null)
-  const [notifications, setNotifications] = useState(SAMPLE_NOTIFICATIONS)
+  const [notifications, setNotifications] = useState([])
+  const [loading, setLoading] = useState(false)
+
+  const fetchNotifications = useCallback(async () => {
+    if (!isAuthenticated) {
+      setNotifications([])
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await listNotifications({ page: 1, limit: 20 })
+      setNotifications(normalizeNotifications(res))
+    } catch {
+      // Giữ trạng thái hiện tại nếu tạm mất kết nối
+    } finally {
+      setLoading(false)
+    }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchNotifications()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fetchNotifications])
 
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,
     [notifications],
   )
 
-  const markRead = (id) => {
+  const markRead = async (target) => {
+    if (!target || target.read) return
     setNotifications((items) =>
       items.map((item) =>
-        item.id === id ? { ...item, read: true } : item,
+        item.id === target.id ? { ...item, read: true } : item,
       ),
     )
+    try {
+      await markNotificationRead(target.rawId, target.apiType)
+    } catch {
+      // Ignore transient error
+    }
+  }
+
+  const handleMarkAllRead = async () => {
+    if (!unreadCount) return
+    setNotifications((items) => items.map((item) => ({ ...item, read: true })))
+    try {
+      await markAllNotificationsRead()
+    } catch {
+      fetchNotifications()
+    }
   }
 
   const openDetail = (item) => {
-    markRead(item.id)
+    markRead(item)
     setSelected({ ...item, read: true })
     setOpen(false)
   }
 
-  const removeNotification = (id) => {
+  const removeNotification = async (target) => {
     setNotifications((items) =>
-      items.filter((item) => item.id !== id),
+      items.filter((item) => item.id !== target.id),
     )
-
-    if (selected?.id === id) {
+    if (selected?.id === target.id) {
       setSelected(null)
+    }
+    try {
+      await deleteNotification(target.rawId)
+    } catch {
+      fetchNotifications()
     }
   }
 
@@ -75,7 +143,11 @@ export default function NotificationBell() {
       {/* Nút chuông */}
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          const next = !open
+          setOpen(next)
+          if (next) fetchNotifications()
+        }}
         aria-label={`Thông báo${unreadCount ? `, ${unreadCount} chưa đọc` : ''}`}
         aria-expanded={open}
         className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#1E5631]/15 bg-white text-[#1E5631] shadow-sm transition hover:bg-[#E6FADD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4CAF50]"
@@ -128,11 +200,7 @@ export default function NotificationBell() {
               <button
                 type="button"
                 disabled={!unreadCount}
-                onClick={() =>
-                  setNotifications((items) =>
-                    items.map((item) => ({ ...item, read: true })),
-                  )
-                }
+                onClick={handleMarkAllRead}
                 className="text-[11px] font-bold text-[#1E5631] hover:underline disabled:cursor-default disabled:text-gray-300"
               >
                 Đánh dấu đã đọc
@@ -140,7 +208,11 @@ export default function NotificationBell() {
             </div>
 
             <div className="max-h-[410px] overflow-y-auto">
-              {notifications.length === 0 ? (
+              {loading && notifications.length === 0 ? (
+                <div className="px-5 py-12 text-center text-xs text-gray-400">
+                  Đang tải thông báo...
+                </div>
+              ) : notifications.length === 0 ? (
                 <div className="px-5 py-12 text-center">
                   <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#F4F8F1] text-[#1E5631]">
                     <svg
@@ -227,7 +299,7 @@ export default function NotificationBell() {
 
                     <button
                       type="button"
-                      onClick={() => removeNotification(item.id)}
+                      onClick={() => removeNotification(item)}
                       aria-label={`Xóa thông báo: ${item.title}`}
                       title="Xóa thông báo"
                       className="self-start rounded-lg p-1 text-gray-300 transition hover:bg-red-50 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
@@ -246,10 +318,6 @@ export default function NotificationBell() {
                   </div>
                 ))
               )}
-            </div>
-
-            <div className="border-t border-gray-100 bg-[#FEFFFA] px-4 py-2.5 text-center text-[10px] text-gray-400">
-              Bản xem trước giao diện · Dữ liệu mẫu
             </div>
           </section>
         </>
@@ -306,7 +374,7 @@ export default function NotificationBell() {
             <div className="mt-6 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => removeNotification(selected.id)}
+                onClick={() => removeNotification(selected)}
                 className="rounded-xl border border-red-100 px-4 py-2.5 text-xs font-bold text-red-500 hover:bg-red-50"
               >
                 Xóa thông báo

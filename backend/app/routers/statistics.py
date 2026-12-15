@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db  # Đổi đường dẫn import nếu file get_db nằm ở app.db.session
+from app.core.dependencies import bearer_scheme, require_roles
 from app.schemas.statistics import AdminSecurityOverviewResponse
 
 router = APIRouter(
@@ -28,10 +29,110 @@ def candidate_statistics(db: Session = Depends(get_db)):
     return {"summary": {}}
 
 
-@router.get("/recruiter")
-def recruiter_statistics(db: Session = Depends(get_db)):
-    """Thống kê độ phổ biến bài đăng, tiếp cận ứng viên và phân phối điểm matching trong UI Nhà tuyển dụng."""
-    return {"summary": {}}
+@router.get("/recruiter", dependencies=[Depends(bearer_scheme)])
+def recruiter_statistics(
+    token_payload: dict = Depends(require_roles("RECRUITER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Thống kê lượt tiếp cận bài đăng theo ngày/tuần/tháng cho Nhà tuyển dụng."""
+    account_id = str(token_payload.get("sub"))
+    recruiter_row = db.execute(
+        text("SELECT recruiter_id FROM recruiter_profiles WHERE account_id = :account_id"),
+        {"account_id": account_id},
+    ).mappings().first()
+
+    today = date.today()
+    day_keys = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    prev_day_start = today - timedelta(days=13)
+    prev_day_end = today - timedelta(days=7)
+
+    current_week_start = today - timedelta(days=today.weekday())
+    week_starts = [current_week_start - timedelta(weeks=offset) for offset in range(6, -1, -1)]
+
+    month_keys = []
+    cur_y, cur_m = today.year, today.month
+    for _ in range(6):
+        month_keys.append((cur_y, cur_m))
+        cur_m -= 1
+        if cur_m == 0:
+            cur_m = 12
+            cur_y -= 1
+    month_keys.reverse()
+
+    day_counts = {d: 0 for d in day_keys}
+    prev_7d_total = 0
+    week_counts = {w: 0 for w in week_starts}
+    month_counts = {m: 0 for m in month_keys}
+
+    if recruiter_row:
+        recruiter_id = str(recruiter_row["recruiter_id"])
+        rows = db.execute(
+            text("""
+                SELECT
+                    DATE(al.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS log_date,
+                    COUNT(*) AS cnt
+                FROM activity_logs al
+                JOIN job_posts jp
+                  ON al.target_entity = 'JOB_POST'
+                 AND al.target_id = CAST(jp.job_post_id AS VARCHAR)
+                WHERE jp.recruiter_id = :recruiter_id
+                  AND al.action_type IN ('VIEW_JOB', 'SAVE_JOB', 'APPLY_JOB')
+                  AND al.created_at >= NOW() - INTERVAL '190 days'
+                GROUP BY log_date
+            """),
+            {"recruiter_id": recruiter_id},
+        ).mappings().all()
+
+        for row in rows:
+            log_d = row["log_date"]
+            cnt = int(row["cnt"] or 0)
+            if log_d in day_counts:
+                day_counts[log_d] += cnt
+            if prev_day_start <= log_d <= prev_day_end:
+                prev_7d_total += cnt
+            w_start = log_d - timedelta(days=log_d.weekday())
+            if w_start in week_counts:
+                week_counts[w_start] += cnt
+            ym = (log_d.year, log_d.month)
+            if ym in month_counts:
+                month_counts[ym] += cnt
+
+    day_total = sum(day_counts.values())
+    if prev_7d_total > 0:
+        day_growth = round((day_total - prev_7d_total) * 100.0 / prev_7d_total, 1)
+    else:
+        day_growth = 100.0 if day_total > 0 else 0.0
+
+    week_total = sum(week_counts.values())
+    month_total = sum(month_counts.values())
+
+    return {
+        "summary": {
+            "reach": {
+                "Ngày": {
+                    "total": day_total,
+                    "growth_pct": day_growth,
+                    "range_label": f"{day_keys[0].strftime('%d/%m')} – {day_keys[-1].strftime('%d/%m/%Y')}",
+                    "dates": [d.strftime("%d/%m") for d in day_keys],
+                    "values": [day_counts[d] for d in day_keys],
+                },
+                "Tuần": {
+                    "total": week_total,
+                    "growth_pct": 0.0,
+                    "range_label": f"{week_starts[0].strftime('%d/%m')} – {today.strftime('%d/%m/%Y')}",
+                    "dates": [f"Tuần {w.strftime('%d/%m')}" for w in week_starts],
+                    "values": [week_counts[w] for w in week_starts],
+                },
+                "Tháng": {
+                    "total": month_total,
+                    "growth_pct": 0.0,
+                    "range_label": f"Tháng {month_keys[0][1]}/{month_keys[0][0]} – {month_keys[-1][1]}/{month_keys[-1][0]}",
+                    "dates": [f"T{m}/{y % 100:02d}" for (y, m) in month_keys],
+                    "values": [month_counts[ym] for ym in month_keys],
+                },
+            }
+        }
+    }
 
 
 @router.get("/admin")
