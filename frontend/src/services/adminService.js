@@ -18,3 +18,11 @@ export async function moderateJobPost(jobId, payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export async function getAdminModerationStats({ days = 30, sla_hours = 24 } = {}) {
+  const qs = new URLSearchParams();
+  if (days !== null && days !== undefined) qs.set('days', String(days));
+  if (sla_hours) qs.set('sla_hours', String(sla_hours));
+  const query = qs.toString();
+  return apiRequest(`/statistics/admin/moderation${query ? `?${query}` : ''}`);
+}
