@@ -14,3 +14,7 @@ export async function updateMyRecruiterProfile(payload) {
 export async function getMyRecruiterJobs({ page = 1, limit = 100 } = {}) {
   return apiRequest(`/jobs/my-jobs?page=${page}&limit=${limit}`);
 }
+
+export async function getRecruiterStatistics() {
+  return apiRequest('/statistics/recruiter');
+}
