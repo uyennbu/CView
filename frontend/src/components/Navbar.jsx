@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import logoCView from '../assets/logo-cview.png'
+import NotificationBell from './NotificationBell'
 
 const navItems = [
   { label: 'Trang chủ', path: '/' },
@@ -13,30 +14,35 @@ const recruiterNavItems = [
   { label: 'Trang chủ', path: '/' },
   { label: 'Tổng quan', path: '/recruiter/dashboard' },
   { label: 'Đăng tuyển', path: '/recruiter/post-job' },
+  { label: 'Tài khoản', path: '/recruiter/account' },
 ]
 
 export default function Navbar() {
   const { user, isAuthenticated, loading, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
+
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   // Ẩn Navbar chung khi đang ở trang Dashboard chuyên biệt của Nhà tuyển dụng
   if (
-    location.pathname === '/recruiter/dashboard'
-    || location.pathname.startsWith('/recruiter/dashboard/')
+    location.pathname === '/recruiter/dashboard' ||
+    location.pathname.startsWith('/recruiter/dashboard/')
   ) {
     return null
   }
 
   const isRecruiter = user?.roles?.includes('RECRUITER')
   const isAdmin = user?.roles?.includes('ADMIN')
+
   const accountPath = isAdmin
     ? '/admin/dashboard'
     : isRecruiter
-      ? '/recruiter/dashboard'
+      ? '/recruiter/account'
       : '/candidate/account'
-  const visibleNavItems = isAuthenticated && isRecruiter ? recruiterNavItems : navItems
+
+  const visibleNavItems =
+    isAuthenticated && isRecruiter ? recruiterNavItems : navItems
 
   const closeMenu = () => setIsMenuOpen(false)
 
@@ -49,9 +55,12 @@ export default function Navbar() {
   const renderNavLinks = (mobile = false) =>
     visibleNavItems.map((item) => {
       const targetPathname = item.path.split('?')[0]
-      const isActive = targetPathname === '/'
-        ? location.pathname === '/'
-        : location.pathname === targetPathname || location.pathname.startsWith(`${targetPathname}/`)
+
+      const isActive =
+        targetPathname === '/'
+          ? location.pathname === '/'
+          : location.pathname === targetPathname ||
+            location.pathname.startsWith(`${targetPathname}/`)
 
       return (
         <Link
@@ -61,7 +70,11 @@ export default function Navbar() {
           aria-current={isActive ? 'page' : undefined}
           className={`
             relative py-1.5 font-semibold transition-colors
-            ${mobile ? 'block w-full rounded-lg px-4 text-sm' : 'whitespace-nowrap text-[15px] lg:text-[16px]'}
+            ${
+              mobile
+                ? 'block w-full rounded-lg px-4 text-sm'
+                : 'whitespace-nowrap text-[15px] lg:text-[16px]'
+            }
             ${
               isActive
                 ? 'text-[#1E5631]'
@@ -108,22 +121,24 @@ export default function Navbar() {
           <Link
             to={accountPath}
             onClick={closeMenu}
-            className="flex items-center gap-2 rounded-full bg-[#E6FADD] px-3.5 py-1.5 border border-[#4CAF50]/30 shadow-sm transition hover:bg-[#d8f5cb]"
+            className="flex items-center gap-2 rounded-full border border-[#4CAF50]/30 bg-[#E6FADD] px-3.5 py-1.5 shadow-sm transition hover:bg-[#d8f5cb]"
           >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E5631] text-xs font-bold text-white uppercase">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E5631] text-xs font-bold uppercase text-white">
               {(user?.full_name || user?.username || 'U')[0]}
             </div>
+
             <div className="min-w-0 text-left">
-              <div className="truncate text-xs font-bold text-[#1E5631] leading-tight">
+              <div className="truncate text-xs font-bold leading-tight text-[#1E5631]">
                 {user?.full_name || user?.username}
               </div>
-              <div className="text-[10px] text-gray-500 font-medium">
+
+              <div className="text-[10px] font-medium text-gray-500">
                 {user?.roles?.join(', ') || 'Ứng viên'}
               </div>
             </div>
           </Link>
 
-          {/* Nút Đăng xuất */}
+          {/* Nút đăng xuất */}
           <button
             type="button"
             onClick={handleLogout}
@@ -146,12 +161,13 @@ export default function Navbar() {
           }
         `}
       >
-        {/* Khi chưa đăng nhập */}
         <Link
           to="/login"
           onClick={closeMenu}
           className={`rounded-xl border border-[#1E5631] font-semibold text-[#1A241E] transition-colors hover:bg-[#E6FADD] ${
-            mobile ? 'px-4 py-2.5 text-center text-sm' : 'px-4 py-2 text-[14px]'
+            mobile
+              ? 'px-4 py-2.5 text-center text-sm'
+              : 'px-4 py-2 text-[14px]'
           }`}
         >
           Đăng nhập
@@ -161,7 +177,9 @@ export default function Navbar() {
           to="/register"
           onClick={closeMenu}
           className={`rounded-xl bg-[#FF4B5C] font-semibold text-white transition-colors hover:bg-[#ed3d50] ${
-            mobile ? 'px-4 py-2.5 text-center text-sm' : 'px-4 py-2 text-[14px]'
+            mobile
+              ? 'px-4 py-2.5 text-center text-sm'
+              : 'px-4 py-2 text-[14px]'
           }`}
         >
           Đăng ký
@@ -171,7 +189,9 @@ export default function Navbar() {
           to="/recruiter/login"
           onClick={closeMenu}
           className={`rounded-xl bg-[#1A241E] font-semibold !text-white transition-colors hover:bg-[#1E5631] ${
-            mobile ? 'px-4 py-2.5 text-center text-sm' : 'px-4 py-2 text-[14px]'
+            mobile
+              ? 'px-4 py-2.5 text-center text-sm'
+              : 'px-4 py-2 text-[14px]'
           }`}
         >
           Tuyển dụng
@@ -196,21 +216,22 @@ export default function Navbar() {
           <img
             src={logoCView}
             alt="CView"
-            className="w-[115px] h-auto object-contain"
+            className="h-auto w-[115px] object-contain"
           />
         </Link>
 
-        {/* Navigation Items (Nằm ngang như cũ trên màn hình >= md) */}
-        <div className="hidden md:flex items-center gap-8 lg:gap-10">
+        {/* Navigation Items */}
+        <div className="hidden items-center gap-8 md:flex lg:gap-10">
           {renderNavLinks(false)}
         </div>
 
-        {/* Account Actions (Nằm ngang như cũ trên màn hình >= md) */}
-        <div className="hidden md:flex items-center gap-2.5">
+        {/* Account Actions */}
+        <div className="hidden items-center gap-2.5 md:flex">
+          {isAuthenticated && <NotificationBell />}
           {renderAccountActions(false)}
         </div>
 
-        {/* Nút Menu Hamburger (Chỉ hiện khi màn hình bị nhỏ < md) */}
+        {/* Nút Menu Hamburger */}
         <button
           type="button"
           onClick={() => setIsMenuOpen((prev) => !prev)}
@@ -264,7 +285,7 @@ export default function Navbar() {
         </button>
       </nav>
 
-      {/* Menu xổ xuống khi màn hình nhỏ (< md) */}
+      {/* Menu mobile */}
       <div
         id="mobile-navigation"
         className={`
@@ -275,19 +296,26 @@ export default function Navbar() {
           ${
             isMenuOpen
               ? 'visible translate-y-0 opacity-100'
-              : 'invisible -translate-y-2 opacity-0 pointer-events-none'
+              : 'invisible pointer-events-none -translate-y-2 opacity-0'
           }
         `}
       >
         <div className="mx-auto flex w-full max-w-[1366px] flex-col gap-2 px-6 pb-5 pt-3">
-          {/* Navigation Links */}
           <div className="flex flex-col gap-1">
             {renderNavLinks(true)}
           </div>
 
           <div className="my-2 border-t border-[#1E5631]/10" />
 
-          {/* Account Actions */}
+          {isAuthenticated && (
+            <div className="flex items-center gap-3 px-4 py-2">
+              <NotificationBell />
+              <span className="text-xs font-semibold text-gray-500">
+                Thông báo
+              </span>
+            </div>
+          )}
+
           {renderAccountActions(true)}
         </div>
       </div>

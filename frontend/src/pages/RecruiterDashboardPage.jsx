@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import logoCView from '../assets/logo-cview.png'
-
+import NotificationBell from '../components/NotificationBell'
+import RecruiterReachChart from '../components/RecruiterReachChart';
 // Dữ liệu mẫu dự phòng khi chưa đăng nhập hoặc Backend chưa chạy
 const SAMPLE_FALLBACK_JOBS = [
   {
@@ -247,6 +248,9 @@ export default function RecruiterDashboardPage() {
 
           {/* Action Cluster: [Profile] | [Đăng xuất] */}
           <div className="hidden md:flex items-center gap-2.5">
+              {/* Chuông thông báo */}
+              <NotificationBell />
+              {/* Thông tin tài khoản */}
             <Link
               to="/recruiter/dashboard"
               className="flex items-center gap-2 rounded-full bg-[#E6FADD] px-3.5 py-1.5 border border-[#4CAF50]/30 shadow-sm transition hover:bg-[#d8f5cb]"
@@ -362,6 +366,10 @@ export default function RecruiterDashboardPage() {
                   </svg>
                 </div>
               </div>
+            </div>
+            {/* BIỂU ĐỒ LƯỢT TIẾP CẬN */}
+            <div className="mb-8">
+              <RecruiterReachChart />
             </div>
 
             {/* Bảng Tin tuyển dụng của bạn (DỮ LIỆU TỪ POSTGRESQL) */}

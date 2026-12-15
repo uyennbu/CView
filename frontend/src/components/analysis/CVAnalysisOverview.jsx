@@ -1,272 +1,241 @@
 
-import plantDecoration from '../../assets/cv-analysis/plant-decoration.png'
-import cviewMascot from '../../assets/cv-analysis/cview-mascot.png'
 import MatchingJobs from './MatchingJobs'
 
-// Dữ liệu minh họa
-const strengths = [
-  'Trình bày CV rõ ràng, chuyên nghiệp',
-  'Có kinh nghiệm thực tế phù hợp với vị trí',
-  'Sử dụng các từ khóa chuyên ngành nổi bật',
-  'Thông tin học vấn và kỹ năng đầy đủ',
-  'Sử dụng tốt các công cụ chuyên môn',
+const defaultDetectedSkills = [
+  'bi', 'desktop', 'financial modeling', 'looker', 'microsoft',
+  'microsoft sql server', 'netsuite', 'numpy', 'oracle', 'python',
+  'sap erp', 'sql', 'sql server', 'tableau', 'vba',
 ]
 
-const improvements = [
-  'Chưa làm nổi bật thành tích cá nhân bằng số liệu cụ thể',
-  'Phần mô tả kinh nghiệm còn chung chung',
-  'Nên bổ sung chứng chỉ hoặc kỹ năng chuyên môn',
-  'Chưa thể hiện rõ định hướng phát triển bản thân',
+const defaultStrengths = [
+  'Nền tảng tài chính vững chắc kết hợp kỹ năng phân tích dữ liệu hiện đại, tạo lợi thế khi ứng tuyển các vị trí phân tích.',
+  'Kinh nghiệm thực tế giúp thể hiện khả năng vận dụng kiến thức và phối hợp trong môi trường làm việc.',
+  'CV có các kỹ năng chuyên môn và công cụ phù hợp với nhóm công việc mục tiêu.',
 ]
 
-// Vòng tròn điểm đánh giá
-function ScoreCircle({ score = 80 }) {
-  const radius = 39
-  const circumference = 2 * Math.PI * radius
-  const offset = circumference - (score / 100) * circumference
+const defaultWeaknesses = [
+  'Một số mục kinh nghiệm chưa thể hiện rõ kết quả bằng số liệu định lượng.',
+  'Kết quả học tập hoặc chứng chỉ chuyên môn cần được trình bày cụ thể hơn để tăng độ tin cậy.',
+  'Nội dung CV nên làm rõ cấp độ thành thạo và thời gian sử dụng các kỹ năng quan trọng.',
+]
+
+const defaultRecommendations = [
+  'Bổ sung chức danh công việc mong muốn ngay đầu CV và điều chỉnh nội dung theo từng vị trí ứng tuyển.',
+  'Hoàn thiện phần học vấn, chứng chỉ và các thành tích có thể kiểm chứng; ưu tiên thông tin liên quan trực tiếp đến vị trí mục tiêu.',
+  'Viết lại phần kinh nghiệm theo cấu trúc hành động – kết quả, bổ sung số liệu và công cụ đã sử dụng.',
+]
+
+// Đảm bảo dữ liệu luôn là mảng trước khi render
+const safeArray = (value, fallback = []) => {
+  return Array.isArray(value) ? value : fallback
+}
+
+// Tạo key ổn định cho từng nội dung
+const getItemKey = (item, index) => {
+  if (typeof item === 'string') {
+    return item
+  }
+
+  if (item && typeof item === 'object') {
+    return (
+      item.id ??
+      item.key ??
+      item.title ??
+      item.name ??
+      `insight-${index}`
+    )
+  }
+
+  return `insight-${index}`
+}
+
+function ScoreBadge({ score }) {
+  const numericScore = Number(score)
+  const displayScore = Number.isFinite(numericScore)
+    ? numericScore.toFixed(1)
+    : '—'
 
   return (
-    <div className="
-      relative flex h-28 w-28 shrink-0
-      items-center justify-center
-      sm:h-32 sm:w-32
-    ">
-      <svg
-        viewBox="0 0 100 100"
-        className="h-full w-full -rotate-90"
-        role="img"
-        aria-label={`Mức độ phù hợp ${score}%`}
-      >
-        <circle
-          cx="50"
-          cy="50"
-          r={radius}
-          fill="none"
-          stroke="#E6FADD"
-          strokeWidth="7"
-        />
+    <div className="flex h-[58px] w-[58px] shrink-0 flex-col items-center justify-center rounded-full bg-[#2875F0] text-white shadow-sm sm:h-[64px] sm:w-[64px]">
+      <span className="text-xl font-extrabold leading-none sm:text-2xl">
+        {displayScore}
+      </span>
 
-        <circle
-          cx="50"
-          cy="50"
-          r={radius}
-          fill="none"
-          stroke="#168B48"
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          className="transition-all duration-1000"
-        />
-      </svg>
-
-      <div className="absolute flex flex-col items-center">
-        <span className="
-          text-3xl font-extrabold text-cview-dark
-          sm:text-4xl
-        ">
-          {score}%
-        </span>
-
-        <span className="text-[9px] font-medium text-gray-500 sm:text-[10px]">
-          Mức độ phù hợp
-        </span>
-      </div>
+      <span className="mt-1 text-[8px] font-semibold uppercase tracking-wide">
+        Điểm phù hợp
+      </span>
     </div>
   )
 }
 
-// Khung đánh giá
-function EvaluationCard({ title, children, className = '' }) {
+function InsightPanel({ title, icon, items, tone }) {
+  const tones = {
+    positive: 'border-[#A7F3C0] bg-[#F0FCF4] text-[#168344]',
+    negative: 'border-[#FFC7C7] bg-[#FFF4F4] text-[#D93636]',
+    advice: 'border-[#FFE3A1] bg-[#FFFBED] text-[#B7791F]',
+  }
+
+  const marks = {
+    positive: '✓',
+    negative: '×',
+    advice: '→',
+  }
+
+  // Phòng vệ khi dữ liệu API trả về null hoặc không phải mảng
+  const safeItems = safeArray(items)
+
   return (
     <section
-      className={`
-        flex min-w-0 flex-col
-        rounded-2xl border border-[#C9E8B9]
-        bg-white/95 p-4 shadow-sm
-        sm:p-5
-        ${className}
-      `}
+      className={`min-w-0 rounded-lg border p-3 sm:p-4 ${
+        tones[tone] || tones.positive
+      }`}
     >
-      <h2 className="
-        mb-4 text-center text-sm font-extrabold
-        uppercase leading-snug text-cview-dark
-        sm:text-base
-      ">
+      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-extrabold sm:text-sm">
+        <span aria-hidden="true">{icon}</span>
         {title}
-      </h2>
+      </h3>
 
-      <div className="min-w-0 flex-1">
-        {children}
-      </div>
+      {safeItems.length > 0 ? (
+        <ul className="space-y-2">
+          {safeItems.map((item, index) => {
+            const content =
+              typeof item === 'string'
+                ? item
+                : item?.content ?? item?.description ?? item?.title ?? ''
+
+            return (
+              <li
+                key={getItemKey(item, index)}
+                className="flex min-w-0 items-start gap-2 text-[11px] leading-relaxed text-[#38443B] sm:text-xs"
+              >
+                <span
+                  className={`shrink-0 font-bold ${
+                    tone === 'positive'
+                      ? 'text-[#20A45A]'
+                      : tone === 'negative'
+                        ? 'text-[#E34C4C]'
+                        : 'text-[#D99A20]'
+                  }`}
+                >
+                  {marks[tone] || '•'}
+                </span>
+
+                <span>{content}</span>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="text-[11px] italic leading-relaxed text-gray-400 sm:text-xs">
+          Chưa có dữ liệu.
+        </p>
+      )}
     </section>
   )
 }
 
-// Danh sách điểm mạnh và điểm cần cải thiện
-function EvaluationList({ items, type }) {
-  const isPositive = type === 'positive'
+export default function CVAnalysisOverview({
+  score = 80.3,
+  education = '2 - Đại học / Cử nhân (Bachelor)',
+  experience = '4 năm',
+  suitableJobs = 13,
+
+  // Cho phép nhận dữ liệu thực tế từ API
+  detectedSkills = defaultDetectedSkills,
+  strengths = defaultStrengths,
+  weaknesses = defaultWeaknesses,
+  recommendations = defaultRecommendations,
+}) {
+  const safeSkills = safeArray(detectedSkills)
+  const safeStrengths = safeArray(strengths)
+  const safeWeaknesses = safeArray(weaknesses)
+  const safeRecommendations = safeArray(recommendations)
 
   return (
-    <ul className="space-y-3">
-      {items.map((item, index) => (
-        <li
-          key={index}
-          className="flex min-w-0 items-start gap-2.5"
-        >
-          <span
-            className={`
-              mt-0.5 flex h-5 w-5 shrink-0
-              items-center justify-center rounded-full
-              text-xs font-bold text-white
-              ${
-                isPositive
-                  ? 'bg-[#4CAF50]'
-                  : 'bg-[#FFB323]'
-              }
-            `}
-            aria-hidden="true"
-          >
-            {isPositive ? '✓' : '!'}
-          </span>
+    <div className="w-full min-w-0 space-y-5">
+      {/* Tổng quan CV */}
+      <section className="rounded-xl border border-[#E1E8EF] bg-white p-4 shadow-sm sm:p-5">
+        <header className="flex items-center justify-between gap-3 border-b border-[#E8EDF2] pb-3">
+          <div className="min-w-0">
+            <h1 className="text-sm font-extrabold text-[#1A241E] sm:text-base">
+              🎯 Đánh Giá Tổng Quan Hồ Sơ CV
+            </h1>
 
-          <span className="
-            min-w-0 break-words text-xs
-            leading-relaxed text-cview-dark
-            sm:text-[13px]
-          ">
-            {item}
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
-}
+            <p className="mt-1 text-[10px] leading-relaxed text-slate-500 sm:text-xs">
+              Học vấn: {education} | Kinh nghiệm: {experience} | Tìm thấy{' '}
+              {suitableJobs ?? 0} việc làm phù hợp
+            </p>
+          </div>
 
-export default function CVAnalysisOverview() {
-  return (
-    <section className="
-      relative mx-auto w-full max-w-[1200px]
-      min-w-0 overflow-hidden rounded-2xl
-      bg-gradient-to-br from-[#F5FDEB] via-white to-[#FFFCEB]
-      p-3
-      sm:p-5
-      lg:p-7
-    ">
-      {/* HEADER BANNER */}
-      <header className="
-        relative mb-5 flex min-h-[115px]
-        items-center justify-center
-        sm:mb-6 sm:min-h-[145px]
-        lg:min-h-[155px]
-      ">
-        {/* Background */}
-        <div className="
-          absolute inset-x-2 top-1/2
-          h-[72px] -translate-y-1/2
-          rounded-xl border border-[#BDE7A9]
-          bg-gradient-to-r from-[#E7F8D9]
-          via-[#F5FCEB] to-[#E7F8D9]
-          sm:inset-x-5 sm:h-[90px] sm:rounded-2xl
-        " />
+          <ScoreBadge score={score} />
+        </header>
 
-        {/* CView Mascot */}
-        <img
-          src={cviewMascot}
-          alt="Mascot CView"
-          className="
-            absolute bottom-0 left-0 z-20
-            h-[75px] w-auto max-w-[22%]
-            translate-y-0 object-contain object-bottom
-            sm:h-[115px] sm:max-w-none sm:-translate-y-3
-            lg:h-[140px] lg:-translate-y-5
-          "
-        />
-
-        {/* Main Heading */}
-        <div className="
-          relative z-10 mx-auto w-full
-          px-[52px] text-center
-          sm:px-[115px]
-          lg:px-[150px]
-        ">
-          <h1 className="
-            break-words text-sm font-extrabold
-            uppercase leading-tight text-cview-dark
-            sm:text-2xl
-            lg:text-3xl
-          ">
-            Kết quả phân tích CV
-          </h1>
-
-          <p className="
-            mx-auto mt-1 max-w-2xl
-            text-[9px] leading-relaxed text-gray-600
-            sm:mt-2 sm:text-[10px]
-            lg:text-xs
-          ">
-            CV của bạn đã được phân tích thành công!
-            <br className="hidden sm:block" />
-            Dưới đây là đánh giá chi tiết các công việc phù hợp dành cho bạn.
-          </p>
+        {/* Nhận xét tổng quan */}
+        <div className="mt-3 rounded-md border-l-[3px] border-[#3478F6] bg-[#EFF6FF] px-3 py-3 text-[11px] italic leading-relaxed text-[#365987] sm:px-4 sm:text-xs">
+          Đây là kết quả đánh giá mức độ tương thích giữa hồ sơ và nhóm vị trí tuyển dụng. CV có nền tảng chuyên môn cùng các kỹ năng liên quan; để tăng khả năng cạnh tranh, bạn nên làm rõ thành tựu, phạm vi công việc và kết quả đạt được bằng dữ liệu cụ thể.
         </div>
 
-        {/* Plant Decoration */}
-        <img
-          src={plantDecoration}
-          alt=""
-          aria-hidden="true"
-          className="
-            absolute bottom-0 right-0 z-20
-            h-[72px] w-auto max-w-[20%]
-            translate-y-0 object-contain object-bottom
-            sm:h-[110px] sm:max-w-none sm:-translate-y-2
-            lg:h-[140px] lg:-translate-y-3
-          "
-        />
-      </header>
+        {/* Kỹ năng */}
+        <section className="mt-4">
+          <h2 className="mb-2 text-xs font-extrabold text-[#27352B] sm:text-sm">
+            💡 Kỹ Năng Hệ Thống Nhận Diện Được Từ CV:
+          </h2>
 
-      {/* CV EVALUATION CARDS */}
-      <div className="
-        grid min-w-0 grid-cols-1 gap-3
-        md:grid-cols-2
-        xl:grid-cols-3
-        sm:gap-4
-      ">
-        {/* Average Score */}
-        <EvaluationCard
-          title="Điểm đánh giá trung bình"
-          className="items-center justify-center"
-        >
-          <div className="
-            flex min-h-[145px]
-            items-center justify-center
-          ">
-            <ScoreCircle score={80} />
-          </div>
-        </EvaluationCard>
+          {safeSkills.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {safeSkills.map((skill, index) => {
+                const skillName =
+                  typeof skill === 'string'
+                    ? skill
+                    : skill?.name ?? skill?.label ?? ''
 
-        {/* Strengths */}
-        <EvaluationCard title="Điểm mạnh">
-          <EvaluationList
-            items={strengths}
-            type="positive"
+                return (
+                  <span
+                    key={getItemKey(skill, index)}
+                    className="rounded border border-[#A7EBC1] bg-[#E9FFF1] px-2 py-1 text-[10px] font-medium text-[#26804B]"
+                  >
+                    {skillName}
+                  </span>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="text-xs italic text-gray-400">
+              Chưa nhận diện được kỹ năng từ CV.
+            </p>
+          )}
+        </section>
+
+        {/* Điểm mạnh và điểm yếu */}
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+          <InsightPanel
+            title="Điểm Mạnh Của CV"
+            icon="🌟"
+            items={safeStrengths}
+            tone="positive"
           />
-        </EvaluationCard>
 
-        {/* Improvements */}
-        <EvaluationCard title="Điểm cần cải thiện">
-          <EvaluationList
-            items={improvements}
-            type="improvement"
+          <InsightPanel
+            title="Điểm Yếu & Khoảng Trống"
+            icon="⚠️"
+            items={safeWeaknesses}
+            tone="negative"
           />
-        </EvaluationCard>
-      </div>
+        </div>
 
-      {/* MATCHING JOBS */}
-      <div className="mt-5 min-w-0 sm:mt-7">
-        <MatchingJobs />
-      </div>
-    </section>
+        {/* Lời khuyên */}
+        <div className="mt-3">
+          <InsightPanel
+            title="Lời Khuyên Cải Thiện Hồ Sơ & Lộ Trình Học Tập"
+            icon="🚀"
+            items={safeRecommendations}
+            tone="advice"
+          />
+        </div>
+      </section>
+
+      {/* Danh sách việc làm */}
+      <MatchingJobs />
+    </div>
   )
 }
