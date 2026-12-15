@@ -51,7 +51,7 @@ function normalizeSecurityData(data) {
 
   return {
     header: {
-      lastUpdated: header.lastUpdated ?? mockSecurityData.header.lastUpdated,
+      lastUpdated: header.lastUpdated ?? '',
     },
     topCards: {
       activeSessions: toFiniteNumber(topCards.activeSessions),
@@ -117,7 +117,6 @@ export default function AdminSecurityPage() {
   // const isAdmin = true
 
   const [securityData, setSecurityData] = useState(emptySecurityData)
-  const [isUsingMockData, setIsUsingMockData] = useState(false)
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
@@ -137,17 +136,15 @@ export default function AdminSecurityPage() {
     setLoadingData(true)
     setErrorMessage('')
     try {
-      const res = await apiRequest('/admin/security/overview')
+      const res = await apiRequest('/statistics/admin/security')
       if (isRecord(res) && isRecord(res.topCards)) {
         setSecurityData(normalizeSecurityData(res))
-        setIsUsingMockData(false)
         setLastUpdated(new Date())
       } else {
         throw new Error('Dữ liệu giám sát không hợp lệ.')
       }
     } catch (err) {
       setSecurityData(emptySecurityData)
-      setIsUsingMockData(false)
       setLastUpdated(null)
       setErrorMessage(err?.message || 'Không thể kết nối máy chủ giám sát.')
     } finally {
@@ -167,29 +164,6 @@ export default function AdminSecurityPage() {
     const timer = setTimeout(() => setToastMessage(''), 3500)
     return () => clearTimeout(timer)
   }, [toastMessage])
-
-  // Chặn / Mở chặn IP bất thường
-  const handleToggleBlockIp = (targetIp) => {
-    setSecurityData((prev) => ({
-      ...prev,
-      suspiciousIps: (Array.isArray(prev.suspiciousIps) ? prev.suspiciousIps : []).map((item) =>
-        item.ip === targetIp ? { ...item, blocked: !item.blocked } : item
-      ),
-    }))
-    setToastMessage(`Đã mô phỏng chặn IP ${targetIp}; thay đổi chỉ áp dụng trên dữ liệu mẫu.`)
-  }
-
-  // Đánh dấu đã xử lý sự cố
-  const handleResolveIncident = (incidentId) => {
-    setSecurityData((prev) => ({
-      ...prev,
-      incidentLogs: (Array.isArray(prev.incidentLogs) ? prev.incidentLogs : []).map((log) =>
-        log.id === incidentId ? { ...log, resolved: true } : log
-      ),
-    }))
-    setSelectedIncident(null)
-    setToastMessage(`Đã mô phỏng xử lý sự cố ${incidentId}; thay đổi chỉ áp dụng trên dữ liệu mẫu.`)
-  }
 
   const handleExport = () => {
     const rows = [
@@ -214,9 +188,7 @@ export default function AdminSecurityPage() {
     link.click()
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 0)
-    setToastMessage(isUsingMockData
-      ? 'Đã xuất báo cáo CSV từ dữ liệu mẫu và bộ lọc hiện tại.'
-      : 'Đã xuất báo cáo CSV với dữ liệu và bộ lọc hiện tại.')
+    setToastMessage('Đã xuất báo cáo CSV với dữ liệu và bộ lọc hiện tại.')
   }
 
   // Tính tổng bảng lỗi theo phân hệ
@@ -358,10 +330,16 @@ export default function AdminSecurityPage() {
             </Link>
           </nav>
 
-          <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
-            <div className="text-xs font-bold text-cview-accent">12 tin quá hạn SLA</div>
-            <div className="mt-1 text-[11px] text-cview-dark/65">Chờ hơn 24 giờ, cần ưu tiên kiểm duyệt.</div>
-          </div>
+          {securityData.topCards.criticalErrors > 0 && (
+            <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
+              <div className="text-xs font-bold text-cview-accent">
+                {securityData.topCards.criticalErrors} lỗi nghiêm trọng
+              </div>
+              <div className="mt-1 text-[11px] text-cview-dark/65">
+                Phát hiện trong 30 ngày gần đây, cần kiểm tra nhật ký sự cố.
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="hidden text-xs text-cview-dark/50 lg:block">
@@ -383,7 +361,7 @@ export default function AdminSecurityPage() {
               <div className="mt-1 text-xs text-cview-dark/50">
                 {lastUpdated
                   ? `Tải dữ liệu lúc ${lastUpdated.toLocaleString('vi-VN')}`
-                  : `Cập nhật mẫu: ${securityData.header.lastUpdated}`}
+                  : 'Chưa có dữ liệu giám sát'}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -422,12 +400,6 @@ export default function AdminSecurityPage() {
           {errorMessage && (
             <div role="alert" className="mb-5 rounded-2xl border border-cview-accent/25 bg-cview-accent/5 p-4 text-sm font-semibold text-cview-dark">
               {errorMessage}
-            </div>
-          )}
-
-          {isUsingMockData && (
-            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-              Dữ liệu mẫu — thao tác chặn IP và xử lý sự cố chỉ mô phỏng trên trang này, không thay đổi hệ thống thật.
             </div>
           )}
 
@@ -625,32 +597,31 @@ export default function AdminSecurityPage() {
               </div>
 
               <div className="space-y-3">
-                {securityData.suspiciousIps.map((item) => (
-                  <div
-                    key={item.ip}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cview-accent/15 bg-cview-accent/5 px-4 py-3 text-xs"
-                  >
-                    <div>
-                      <span className="font-mono font-bold text-cview-dark">{item.ip}</span>
-                      <span className="ml-2 text-[11px] text-cview-dark/50">· {item.lastAttempt}</span>
+                {securityData.suspiciousIps.length > 0 ? (
+                  securityData.suspiciousIps.map((item) => (
+                    <div
+                      key={item.ip}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cview-accent/15 bg-cview-accent/5 px-4 py-3 text-xs"
+                    >
+                      <div>
+                        <span className="font-mono font-bold text-cview-dark">{item.ip}</span>
+                        <span className="ml-2 text-[11px] text-cview-dark/50">· {item.lastAttempt}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-cview-accent">{item.failedCount} lần thất bại</span>
+                        {item.blocked && (
+                          <span className="rounded-lg bg-cview-dark px-2.5 py-1 text-[11px] font-bold text-white">
+                            Đã chặn
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-cview-accent">{item.failedCount} lần thất bại</span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleBlockIp(item.ip)}
-                        disabled={!isUsingMockData}
-                        title={isUsingMockData ? 'Chỉ mô phỏng trên dữ liệu mẫu' : 'API chặn IP chưa được tích hợp'}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${item.blocked
-                            ? 'bg-cview-dark text-white'
-                            : 'bg-white text-cview-accent border border-cview-accent/25 hover:bg-cview-accent hover:text-white'
-                          }`}
-                      >
-                        {item.blocked ? 'Mô phỏng: đã chặn' : 'Mô phỏng chặn IP'}
-                      </button>
-                    </div>
+                  ))
+                ) : (
+                  <div className="rounded-xl border border-dashed border-cview-dark/15 p-5 text-center text-xs text-cview-dark/50">
+                    Không ghi nhận IP đăng nhập thất bại bất thường trong 24 giờ qua.
                   </div>
-                ))}
+                )}
               </div>
             </div>
 
@@ -658,23 +629,29 @@ export default function AdminSecurityPage() {
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
               <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Độ trễ theo đường dẫn API</h3>
               <div className="space-y-3">
-                {securityData.endpointLatencies.map((ep) => (
-                  <div
-                    key={`${ep.method}-${ep.path}`}
-                    className="flex items-center justify-between rounded-xl bg-cview-background px-4 py-3 text-xs"
-                  >
-                    <div className="font-mono font-semibold text-cview-dark">
-                      <span className="mr-2 font-bold text-cview-primary">{ep.method}</span>
-                      <span>{ep.path}</span>
-                    </div>
-                    <span
-                      className={`font-bold ${ep.ms >= 400 ? 'text-amber-700' : 'text-cview-primary'
-                        }`}
+                {securityData.endpointLatencies.length > 0 ? (
+                  securityData.endpointLatencies.map((ep) => (
+                    <div
+                      key={`${ep.method}-${ep.path}`}
+                      className="flex items-center justify-between rounded-xl bg-cview-background px-4 py-3 text-xs"
                     >
-                      {ep.ms} ms
-                    </span>
+                      <div className="font-mono font-semibold text-cview-dark">
+                        <span className="mr-2 font-bold text-cview-primary">{ep.method}</span>
+                        <span>{ep.path}</span>
+                      </div>
+                      <span
+                        className={`font-bold ${ep.ms >= 400 ? 'text-amber-700' : 'text-cview-primary'
+                          }`}
+                      >
+                        {ep.ms} ms
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="rounded-xl border border-dashed border-cview-dark/15 p-5 text-center text-xs text-cview-dark/50">
+                    Chưa có dữ liệu độ trễ API.
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </div>
@@ -693,19 +670,27 @@ export default function AdminSecurityPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cview-dark/5">
-                  {securityData.serviceErrors.map((row) => (
-                    <tr key={row.service} className="transition-colors hover:bg-cview-mint/20">
-                      <td className="py-3.5 px-4 font-mono font-bold text-cview-dark">{getServiceLabel(row.service)}</td>
-                      <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.warning}</td>
-                      <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.error}</td>
-                      <td
-                        className={`py-3.5 px-4 font-bold ${row.critical > 0 ? 'text-cview-accent' : 'text-cview-dark/50'
-                          }`}
-                      >
-                        {row.critical}
+                  {securityData.serviceErrors.length > 0 ? (
+                    securityData.serviceErrors.map((row) => (
+                      <tr key={row.service} className="transition-colors hover:bg-cview-mint/20">
+                        <td className="py-3.5 px-4 font-mono font-bold text-cview-dark">{getServiceLabel(row.service)}</td>
+                        <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.warning}</td>
+                        <td className="py-3.5 px-4 font-semibold text-cview-dark">{row.error}</td>
+                        <td
+                          className={`py-3.5 px-4 font-bold ${row.critical > 0 ? 'text-cview-accent' : 'text-cview-dark/50'
+                            }`}
+                        >
+                          {row.critical}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4} className="py-6 text-center text-cview-dark/50">
+                        Chưa ghi nhận lỗi hệ thống nào trong 30 ngày gần đây.
                       </td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
                 <tfoot>
                   <tr className="bg-cview-mint/45 font-extrabold text-cview-dark">
@@ -819,7 +804,7 @@ export default function AdminSecurityPage() {
                           <span>{item.message}</span>
                           {item.resolved && (
                             <span className="ml-2 rounded-full bg-cview-mint px-2 py-0.5 text-[10px] font-bold text-cview-primary">
-                              {isUsingMockData ? 'Đã mô phỏng' : 'Đã xử lý'}
+                              Đã xử lý
                             </span>
                           )}
                         </td>
@@ -851,8 +836,6 @@ export default function AdminSecurityPage() {
       <IncidentDetailModal
         incident={selectedIncident}
         onClose={() => setSelectedIncident(null)}
-        onResolve={isUsingMockData ? handleResolveIncident : undefined}
-        isUsingMockData={isUsingMockData}
       />
     </div>
   )
