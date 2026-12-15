@@ -137,6 +137,7 @@ class JobPostResponse(BaseModel):
     recruiter_id: uuid.UUID
     company_id: uuid.UUID
     company_name: Optional[str] = None
+    company_verified: Optional[bool] = None
     title: str
     position: str
     job_description: str

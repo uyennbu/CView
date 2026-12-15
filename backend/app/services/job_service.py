@@ -54,12 +54,11 @@ def _format_job_post_response(post: JobPost, db: Session) -> JobPostResponse:
             address_response = AddressResponse.model_validate(addr)
 
     company_name: Optional[str] = None
-    if post.company:
-        company_name = post.company.name
-    elif post.company_id:
-        comp = db.get(Company, post.company_id)
-        if comp:
-            company_name = comp.name
+    company_verified: Optional[bool] = None
+    comp = post.company if post.company else (db.get(Company, post.company_id) if post.company_id else None)
+    if comp:
+        company_name = comp.name
+        company_verified = comp.verification_status == "VERIFIED"
 
     skills_data = [
         JobSkillResponse(
@@ -96,6 +95,7 @@ def _format_job_post_response(post: JobPost, db: Session) -> JobPostResponse:
         recruiter_id=post.recruiter_id,
         company_id=post.company_id,
         company_name=company_name,
+        company_verified=company_verified,
         title=post.title,
         position=post.position,
         job_description=post.job_description,
