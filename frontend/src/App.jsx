@@ -15,6 +15,9 @@ import AdminSecurityPage from './pages/AdminSecurityPage'
 import CandidateAccountPage from './pages/CandidateAccountPage'
 import CVAnalysisPage from './pages/CVAnalysisPage'
 import JobsPage from './pages/JobsPage'
+import RecruiterAccountPage from './pages/RecruiterAccountPage'
+import AdminCandidatesPage from './pages/AdminCandidatesPage'
+import AdminRecruitersPage from './pages/AdminRecruitersPage' 
 
 // ẩn Navbar khi vào URL /admin:
 function HeaderNavbar() {
@@ -35,15 +38,21 @@ function App() {
             <Route path="/cv-analysis" element={<CVAnalysisPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/candidate/account" element={<CandidateAccountPage />} />
+
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+
             <Route path="/recruiter/login" element={<RecruiterLoginPage />} />
             <Route path="/recruiter/register" element={<RecruiterRegisterPage />} />
             <Route path="/recruiter/dashboard" element={<RecruiterDashboardPage />} />
+            <Route path="/recruiter/account" element={<RecruiterAccountPage />} />
             <Route path="/recruiter/post-job" element={<RecruiterPostJobPage />} />
+
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
             <Route path="/admin/moderation" element={<AdminModerationPage />} />
             <Route path="/admin/security" element={<AdminSecurityPage />} />
+            <Route path="/admin/candidates" element={<AdminCandidatesPage />} />
+            <Route path="/admin/recruiters" element={<AdminRecruitersPage />} />
           </Routes>
         </div>
       </AuthProvider>

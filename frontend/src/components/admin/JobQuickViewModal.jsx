@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { getJobStatusLabel } from '../../utils/statusLabels'
 
 function renderBulletList(content, fallbackItems) {
   if (Array.isArray(content) && content.length > 0) {
@@ -106,7 +107,7 @@ export default function JobQuickViewModal({
             Gửi lúc {timeSent} · {job.slaText || 'Chưa có dữ liệu SLA'}
           </div>
           <div className="mt-1.5 font-bold text-amber-800">
-            Trạng thái tin: PENDING · Chưa hiển thị với ứng viên
+            Trạng thái tin: {getJobStatusLabel('PENDING')} · Chưa hiển thị với ứng viên
           </div>
         </div>
 
