@@ -20,8 +20,9 @@ WORKDIR /app
 # Sao chép file requirements.txt trước để tận dụng cơ chế Docker layer caching
 COPY requirements.txt .
 
-# Cài đặt các thư viện Python
-RUN pip install -r requirements.txt
+# Cài đặt PyTorch bản CPU-only trước (tách layer riêng + tăng timeout/retries để tránh rớt mạng)
+RUN pip install --default-timeout=300 --retries 10 torch --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --default-timeout=300 --retries 10 -r requirements.txt
 
 # Sao chép toàn bộ mã nguồn Backend vào thư mục làm việc
 COPY . .

@@ -1,92 +1,11 @@
 import { useState, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { apiRequest } from '../services/api'
+import { getAdminModerationStats } from '../services/adminService'
 import { useAuth } from '../context/AuthContext'
 import JobQuickViewModal from '../components/admin/JobQuickViewModal'
 import RejectJobModal from '../components/admin/RejectJobModal'
 import { getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
-
-// Dữ liệu giả lập cho trang Kiểm duyệt tin
-const mockModerationStats = {
-  header: { lastUpdated: '25/11/2026 - 10:30 (UTC+7)' },
-  topCards: {
-    pending: 48,
-    overdueSla: 12,
-    approvedMonth: 384,
-    rejectedMonth: 96,
-  },
-  decisionMonth: {
-    total: 480,
-    approvedPercent: 80,
-    approvedCount: 384,
-    rejectedPercent: 20,
-    rejectedCount: 96,
-  },
-  rejectReasons: [
-    { label: 'Nội dung JD chưa rõ ràng', count: 36, percent: 37.5 },
-    { label: 'Thông tin doanh nghiệp thiếu', count: 24, percent: 25.0 },
-    { label: 'Mức lương không hợp lệ', count: 20, percent: 20.8 },
-    { label: 'Nội dung trùng lặp / vi phạm', count: 16, percent: 16.7 },
-  ],
-  queueItems: [
-    {
-      id: 'FJ-1044',
-      created_at: '2026-11-23T06:30:00+07:00',
-      position: 'Sales Executive',
-      company: 'Bình Minh',
-      domain: 'Kinh doanh',
-      verified: true,
-      salary: '12–20 triệu',
-      timeSent: '23/11 - 06:30',
-      slaText: '52g · Quá SLA',
-      isOverdue: true,
-      description: 'Tìm kiếm khách hàng mới, tư vấn sản phẩm dịch vụ phần mềm doanh nghiệp...',
-      requirements: 'Kinh nghiệm từ 1 năm Sales B2B, giao tiếp tốt, chịu được áp lực doanh số.',
-    },
-    {
-      id: 'FJ-1046',
-      created_at: '2026-11-23T16:20:00+07:00',
-      position: 'Data Analyst',
-      company: 'Lá Digital',
-      domain: 'Công nghệ thông tin',
-      verified: true,
-      salary: '25–35 triệu',
-      timeSent: '23/11 - 16:20',
-      slaText: '42g 10p · Quá SLA',
-      isOverdue: true,
-      description: 'Phân tích dữ liệu hành vi người dùng, xây dựng Dashboard PowerBI/Metabase...',
-      requirements: 'Thành thạo SQL, Python (Pandas), có tư duy tư duy phân tích tốt.',
-    },
-    {
-      id: 'FJ-1048',
-      created_at: '2026-11-24T07:10:00+07:00',
-      position: 'Backend Engineer',
-      company: 'Nếp Commerce',
-      domain: 'Công nghệ thông tin',
-      verified: true,
-      salary: '32–45 triệu',
-      timeSent: '24/11 - 07:10',
-      slaText: '27g 20p · Quá SLA',
-      isOverdue: true,
-      description: 'Phát triển API FastAPI/PostgreSQL hệ thống E-commerce hiệu năng cao...',
-      requirements: '3+ năm kinh nghiệm Python/NodeJS, làm chủ SQL, Docker, Redis.',
-    },
-    {
-      id: 'FJ-031',
-      created_at: '2026-11-24T15:00:00+07:00',
-      position: 'UI/UX Designer',
-      company: 'Mây Studio',
-      domain: 'Thiết kế',
-      verified: false,
-      salary: '25–35 triệu',
-      timeSent: '24/11 - 15:00',
-      slaText: '19g 30p',
-      isOverdue: false,
-      description: 'Thiết kế Wireframe, Prototype ứng dụng Web/Mobile bằng Figma...',
-      requirements: 'Có Portfolio dự án Web/App thực tế, am hiểu Design System.',
-    },
-  ],
-}
 
 function getJobDomains(job) {
   if (!job || typeof job !== 'object') return []
@@ -134,10 +53,9 @@ export default function AdminModerationPage() {
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
   // const isAdmin = true
 
-  const stats = mockModerationStats
-  const [jobsList, setJobsList] = useState(mockModerationStats.queueItems)
-  const [totalPending, setTotalPending] = useState(mockModerationStats.topCards.pending)
-  const [isUsingMockData, setIsUsingMockData] = useState(true)
+  const [jobsList, setJobsList] = useState([])
+  const [totalPending, setTotalPending] = useState(0)
+  const [moderationStats, setModerationStats] = useState(null)
   const [loadingList, setLoadingList] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [submittingJobId, setSubmittingJobId] = useState(null)
@@ -181,33 +99,41 @@ export default function AdminModerationPage() {
     })
   const availableDomains = [...new Set(jobsList.flatMap(getJobDomains))].sort((a, b) => a.localeCompare(b, 'vi'))
 
-  // Tải danh sách từ API
+  // Tải danh sách và thống kê từ API
   const fetchPendingJobs = useCallback(async () => {
     if (!isAdmin) return
     setLoadingList(true)
     setErrorMessage('')
     setDateRangeAnchor(Date.now())
-    try {
-      const res = await apiRequest(`/jobs/moderation/pending?page=1&limit=100`)
-      if (!Array.isArray(res?.items)) {
-        throw new Error('Dữ liệu hàng đợi kiểm duyệt không hợp lệ.')
-      }
-      const items = res.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
-      const total = res.total == null ? Number.NaN : Number(res.total)
+    const daysParam = dateRange === 'ALL' ? null : Number(dateRange)
+    const [queueRes, statsRes] = await Promise.allSettled([
+      apiRequest('/jobs/moderation/pending?page=1&limit=100'),
+      getAdminModerationStats({ days: daysParam }),
+    ])
+
+    if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value?.items)) {
+      const items = queueRes.value.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      const total = queueRes.value.total == null ? Number.NaN : Number(queueRes.value.total)
       setJobsList(items)
       setTotalPending(Number.isFinite(total) && total >= 0 ? total : items.length)
-      setIsUsingMockData(false)
       setLastUpdated(new Date())
-    } catch {
-      setJobsList(mockModerationStats.queueItems)
-      setTotalPending(mockModerationStats.topCards.pending)
-      setIsUsingMockData(true)
+    } else {
+      setJobsList([])
+      setTotalPending(0)
       setLastUpdated(null)
-      setErrorMessage('Không thể tải hàng đợi kiểm duyệt. Đang hiển thị dữ liệu mẫu; hãy kết nối lại để sử dụng thao tác kiểm duyệt.')
-    } finally {
-      setLoadingList(false)
+      setErrorMessage(
+        queueRes.status === 'rejected'
+          ? queueRes.reason?.message || 'Không thể tải hàng đợi kiểm duyệt từ máy chủ.'
+          : 'Dữ liệu hàng đợi kiểm duyệt không hợp lệ.'
+      )
     }
-  }, [isAdmin])
+
+    if (statsRes.status === 'fulfilled' && statsRes.value) {
+      setModerationStats(statsRes.value)
+    }
+
+    setLoadingList(false)
+  }, [isAdmin, dateRange])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -247,7 +173,7 @@ export default function AdminModerationPage() {
 
   // Xử lý Duyệt tin
   const handleApprove = async (jobId) => {
-    if (isUsingMockData || loadingList || submittingJobId) return false
+    if (loadingList || submittingJobId) return false
     setSubmittingJobId(jobId)
     setErrorMessage('')
     try {
@@ -269,7 +195,7 @@ export default function AdminModerationPage() {
   // Xử lý Từ chối tin
   const handleRejectSubmit = async (jobId, rejectionReason) => {
     if (!rejectTarget || !jobId) return
-    if (isUsingMockData || loadingList || submittingJobId) return
+    if (loadingList || submittingJobId) return
     const targetId = jobId
     const finalReason = typeof rejectionReason === 'string' ? rejectionReason.trim() : ''
     if (!finalReason) {
@@ -374,10 +300,12 @@ export default function AdminModerationPage() {
             </Link>
           </nav>
 
-          <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
-            <div className="text-xs font-bold text-cview-accent">12 tin quá hạn SLA</div>
-            <div className="mt-1 text-[11px] text-cview-dark/65">Chờ hơn 24 giờ, cần ưu tiên kiểm duyệt.</div>
-          </div>
+          {overdueCount > 0 && (
+            <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
+              <div className="text-xs font-bold text-cview-accent">{overdueCount} tin quá hạn SLA</div>
+              <div className="mt-1 text-[11px] text-cview-dark/65">Chờ hơn 24 giờ, cần ưu tiên kiểm duyệt.</div>
+            </div>
+          )}
         </div>
 
         <div className="hidden text-xs text-cview-dark/50 lg:block">
@@ -400,7 +328,7 @@ export default function AdminModerationPage() {
               <div className="mt-1 text-xs text-cview-dark/50">
                 {lastUpdated
                   ? `Tải dữ liệu lúc ${lastUpdated.toLocaleString('vi-VN')}`
-                  : `Cập nhật mẫu: ${stats.header.lastUpdated}`}
+                  : 'Chưa có dữ liệu hàng đợi'}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -451,72 +379,91 @@ export default function AdminModerationPage() {
             </div>
           )}
 
-          {isUsingMockData && (
-            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-              Dữ liệu mẫu — thao tác kiểm duyệt chỉ khả dụng khi kết nối được API.
-            </div>
-          )}
-
           {/* 1. KHỐI 4 STAT CARDS TRÊN CÙNG */}
           <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin {getJobStatusLabel('PENDING').toLowerCase()}</div>
-              <div className="text-3xl font-extrabold text-cview-dark">{totalPending.toLocaleString('vi-VN')}</div>
+              <div className="text-3xl font-extrabold text-cview-dark">
+                {Number(moderationStats?.topCards?.pending ?? totalPending).toLocaleString('vi-VN')}
+              </div>
             </div>
             <div className="rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-accent">Quá SLA trong danh sách</div>
-              <div className="text-3xl font-extrabold text-cview-accent">{overdueCount}</div>
-              {!isUsingMockData && (
-                <div className="mt-1 text-[10px] text-cview-dark/50">Trong {dateFilteredJobs.length} tin đã tải</div>
-              )}
+              <div className="mb-2 text-xs font-semibold text-cview-accent">Quá SLA (&gt; 24 giờ)</div>
+              <div className="text-3xl font-extrabold text-cview-accent">
+                {Number(moderationStats?.topCards?.overdueSla ?? overdueCount).toLocaleString('vi-VN')}
+              </div>
+              <div className="mt-1 text-[10px] text-cview-dark/50">Trong {dateFilteredJobs.length} tin đang lọc</div>
             </div>
             <div className="rounded-2xl border border-cview-primary/15 bg-cview-mint/40 p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-primary">Đã duyệt trong tháng</div>
+              <div className="mb-2 text-xs font-semibold text-cview-primary">Đã duyệt trong kỳ</div>
               <div className="text-3xl font-extrabold text-cview-primary">
-                {isUsingMockData ? stats.topCards.approvedMonth : '—'}
+                {moderationStats?.topCards
+                  ? Number(moderationStats.topCards.approvedCount ?? 0).toLocaleString('vi-VN')
+                  : '—'}
               </div>
-              {!isUsingMockData && <div className="mt-1 text-[10px] text-cview-dark/50">API chưa cung cấp thống kê lịch sử</div>}
+              <div className="mt-1 text-[10px] text-cview-dark/50">
+                {dateRange === 'ALL' ? 'Toàn thời gian' : `${dateRange} ngày gần nhất`}
+              </div>
             </div>
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Từ chối trong tháng</div>
+              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Từ chối trong kỳ</div>
               <div className="text-3xl font-extrabold text-cview-dark">
-                {isUsingMockData ? stats.topCards.rejectedMonth : '—'}
+                {moderationStats?.topCards
+                  ? Number(moderationStats.topCards.rejectedCount ?? 0).toLocaleString('vi-VN')
+                  : '—'}
               </div>
-              {!isUsingMockData && <div className="mt-1 text-[10px] text-cview-dark/50">API chưa cung cấp thống kê lịch sử</div>}
+              <div className="mt-1 text-[10px] text-cview-dark/50">
+                {dateRange === 'ALL' ? 'Toàn thời gian' : `${dateRange} ngày gần nhất`}
+              </div>
             </div>
           </div>
 
           {/* 2. KHỐI BIỂU ĐỒ GIỮA (QUYẾT ĐỊNH & TOP LÝ DO TỪ CHỐI) */}
           <div className="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
-            
-            {/* Thẻ Quyết định kiểm duyệt trong tháng */}
+            {/* Thẻ Quyết định kiểm duyệt trong kỳ */}
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
-              <h3 className="mb-1 text-base font-extrabold text-cview-dark">Quyết định kiểm duyệt trong tháng</h3>
-              {isUsingMockData ? (
+              <h3 className="mb-1 text-base font-extrabold text-cview-dark">Quyết định kiểm duyệt</h3>
+              {moderationStats?.decisionSummary ? (
                 <>
-                  <p className="mb-6 text-xs text-cview-dark/50">01–25/11/2026 · {stats.decisionMonth.total} tin đã có quyết định · dữ liệu mẫu</p>
+                  <p className="mb-6 text-xs text-cview-dark/50">
+                    {dateRange === 'ALL' ? 'Toàn thời gian' : `${dateRange} ngày gần nhất`} · {Number(moderationStats.decisionSummary.total ?? 0).toLocaleString('vi-VN')} tin đã có quyết định
+                  </p>
                   <div className="mb-4 flex items-baseline justify-between">
                     <div>
-                      <span className="text-3xl font-extrabold text-cview-primary">{stats.decisionMonth.approvedPercent}%</span>
-                      <div className="text-xs font-semibold text-cview-dark/60">{stats.decisionMonth.approvedCount} tin {getJobStatusLabel('APPROVED').toLowerCase()}</div>
+                      <span className="text-3xl font-extrabold text-cview-primary">
+                        {moderationStats.decisionSummary.approvedPercent ?? 0}%
+                      </span>
+                      <div className="text-xs font-semibold text-cview-dark/60">
+                        {moderationStats.decisionSummary.approvedCount ?? 0} tin {getJobStatusLabel('APPROVED').toLowerCase()}
+                      </div>
                     </div>
                     <div className="text-right">
-                      <span className="text-3xl font-extrabold text-cview-accent">{stats.decisionMonth.rejectedPercent}%</span>
-                      <div className="text-xs font-semibold text-cview-dark/60">{stats.decisionMonth.rejectedCount} tin {getJobStatusLabel('REJECTED').toLowerCase()}</div>
+                      <span className="text-3xl font-extrabold text-cview-accent">
+                        {moderationStats.decisionSummary.rejectedPercent ?? 0}%
+                      </span>
+                      <div className="text-xs font-semibold text-cview-dark/60">
+                        {moderationStats.decisionSummary.rejectedCount ?? 0} tin {getJobStatusLabel('REJECTED').toLowerCase()}
+                      </div>
                     </div>
                   </div>
                   <div
                     role="img"
-                    aria-label={`${stats.decisionMonth.approvedPercent}% đã duyệt, ${stats.decisionMonth.rejectedPercent}% bị từ chối`}
+                    aria-label={`${moderationStats.decisionSummary.approvedPercent ?? 0}% đã duyệt, ${moderationStats.decisionSummary.rejectedPercent ?? 0}% bị từ chối`}
                     className="flex h-4 w-full overflow-hidden rounded-full bg-cview-dark/10"
                   >
-                    <div className="h-full bg-cview-primary transition-all duration-500" style={{ width: `${stats.decisionMonth.approvedPercent}%` }}></div>
-                    <div className="h-full bg-cview-accent/60 transition-all duration-500" style={{ width: `${stats.decisionMonth.rejectedPercent}%` }}></div>
+                    <div
+                      className="h-full bg-cview-primary transition-all duration-500"
+                      style={{ width: `${moderationStats.decisionSummary.approvedPercent ?? 0}%` }}
+                    />
+                    <div
+                      className="h-full bg-cview-accent/60 transition-all duration-500"
+                      style={{ width: `${moderationStats.decisionSummary.rejectedPercent ?? 0}%` }}
+                    />
                   </div>
                 </>
               ) : (
                 <p className="mt-6 rounded-xl bg-cview-background p-4 text-sm text-cview-dark/60">
-                  Chưa có API thống kê quyết định kiểm duyệt theo thời gian.
+                  Chưa có dữ liệu quyết định kiểm duyệt.
                 </p>
               )}
             </div>
@@ -524,29 +471,28 @@ export default function AdminModerationPage() {
             {/* Thẻ Top lý do từ chối */}
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
               <h3 className="mb-1 text-base font-extrabold text-cview-dark">Top lý do từ chối</h3>
-              {isUsingMockData ? (
+              {Array.isArray(moderationStats?.rejectReasons) && moderationStats.rejectReasons.length > 0 ? (
                 <div className="mt-4 space-y-3">
-                  {(Array.isArray(stats.rejectReasons)
-                    ? stats.rejectReasons.filter((item) => item && typeof item === 'object')
-                    : []).map((item, index) => (
+                  {moderationStats.rejectReasons.map((item, index) => (
                     <div key={item.label ?? index}>
                       <div className="mb-1 flex justify-between text-xs">
-                    <span className="font-semibold text-cview-dark/80">{item.label ?? '—'}</span>
-                    <span className="font-bold text-cview-dark/50">{item.count ?? 0} tin ({item.percent ?? 0}%)</span>
+                        <span className="font-semibold text-cview-dark/80">{item.label ?? '—'}</span>
+                        <span className="font-bold text-cview-dark/50">
+                          {item.count ?? 0} tin ({item.percent ?? 0}%)
+                        </span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                        <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent ?? 0}%` }}></div>
+                        <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent ?? 0}%` }} />
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p className="mt-4 rounded-xl bg-cview-background p-4 text-sm text-cview-dark/60">
-                  Chưa có API thống kê lý do từ chối.
+                  Chưa có tin tuyển dụng bị từ chối trong khoảng thời gian này.
                 </p>
               )}
             </div>
-
           </div>
 
           {/* 3. KHỐI HÀNG ĐỢI KIỂM DUYỆT TUYỂN DỤNG */}
@@ -600,7 +546,7 @@ export default function AdminModerationPage() {
             {/* Bảng danh sách bài đăng */}
             <p className="mb-3 text-xs text-cview-dark/50">
               Hiển thị {filteredJobs.length} tin phù hợp trong {dateFilteredJobs.length} tin thuộc khoảng thời gian đã chọn.
-              {!isUsingMockData && totalPending > jobsList.length && ` Đang tải tối đa ${jobsList.length} tin mới nhất trên tổng ${totalPending}.`}
+              {totalPending > jobsList.length && ` Đang tải tối đa ${jobsList.length} tin mới nhất trên tổng ${totalPending}.`}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[750px] text-left text-xs">
@@ -631,10 +577,10 @@ export default function AdminModerationPage() {
                           </td>
                           <td className="py-3.5 px-3">
                             <div className="font-semibold">{job.company || job.company_name || 'Doanh nghiệp'}</div>
-                            <div className={`text-[10px] ${job.verified === true ? 'font-semibold text-cview-primary' : 'text-amber-700'}`}>
-                              {job.verified === true
+                            <div className={`text-[10px] ${job.verified === true || job.company_verified === true ? 'font-semibold text-cview-primary' : 'text-amber-700'}`}>
+                              {job.verified === true || job.company_verified === true
                                 ? '✓ MST đã xác thực'
-                                : job.verified === false
+                                : job.verified === false || job.company_verified === false
                                   ? 'MST chưa xác thực'
                                   : 'Chưa có dữ liệu xác thực'}
                             </div>
@@ -659,7 +605,7 @@ export default function AdminModerationPage() {
                               {/* Nút Duyệt */}
                               <button
                                 type="button"
-                                disabled={isUsingMockData || loadingList || submittingJobId !== null}
+                                disabled={loadingList || submittingJobId !== null}
                                 onClick={() => handleApprove(jobId)}
                                 className="rounded-lg bg-cview-mint px-3 py-1.5 text-[11px] font-bold text-cview-primary hover:bg-cview-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
                               >
@@ -668,7 +614,7 @@ export default function AdminModerationPage() {
                               {/* Nút Từ chối */}
                               <button
                                 type="button"
-                                disabled={isUsingMockData || loadingList || submittingJobId !== null}
+                                disabled={loadingList || submittingJobId !== null}
                                 onClick={() => {
                                   setRejectTarget(job)
                                   setErrorMessage('')
@@ -709,7 +655,6 @@ export default function AdminModerationPage() {
             setRejectTarget(job)
             setErrorMessage('')
           }}
-          isUsingMockData={isUsingMockData}
           submittingId={submittingJobId}
           errorMessage={errorMessage}
         />
@@ -723,7 +668,6 @@ export default function AdminModerationPage() {
             setErrorMessage('')
           }}
           onSubmit={handleRejectSubmit}
-          isUsingMockData={isUsingMockData}
           submittingId={submittingJobId}
           errorMessage={errorMessage}
         />

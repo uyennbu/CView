@@ -6,112 +6,30 @@ import RecruiterDetailModal from '../components/admin/RecruiterDetailModal'
 import AccountStatusModal from '../components/admin/AccountStatusModal'
 import { getAccountStatusLabel, getRecruiterVerificationStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
-const mockRecruitersData = [
-  {
-    id: 'NTD-308',
-    joinedAt: '2026-11-24T07:10:00',
-    companyName: 'Công ty TNHH Mây Studio',
-    taxCode: '0317894512',
-    mstStatus: 'PENDING',
-    contactName: 'Trần Hoàng Nam',
-    contactRole: 'Trưởng phòng Nhân sự',
-    email: 'hr@maystudio.vn',
-    phone: '028 3899 1122',
-    address: 'Quận 1, TP. Hồ Chí Minh',
-    approvedJobs: 2,
-    pendingJobs: 1,
-    rejectedJobs: 0,
-    status: 'ACTIVE',
-    lockReason: '',
-    recentJobs: [
-      { id: 'FJ-031', title: 'UI/UX Designer', salary: '25–35 triệu', status: 'PENDING', postedAt: '24/11/2026' },
-      { id: 'FJ-019', title: 'Product Designer', salary: '28–40 triệu', status: 'APPROVED', postedAt: '10/11/2026' },
-    ],
-  },
-  {
-    id: 'NTD-307',
-    joinedAt: '2026-11-23T16:20:00',
-    companyName: 'Công ty CP Công nghệ Bình Minh',
-    taxCode: '0109823411',
-    mstStatus: 'VERIFIED',
-    contactName: 'Lê Thu Hà',
-    contactRole: 'Talent Acquisition Lead',
-    email: 'tuyendung@binhminhtech.vn',
-    phone: '024 7300 8899',
-    address: 'Cầu Giấy, Hà Nội',
-    approvedJobs: 8,
-    pendingJobs: 1,
-    rejectedJobs: 1,
-    status: 'ACTIVE',
-    lockReason: '',
-    recentJobs: [
-      { id: 'FJ-028', title: 'Sales Executive', salary: '12–20 triệu', status: 'PENDING', postedAt: '23/11/2026' },
-      { id: 'FJ-012', title: 'Frontend React Developer', salary: '22–32 triệu', status: 'APPROVED', postedAt: '05/11/2026' },
-    ],
-  },
-  {
-    id: 'NTD-306',
-    joinedAt: '2026-11-23T10:00:00',
-    companyName: 'Công ty TNHH Lá Digital',
-    taxCode: '0316543219',
-    mstStatus: 'VERIFIED',
-    contactName: 'Nguyễn Đức Minh',
-    contactRole: 'HR Manager',
-    email: 'careers@ladigital.vn',
-    phone: '028 6255 4433',
-    address: 'Quận 3, TP. Hồ Chí Minh',
-    approvedJobs: 5,
-    pendingJobs: 1,
-    rejectedJobs: 0,
-    status: 'ACTIVE',
-    lockReason: '',
-    recentJobs: [
-      { id: 'FJ-029', title: 'Data Analyst', salary: '25–35 triệu', status: 'PENDING', postedAt: '23/11/2026' },
-    ],
-  },
-  {
-    id: 'NTD-305',
-    joinedAt: '2026-11-22T08:30:00',
-    companyName: 'Công ty TNHH Thương mại Ánh Dương',
-    taxCode: '0108776655',
-    mstStatus: 'PENDING',
-    contactName: 'Vũ Thị Mai',
-    contactRole: 'Chuyên viên Tuyển dụng',
-    email: 'hr@anhduongtrade.vn',
-    phone: '024 3555 7788',
-    address: 'Thanh Xuân, Hà Nội',
-    approvedJobs: 0,
-    pendingJobs: 2,
-    rejectedJobs: 1,
-    status: 'ACTIVE',
-    lockReason: '',
-    recentJobs: [],
-  },
-  {
-    id: 'NTD-304',
-    joinedAt: '2026-11-21T12:00:00',
-    companyName: 'Cơ sở Tuyển dụng Việc Nhanh 247',
-    taxCode: '0000000000',
-    mstStatus: 'REJECTED',
-    contactName: 'Ẩn danh',
-    contactRole: 'Cộng tác viên',
-    email: 'viecnhanh247.fake@gmail.com',
-    phone: '0901 222 333',
-    address: 'Không rõ địa chỉ',
-    approvedJobs: 0,
-    pendingJobs: 0,
-    rejectedJobs: 6,
-    status: 'LOCKED',
-    lockReason: '[Thông tin giả mạo / Không chính xác] Mã số thuế không tồn tại và đăng tin tuyển dụng thu phí ứng viên trái quy định.',
-    recentJobs: [],
-  },
-]
-
 const MST_STATUS_CLASS = {
   VERIFIED: 'bg-cview-mint text-cview-primary',
   PENDING: 'bg-amber-100 text-amber-900',
   REJECTED: 'bg-cview-accent/15 text-cview-accent',
   UNVERIFIED: 'bg-cview-dark/10 text-cview-dark/65',
+}
+
+function formatDateVi(value) {
+  if (typeof value !== 'string' || !value) return null
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return value
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('vi-VN')
+}
+
+function formatSalaryRange(job) {
+  if (job?.is_salary_negotiable) return 'Thỏa thuận'
+  const min = Number(job?.salary_min)
+  const max = Number(job?.salary_max)
+  const fmt = (val) => (val >= 1000000 ? Math.round(val / 1000000) : val)
+  if (min > 0 && max > 0) return `${fmt(min)}–${fmt(max)} triệu`
+  if (min > 0) return `Từ ${fmt(min)} triệu`
+  if (max > 0) return `Đến ${fmt(max)} triệu`
+  return job?.salary ?? 'Thỏa thuận'
 }
 
 function getDateTimestamp(value) {
@@ -126,33 +44,43 @@ function normalizeRecruiter(recruiter, index) {
   const recentJobs = Array.isArray(recruiter.recentJobs)
     ? recruiter.recentJobs.filter((job) => job && typeof job === 'object' && !Array.isArray(job))
     : []
+  const company = recruiter.company && typeof recruiter.company === 'object' ? recruiter.company : {}
+  const representative = recruiter.representative && typeof recruiter.representative === 'object'
+    ? recruiter.representative
+    : {}
+  const jobSummary = recruiter.job_posts_summary && typeof recruiter.job_posts_summary === 'object'
+    ? recruiter.job_posts_summary
+    : {}
+  const joinedRaw = recruiter.created_at ?? recruiter.joinedAt ?? null
 
   return {
     ...recruiter,
-    id: String(recruiter.id ?? recruiter.recruiter_id ?? recruiter.account_id ?? `recruiter-${index}`),
-    joinedAt: recruiter.joinedAt ?? recruiter.created_at ?? null,
-    companyName: String(recruiter.companyName ?? recruiter.company_name ?? recruiter.company?.name ?? 'Doanh nghiệp chưa cập nhật'),
-    taxCode: String(recruiter.taxCode ?? recruiter.tax_code ?? recruiter.company?.tax_code ?? ''),
-    mstStatus: recruiter.mstStatus ?? recruiter.mst_status ?? recruiter.verification_status ?? 'UNVERIFIED',
-    contactName: String(recruiter.contactName ?? recruiter.contact_name ?? recruiter.full_name ?? 'Chưa cập nhật'),
-    contactRole: recruiter.contactRole ?? recruiter.contact_role ?? recruiter.job_title ?? null,
-    email: String(recruiter.email ?? ''),
-    phone: recruiter.phone ?? recruiter.phone_number ?? null,
+    id: String(recruiter.recruiter_id ?? recruiter.id ?? recruiter.account_id ?? `recruiter-${index}`),
+    companyId: recruiter.company_id ?? company.company_id ?? null,
+    joinedAtRaw: joinedRaw,
+    joinedAt: formatDateVi(joinedRaw),
+    companyName: String(company.name ?? recruiter.companyName ?? recruiter.company_name ?? 'Doanh nghiệp chưa cập nhật'),
+    taxCode: String(company.tax_code ?? recruiter.taxCode ?? recruiter.tax_code ?? ''),
+    mstStatus: company.verification_status ?? recruiter.mstStatus ?? recruiter.mst_status ?? recruiter.verification_status ?? 'UNVERIFIED',
+    contactName: String(representative.full_name ?? recruiter.contactName ?? recruiter.contact_name ?? recruiter.full_name ?? 'Chưa cập nhật'),
+    contactRole: representative.job_title ?? recruiter.contactRole ?? recruiter.contact_role ?? recruiter.job_title ?? null,
+    email: String(representative.work_email ?? recruiter.email ?? ''),
+    phone: representative.phone_number ?? recruiter.phone ?? recruiter.phone_number ?? null,
     address: typeof recruiter.address === 'string'
       ? recruiter.address
-      : recruiter.address?.city ?? recruiter.address?.street_address ?? null,
-    approvedJobs: Number(recruiter.approvedJobs ?? recruiter.approved_jobs) || 0,
-    pendingJobs: Number(recruiter.pendingJobs ?? recruiter.pending_jobs) || 0,
-    rejectedJobs: Number(recruiter.rejectedJobs ?? recruiter.rejected_jobs) || 0,
-    status: recruiter.status ?? 'ACTIVE',
+      : company.city ?? recruiter.address?.city ?? recruiter.address?.street_address ?? null,
+    approvedJobs: Number(jobSummary.approved ?? recruiter.approvedJobs ?? recruiter.approved_jobs) || 0,
+    pendingJobs: Number(jobSummary.pending ?? recruiter.pendingJobs ?? recruiter.pending_jobs) || 0,
+    rejectedJobs: Number(jobSummary.rejected ?? recruiter.rejectedJobs ?? recruiter.rejected_jobs) || 0,
+    status: recruiter.account_status ?? recruiter.status ?? 'ACTIVE',
     lockReason: recruiter.lockReason ?? recruiter.lock_reason ?? '',
     recentJobs: recentJobs.map((job, jobIndex) => ({
       ...job,
-      id: job.id ?? job.job_id ?? `job-${index}-${jobIndex}`,
+      id: job.job_post_id ?? job.id ?? job.job_id ?? `job-${index}-${jobIndex}`,
       title: job.title ?? job.position ?? 'Tin tuyển dụng',
-      salary: job.salary ?? 'Thỏa thuận',
-      postedAt: job.postedAt ?? job.created_at ?? '—',
-      status: job.status ?? job.approval_status ?? 'PENDING',
+      salary: formatSalaryRange(job),
+      postedAt: formatDateVi(job.postedAt ?? job.created_at) ?? '—',
+      status: job.approval_status ?? job.status ?? 'PENDING',
     })),
   }
 }
@@ -162,8 +90,8 @@ export default function AdminRecruitersPage() {
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
   //const isAdmin = true
   
-  const [recruiters, setRecruiters] = useState(mockRecruitersData)
-  const [isUsingMockData, setIsUsingMockData] = useState(true)
+  const [recruiters, setRecruiters] = useState([])
+  const [kpis, setKpis] = useState(null)
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
@@ -185,24 +113,56 @@ export default function AdminRecruitersPage() {
     setLoadingData(true)
     setErrorMessage('')
     try {
-      const res = await apiRequest('/admin/recruiters')
+      const res = await apiRequest('/statistics/admin/recruiters?limit=100')
       if (Array.isArray(res)) {
         setRecruiters(res.map(normalizeRecruiter).filter(Boolean))
-        setIsUsingMockData(false)
+        setKpis(null)
       } else if (Array.isArray(res?.items)) {
         setRecruiters(res.items.map(normalizeRecruiter).filter(Boolean))
-        setIsUsingMockData(false)
+        setKpis(res.kpis ?? null)
       } else {
         throw new Error('Dữ liệu nhà tuyển dụng không hợp lệ.')
       }
-    } catch {
-      setRecruiters(mockRecruitersData)
-      setIsUsingMockData(true)
-      setErrorMessage('Không thể kết nối máy chủ. Đang hiển thị danh sách nhà tuyển dụng mẫu.')
+    } catch (err) {
+      setRecruiters([])
+      setKpis(null)
+      setErrorMessage(err?.message || 'Không thể tải danh sách nhà tuyển dụng từ máy chủ.')
     } finally {
       setLoadingData(false)
     }
   }, [isAdmin])
+
+  const handleOpenRecruiterDetail = async (recruiterId) => {
+    setSelectedRecruiterId(recruiterId)
+    try {
+      const detail = await apiRequest(`/statistics/admin/recruiters/${recruiterId}`)
+      const posts = Array.isArray(detail?.job_posts) ? detail.job_posts : []
+      const addr = detail?.company?.address
+      const formattedAddress = addr
+        ? [addr.street_address, addr.ward, addr.city, addr.country].filter(Boolean).join(', ')
+        : null
+      const mappedJobs = posts.map((jp, idx) => ({
+        id: jp.job_post_id ?? `job-${idx}`,
+        title: jp.title ?? jp.position ?? 'Tin tuyển dụng',
+        salary: formatSalaryRange(jp),
+        postedAt: formatDateVi(jp.created_at) ?? '—',
+        status: jp.approval_status ?? 'PENDING',
+      }))
+      setRecruiters((prev) =>
+        prev.map((item) =>
+          item.id === recruiterId
+            ? {
+                ...item,
+                address: formattedAddress || item.address,
+                recentJobs: mappedJobs,
+              }
+            : item
+        )
+      )
+    } catch {
+      // Giữ thông tin cơ bản đã có nếu không tải được chi tiết
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -220,24 +180,53 @@ export default function AdminRecruitersPage() {
   // Duyệt hoặc từ chối MST doanh nghiệp
   const handleVerifyMst = async (recruiterId, nextMstStatus) => {
     setErrorMessage('')
+    const target = recruiters.find((item) => item.id === recruiterId)
+    if (!target?.companyId) {
+      setErrorMessage('Không tìm thấy mã doanh nghiệp để cập nhật trạng thái MST.')
+      return
+    }
+
     setSubmittingId(recruiterId)
     try {
-      if (!isUsingMockData) {
-        await apiRequest(`/admin/recruiters/${recruiterId}/verify-mst`, {
+      if (nextMstStatus === 'VERIFIED') {
+        await apiRequest(`/statistics/admin/companies/${target.companyId}/verify-tax`, {
           method: 'PATCH',
-          body: JSON.stringify({ mst_status: nextMstStatus }),
+        })
+      } else {
+        await apiRequest(`/statistics/admin/companies/${target.companyId}/reject-tax`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            reason: 'Hồ sơ mã số thuế không hợp lệ hoặc cần bổ sung thông tin.',
+          }),
         })
       }
 
       setRecruiters((prev) =>
         prev.map((item) =>
-          item.id === recruiterId ? { ...item, mstStatus: nextMstStatus } : item
+          item.companyId === target.companyId
+            ? { ...item, mstStatus: nextMstStatus }
+            : item
         )
       )
+      setKpis((prev) => {
+        if (!prev) return prev
+        const wasPending = target.mstStatus === 'PENDING'
+        const wasVerified = target.mstStatus === 'VERIFIED'
+        return {
+          ...prev,
+          verified_tax_count: Math.max(
+            0,
+            (Number(prev.verified_tax_count) || 0)
+              + (nextMstStatus === 'VERIFIED' ? (wasVerified ? 0 : 1) : (wasVerified ? -1 : 0))
+          ),
+          pending_tax_count: Math.max(
+            0,
+            (Number(prev.pending_tax_count) || 0) - (wasPending ? 1 : 0)
+          ),
+        }
+      })
       setToastMessage(
-        isUsingMockData
-          ? `Đã mô phỏng ${nextMstStatus === 'VERIFIED' ? 'xác thực' : 'từ chối'} MST cho ${recruiterId}.`
-          : `Đã ${nextMstStatus === 'VERIFIED' ? 'xác thực' : 'từ chối'} MST thành công!`
+        `Đã ${nextMstStatus === 'VERIFIED' ? 'xác thực' : 'từ chối'} MST thành công!`
       )
     } catch (err) {
       setErrorMessage(err.message || 'Không thể cập nhật trạng thái xác thực MST.')
@@ -251,10 +240,14 @@ export default function AdminRecruitersPage() {
     setErrorMessage('')
     setSubmittingId(recruiterId)
     try {
-      if (!isUsingMockData) {
-        await apiRequest(`/admin/recruiters/${recruiterId}/status`, {
+      if (status === 'LOCKED') {
+        await apiRequest(`/statistics/admin/recruiters/${recruiterId}/lock`, {
           method: 'PATCH',
-          body: JSON.stringify({ status, reason }),
+          body: JSON.stringify({ reason }),
+        })
+      } else {
+        await apiRequest(`/statistics/admin/recruiters/${recruiterId}/unlock`, {
+          method: 'PATCH',
         })
       }
 
@@ -265,11 +258,17 @@ export default function AdminRecruitersPage() {
             : item
         )
       )
+      setKpis((prev) => {
+        if (!prev) return prev
+        const delta = status === 'LOCKED' ? 1 : -1
+        return {
+          ...prev,
+          locked_accounts_count: Math.max(0, (Number(prev.locked_accounts_count) || 0) + delta),
+        }
+      })
       setStatusTarget(null)
       setToastMessage(
-        isUsingMockData
-          ? `Đã mô phỏng ${status === 'LOCKED' ? 'khóa' : 'mở khóa'} tài khoản ${recruiterId} trên dữ liệu mẫu.`
-          : `Đã ${status === 'LOCKED' ? 'khóa' : 'mở khóa'} tài khoản ${recruiterId} thành công!`
+        `Đã ${status === 'LOCKED' ? 'khóa' : 'mở khóa'} tài khoản thành công!`
       )
     } catch (err) {
       setErrorMessage(err.message || 'Không thể cập nhật trạng thái tài khoản.')
@@ -279,12 +278,20 @@ export default function AdminRecruitersPage() {
   }
 
   const stats = useMemo(() => {
+    if (kpis) {
+      return {
+        total: Number(kpis.total_recruiters) || 0,
+        verifiedMst: Number(kpis.verified_tax_count) || 0,
+        pendingMst: Number(kpis.pending_tax_count) || 0,
+        locked: Number(kpis.locked_accounts_count) || 0,
+      }
+    }
     const total = recruiters.length
     const verifiedMst = recruiters.filter((r) => r.mstStatus === 'VERIFIED').length
     const pendingMst = recruiters.filter((r) => r.mstStatus === 'PENDING').length
     const locked = recruiters.filter((r) => r.status === 'LOCKED').length
     return { total, verifiedMst, pendingMst, locked }
-  }, [recruiters])
+  }, [recruiters, kpis])
 
   const filteredRecruiters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -307,8 +314,8 @@ export default function AdminRecruitersPage() {
 
     return [...list].sort(
       (a, b) =>
-        getDateTimestamp(b.joinedAt || b.created_at)
-        - getDateTimestamp(a.joinedAt || a.created_at)
+        getDateTimestamp(b.joinedAtRaw || b.joinedAt)
+        - getDateTimestamp(a.joinedAtRaw || a.joinedAt)
     )
   }, [recruiters, searchQuery, mstFilter, statusFilter, sortOrder])
 
@@ -450,12 +457,6 @@ export default function AdminRecruitersPage() {
             </div>
           )}
 
-          {isUsingMockData && (
-            <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-              Dữ liệu mẫu — thao tác duyệt MST và khóa tài khoản chỉ mô phỏng trên giao diện khi chưa kết nối Backend.
-            </div>
-          )}
-
           {/* 4 STAT CARDS */}
           <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
@@ -578,7 +579,7 @@ export default function AdminRecruitersPage() {
                             <div className="flex flex-wrap items-center justify-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => setSelectedRecruiterId(item.id)}
+                                onClick={() => handleOpenRecruiterDetail(item.id)}
                                 className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 text-[11px] font-bold text-cview-dark transition hover:border-cview-primary hover:text-cview-primary"
                               >
                                 Xem chi tiết

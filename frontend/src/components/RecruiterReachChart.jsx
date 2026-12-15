@@ -1,109 +1,120 @@
+import { useEffect, useState } from 'react'
+import { getRecruiterStatistics } from '../services/recruiterService'
 
-import { useState } from 'react';
-
-const chartData = {
-  Ngày: {
-    total: '7.480',
-    growth: '+16,5%',
-    dates: ['19/1', '20/1', '21/1', '22/1', '23/1', '24/1', '25/1'],
-    values: [890, 940, 1010, 1060, 1110, 1190, 1270],
-  },
-  Tuần: {
-    total: '28.650',
-    growth: '+12,8%',
-    dates: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4', 'Tuần 5', 'Tuần 6', 'Tuần 7'],
-    values: [6200, 7100, 6800, 7900, 8200, 9100, 9650],
-  },
-  Tháng: {
-    total: '86.420',
-    growth: '+21,3%',
-    dates: ['Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
-    values: [52000, 58000, 61000, 69000, 76000, 86420],
-  },
-};
+const EMPTY_PERIOD = {
+  total: 0,
+  growth_pct: 0,
+  range_label: '7 ngày gần nhất',
+  dates: [],
+  values: [],
+}
 
 export default function RecruiterReachChart() {
-  const [period, setPeriod] = useState('Ngày');
+  const [period, setPeriod] = useState('Ngày')
+  const [reachMap, setReachMap] = useState({})
+  const [loading, setLoading] = useState(false)
 
-  const currentData = chartData[period];
-  const values = currentData.values;
-  const dates = currentData.dates;
+  useEffect(() => {
+    let active = true
+    const timer = setTimeout(() => {
+      setLoading(true)
+      getRecruiterStatistics()
+        .then((res) => {
+          if (!active) return
+          const reach = res?.summary?.reach
+          if (reach && typeof reach === 'object') {
+            setReachMap(reach)
+          }
+        })
+        .catch(() => {
+          if (!active) return
+          setReachMap({})
+        })
+        .finally(() => {
+          if (active) setLoading(false)
+        })
+    }, 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [])
 
-  const width = 720;
-  const height = 190;
-  const left = 42;
-  const right = 24;
-  const top = 24;
-  const bottom = 35;
+  const currentData = reachMap[period] || EMPTY_PERIOD
+  const values = Array.isArray(currentData.values) && currentData.values.length > 0
+    ? currentData.values
+    : [0, 0]
+  const dates = Array.isArray(currentData.dates) && currentData.dates.length > 0
+    ? currentData.dates
+    : ['—', '—']
 
-  const minValue = 0;
-  const maxValue = Math.max(...values) * 1.15;
+  const width = 720
+  const height = 190
+  const left = 42
+  const right = 24
+  const top = 24
+  const bottom = 35
+
+  const minValue = 0
+  const maxValue = Math.max(4, ...values) * 1.15
 
   const points = values.map((value, index) => {
     const x =
-      left + (index / (values.length - 1)) * (width - left - right);
+      left + (index / Math.max(values.length - 1, 1)) * (width - left - right)
 
     const y =
       height -
       bottom -
       ((value - minValue) / (maxValue - minValue)) *
-        (height - top - bottom);
+        (height - top - bottom)
 
-    return { x, y, value };
-  });
+    return { x, y, value }
+  })
 
   const linePath = points
     .map((point, index) =>
       `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`
     )
-    .join(' ');
+    .join(' ')
 
   const areaPath = `
     ${linePath}
     L ${points[points.length - 1].x} ${height - bottom}
     L ${points[0].x} ${height - bottom}
     Z
-  `;
+  `
 
-  const formatValue = (value) =>
-    value.toLocaleString('vi-VN');
+  const formatValue = (value) => Number(value || 0).toLocaleString('vi-VN')
+  const growthPct = Number(currentData.growth_pct || 0)
 
   return (
     <section className="w-full rounded-2xl border border-[#F0EEE9] bg-white p-5 shadow-sm md:p-6">
-
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-
         <div>
           <h2 className="text-base font-bold text-[#1A241E]">
             Lượt tiếp cận các bài đăng
           </h2>
-
           <p className="mt-1 text-[11px] text-gray-400">
             Số lượt tiếp cận trong khoảng thời gian đã chọn
           </p>
         </div>
 
-        {/* Date range */}
-        <button
-          type="button"
-          className="rounded-full bg-[#FFF9EF] px-4 py-2 text-[10px] font-medium text-[#6B6255] transition hover:bg-[#FFF1D9]"
-        >
-          19/1 – 25/1/2026
-        </button>
+        <span className="rounded-full bg-[#FFF9EF] px-4 py-2 text-[10px] font-medium text-[#6B6255]">
+          {currentData.range_label || 'Chưa có dữ liệu'}
+        </span>
       </div>
 
       {/* Statistics and filters */}
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
-
         <div>
           <div className="text-[26px] font-extrabold leading-none text-[#302B2A]">
-            {currentData.total}
+            {loading ? '...' : formatValue(currentData.total)}
             <span className="ml-1 text-sm font-semibold">lượt</span>
           </div>
 
-          <p className="mt-2 text-[11px] font-medium text-[#23834B]">
-            ↑ {currentData.growth} so với 7 ngày trước
+          <p className={`mt-2 text-[11px] font-medium ${growthPct >= 0 ? 'text-[#23834B]' : 'text-[#E34C4C]'}`}>
+            {growthPct >= 0 ? '↑' : '↓'} {Math.abs(growthPct).toString().replace('.', ',')}% so với kỳ trước
           </p>
         </div>
 
@@ -134,10 +145,8 @@ export default function RecruiterReachChart() {
           role="img"
           aria-label="Biểu đồ lượt tiếp cận các bài đăng"
         >
-          {/* Horizontal grid lines */}
           {[0, 1, 2, 3, 4].map((index) => {
-            const y =
-              top + (index / 4) * (height - top - bottom);
+            const y = top + (index / 4) * (height - top - bottom)
 
             return (
               <g key={index}>
@@ -150,28 +159,15 @@ export default function RecruiterReachChart() {
                   strokeWidth="1"
                 />
 
-                <text
-                  x="4"
-                  y={y + 3}
-                  fill="#A6A19D"
-                  fontSize="9"
-                >
-                  {formatValue(
-                    Math.round(maxValue * (1 - index / 4))
-                  )}
+                <text x="4" y={y + 3} fill="#A6A19D" fontSize="9">
+                  {formatValue(Math.round(maxValue * (1 - index / 4)))}
                 </text>
               </g>
-            );
+            )
           })}
 
-          {/* Area */}
-          <path
-            d={areaPath}
-            fill="#F0EBFF"
-            opacity="0.9"
-          />
+          <path d={areaPath} fill="#F0EBFF" opacity="0.9" />
 
-          {/* Line */}
           <path
             d={linePath}
             fill="none"
@@ -181,7 +177,6 @@ export default function RecruiterReachChart() {
             strokeLinejoin="round"
           />
 
-          {/* Data points and labels */}
           {points.map((point, index) => (
             <g key={index}>
               <circle
@@ -211,12 +206,12 @@ export default function RecruiterReachChart() {
                 fill="#77716D"
                 fontSize="9"
               >
-                {dates[index]}
+                {dates[index] || ''}
               </text>
             </g>
           ))}
         </svg>
       </div>
     </section>
-  );
+  )
 }

@@ -5,7 +5,6 @@ export default function IncidentDetailModal({
   incident,
   onClose,
   onResolve,
-  isUsingMockData = false,
 }) {
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState('')
@@ -137,7 +136,7 @@ Mã theo dõi: ${traceId}`
               onClick={() => onResolve(incident.id || incident.incident_id)}
               className="flex-1 rounded-full bg-cview-mint px-5 py-3 text-xs font-bold text-cview-primary transition hover:bg-cview-primary/15"
             >
-              {isUsingMockData ? 'Mô phỏng xử lý sự cố' : 'Đánh dấu đã xử lý'}
+              Đánh dấu đã xử lý
             </button>
           )}
           <button

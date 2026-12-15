@@ -70,3 +70,29 @@ class CandidateProfileUpdateRequest(BaseModel):
     )
     address: Optional[AddressUpdateRequest] = Field(None, description="Thông tin địa chỉ cư trú")
 
+
+class SavedJobItemResponse(BaseModel):
+    """Thông tin một tin tuyển dụng đã lưu của ứng viên."""
+
+    job_post_id: uuid.UUID
+    title: str
+    position: str
+    company_name: str
+    city: Optional[str] = None
+    job_type: str
+    workplace_type: str
+    salary_min: Optional[int] = None
+    salary_max: Optional[int] = None
+    is_salary_negotiable: bool = False
+    saved_at: Optional[datetime] = None
+
+
+class SavedJobListResponse(BaseModel):
+    """Danh sách việc làm đã lưu có phân trang."""
+
+    items: list[SavedJobItemResponse] = Field(default_factory=list)
+    total: int = Field(..., ge=0)
+    page: int = Field(..., ge=1)
+    limit: int = Field(..., ge=1, le=100)
+    total_pages: int = Field(..., ge=0)
+

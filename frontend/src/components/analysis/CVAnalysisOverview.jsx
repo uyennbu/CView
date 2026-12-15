@@ -1,29 +1,4 @@
-
 import MatchingJobs from './MatchingJobs'
-
-const defaultDetectedSkills = [
-  'bi', 'desktop', 'financial modeling', 'looker', 'microsoft',
-  'microsoft sql server', 'netsuite', 'numpy', 'oracle', 'python',
-  'sap erp', 'sql', 'sql server', 'tableau', 'vba',
-]
-
-const defaultStrengths = [
-  'Nền tảng tài chính vững chắc kết hợp kỹ năng phân tích dữ liệu hiện đại, tạo lợi thế khi ứng tuyển các vị trí phân tích.',
-  'Kinh nghiệm thực tế giúp thể hiện khả năng vận dụng kiến thức và phối hợp trong môi trường làm việc.',
-  'CV có các kỹ năng chuyên môn và công cụ phù hợp với nhóm công việc mục tiêu.',
-]
-
-const defaultWeaknesses = [
-  'Một số mục kinh nghiệm chưa thể hiện rõ kết quả bằng số liệu định lượng.',
-  'Kết quả học tập hoặc chứng chỉ chuyên môn cần được trình bày cụ thể hơn để tăng độ tin cậy.',
-  'Nội dung CV nên làm rõ cấp độ thành thạo và thời gian sử dụng các kỹ năng quan trọng.',
-]
-
-const defaultRecommendations = [
-  'Bổ sung chức danh công việc mong muốn ngay đầu CV và điều chỉnh nội dung theo từng vị trí ứng tuyển.',
-  'Hoàn thiện phần học vấn, chứng chỉ và các thành tích có thể kiểm chứng; ưu tiên thông tin liên quan trực tiếp đến vị trí mục tiêu.',
-  'Viết lại phần kinh nghiệm theo cấu trúc hành động – kết quả, bổ sung số liệu và công cụ đã sử dụng.',
-]
 
 // Đảm bảo dữ liệu luôn là mảng trước khi render
 const safeArray = (value, fallback = []) => {
@@ -33,7 +8,7 @@ const safeArray = (value, fallback = []) => {
 // Tạo key ổn định cho từng nội dung
 const getItemKey = (item, index) => {
   if (typeof item === 'string') {
-    return item
+    return `${item}-${index}`
   }
 
   if (item && typeof item === 'object') {
@@ -49,8 +24,19 @@ const getItemKey = (item, index) => {
   return `insight-${index}`
 }
 
+function formatSalary(item) {
+  if (item?.is_salary_negotiable) return 'Thỏa thuận'
+  const min = Number(item?.salary_min)
+  const max = Number(item?.salary_max)
+  const toMillion = (val) => (val >= 1000000 ? Math.round(val / 1000000) : val)
+  if (min > 0 && max > 0) return `${toMillion(min)}–${toMillion(max)} triệu`
+  if (min > 0) return `Từ ${toMillion(min)} triệu`
+  if (max > 0) return `Đến ${toMillion(max)} triệu`
+  return 'Thỏa thuận'
+}
+
 function ScoreBadge({ score }) {
-  const numericScore = Number(score)
+  const numericScore = score === null || score === undefined ? Number.NaN : Number(score)
   const displayScore = Number.isFinite(numericScore)
     ? numericScore.toFixed(1)
     : '—'
@@ -81,14 +67,11 @@ function InsightPanel({ title, icon, items, tone }) {
     advice: '→',
   }
 
-  // Phòng vệ khi dữ liệu API trả về null hoặc không phải mảng
   const safeItems = safeArray(items)
 
   return (
     <section
-      className={`min-w-0 rounded-lg border p-3 sm:p-4 ${
-        tones[tone] || tones.positive
-      }`}
+      className={`min-w-0 rounded-lg border p-3 sm:p-4 ${tones[tone] || tones.positive}`}
     >
       <h3 className="mb-2 flex items-center gap-1.5 text-xs font-extrabold sm:text-sm">
         <span aria-hidden="true">{icon}</span>
@@ -109,13 +92,12 @@ function InsightPanel({ title, icon, items, tone }) {
                 className="flex min-w-0 items-start gap-2 text-[11px] leading-relaxed text-[#38443B] sm:text-xs"
               >
                 <span
-                  className={`shrink-0 font-bold ${
-                    tone === 'positive'
-                      ? 'text-[#20A45A]'
-                      : tone === 'negative'
-                        ? 'text-[#E34C4C]'
-                        : 'text-[#D99A20]'
-                  }`}
+                  className={`shrink-0 font-bold ${tone === 'positive'
+                    ? 'text-[#20A45A]'
+                    : tone === 'negative'
+                      ? 'text-[#E34C4C]'
+                      : 'text-[#D99A20]'
+                    }`}
                 >
                   {marks[tone] || '•'}
                 </span>
@@ -135,35 +117,77 @@ function InsightPanel({ title, icon, items, tone }) {
 }
 
 export default function CVAnalysisOverview({
-  score = 80.3,
-  education = '2 - Đại học / Cử nhân (Bachelor)',
-  experience = '4 năm',
-  suitableJobs = 13,
-
-  // Cho phép nhận dữ liệu thực tế từ API
-  detectedSkills = defaultDetectedSkills,
-  strengths = defaultStrengths,
-  weaknesses = defaultWeaknesses,
-  recommendations = defaultRecommendations,
+  analysisResult = null,
+  uploadMeta = null,
+  onReset,
 }) {
-  const safeSkills = safeArray(detectedSkills)
-  const safeStrengths = safeArray(strengths)
-  const safeWeaknesses = safeArray(weaknesses)
-  const safeRecommendations = safeArray(recommendations)
+  const evaluation = analysisResult?.evaluation || {}
+  const score = evaluation.overall_score ?? null
+  const aiSummary = evaluation.ai_summary || ''
+  const education =
+    uploadMeta?.parsed_education_level ||
+    uploadMeta?.education_level ||
+    'Chưa xác định'
+  const experience =
+    uploadMeta?.parsed_years_experience !== undefined && uploadMeta?.parsed_years_experience !== null
+      ? `${uploadMeta.parsed_years_experience} năm`
+      : 'Chưa xác định'
+
+  const rawSkills = safeArray(uploadMeta?.extracted_skills)
+  const safeSkills = rawSkills
+    .map((s) => (typeof s === 'string' ? s : s?.skill_name || s?.raw_skill_text || ''))
+    .filter(Boolean)
+
+  const safeStrengths = safeArray(evaluation.strengths)
+  const safeWeaknesses = safeArray(evaluation.weaknesses)
+  const safeRecommendations = safeArray(evaluation.recommendations)
+
+  const mappedMatchedResults = safeArray(analysisResult?.matched_results).map((item) => ({
+    id: item.job_post_id || item.match_id,
+    jobId: item.job_post_id,
+    title: item.job_title || item.position || 'Chưa cập nhật vị trí',
+    company: item.company_name || 'Doanh nghiệp CView',
+    location: item.city || 'Toàn quốc',
+    salary: formatSalary(item),
+    experience: `Điểm KN: ${Number(item.experience_score ?? 0).toFixed(0)}%`,
+    education: `Điểm HV: ${Number(item.education_score ?? 0).toFixed(0)}%`,
+    match: Number(item.overall_score ?? 0),
+    category: item.workplace_type || 'Tất cả',
+    skillEvidence: safeArray(item.missing_skills).map((skill) => ({
+      label: skill,
+      status: 'missing',
+    })),
+    analysis: item.ai_feedback
+      ? { scoreReason: item.ai_feedback, strengths: [], weaknesses: [] }
+      : null,
+  }))
+
+  const suitableJobs = analysisResult?.matched_jobs_count ?? mappedMatchedResults.length
 
   return (
     <div className="w-full min-w-0 space-y-5">
       {/* Tổng quan CV */}
       <section className="rounded-xl border border-[#E1E8EF] bg-white p-4 shadow-sm sm:p-5">
-        <header className="flex items-center justify-between gap-3 border-b border-[#E8EDF2] pb-3">
-          <div className="min-w-0">
-            <h1 className="text-sm font-extrabold text-[#1A241E] sm:text-base">
-              🎯 Đánh Giá Tổng Quan Hồ Sơ CV
-            </h1>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8EDF2] pb-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-sm font-extrabold text-[#1A241E] sm:text-base">
+                🎯 Đánh Giá Tổng Quan Hồ Sơ CV
+              </h1>
+              {typeof onReset === 'function' && (
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className="rounded-full border border-[#DCE5F0] bg-[#F8FAFC] px-3 py-1 text-[11px] font-semibold text-[#334155] transition hover:bg-[#E2E8F0]"
+                >
+                  Phân tích CV khác
+                </button>
+              )}
+            </div>
 
             <p className="mt-1 text-[10px] leading-relaxed text-slate-500 sm:text-xs">
               Học vấn: {education} | Kinh nghiệm: {experience} | Tìm thấy{' '}
-              {suitableJobs ?? 0} việc làm phù hợp
+              {suitableJobs} việc làm phù hợp
             </p>
           </div>
 
@@ -172,7 +196,7 @@ export default function CVAnalysisOverview({
 
         {/* Nhận xét tổng quan */}
         <div className="mt-3 rounded-md border-l-[3px] border-[#3478F6] bg-[#EFF6FF] px-3 py-3 text-[11px] italic leading-relaxed text-[#365987] sm:px-4 sm:text-xs">
-          Đây là kết quả đánh giá mức độ tương thích giữa hồ sơ và nhóm vị trí tuyển dụng. CV có nền tảng chuyên môn cùng các kỹ năng liên quan; để tăng khả năng cạnh tranh, bạn nên làm rõ thành tựu, phạm vi công việc và kết quả đạt được bằng dữ liệu cụ thể.
+          {aiSummary || 'Chưa có nhận xét tổng quan từ AI cho phiên phân tích này.'}
         </div>
 
         {/* Kỹ năng */}
@@ -183,21 +207,14 @@ export default function CVAnalysisOverview({
 
           {safeSkills.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
-              {safeSkills.map((skill, index) => {
-                const skillName =
-                  typeof skill === 'string'
-                    ? skill
-                    : skill?.name ?? skill?.label ?? ''
-
-                return (
-                  <span
-                    key={getItemKey(skill, index)}
-                    className="rounded border border-[#A7EBC1] bg-[#E9FFF1] px-2 py-1 text-[10px] font-medium text-[#26804B]"
-                  >
-                    {skillName}
-                  </span>
-                )
-              })}
+              {safeSkills.map((skillName, index) => (
+                <span
+                  key={getItemKey(skillName, index)}
+                  className="rounded border border-[#A7EBC1] bg-[#E9FFF1] px-2 py-1 text-[10px] font-medium text-[#26804B]"
+                >
+                  {skillName}
+                </span>
+              ))}
             </div>
           ) : (
             <p className="text-xs italic text-gray-400">
@@ -235,7 +252,7 @@ export default function CVAnalysisOverview({
       </section>
 
       {/* Danh sách việc làm */}
-      <MatchingJobs />
+      <MatchingJobs matchedResults={mappedMatchedResults} />
     </div>
   )
 }

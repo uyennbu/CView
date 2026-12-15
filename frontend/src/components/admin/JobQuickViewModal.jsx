@@ -22,7 +22,6 @@ export default function JobQuickViewModal({
   onClose,
   onApprove,
   onOpenReject,
-  isUsingMockData = false,
   submittingId = null,
   errorMessage = '',
 }) {
@@ -171,7 +170,7 @@ export default function JobQuickViewModal({
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
-            disabled={isUsingMockData || isSubmitting || !onApprove}
+            disabled={isSubmitting || !onApprove}
             onClick={handleApprove}
             className="rounded-full bg-cview-primary px-5 py-3 text-xs font-bold text-white transition hover:bg-cview-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -179,7 +178,7 @@ export default function JobQuickViewModal({
           </button>
           <button
             type="button"
-            disabled={isUsingMockData || isSubmitting || !onOpenReject}
+            disabled={isSubmitting || !onOpenReject}
             onClick={() => {
               onClose()
               onOpenReject(job)

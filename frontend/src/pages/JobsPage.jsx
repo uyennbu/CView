@@ -2,58 +2,6 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/api'
 
-const sampleJobs = [
-  {
-    id: 'mock-1',
-    title: 'Digital Marketing Executive',
-    company: 'Công ty Cổ phần FPT Software',
-    city: 'Hà Nội',
-    domain: 'Marketing',
-    employmentType: 'FULL_TIME',
-    workMode: 'ON_SITE',
-    salary: 20000000,
-    salaryText: '15 - 25 triệu',
-    tags: ['Digital Marketing', 'Content', 'Social Media'],
-    description:
-      'Lên kế hoạch và triển khai các chiến dịch Digital Marketing trên nhiều nền tảng. Theo dõi hiệu quả hoạt động truyền thông, tối ưu nội dung và phối hợp với các bộ phận liên quan để đạt mục tiêu kinh doanh.',
-    requirements: [
-      'Tốt nghiệp chuyên ngành Marketing, Truyền thông hoặc lĩnh vực liên quan.',
-      'Có kiến thức về Digital Marketing và Social Media.',
-      'Có khả năng sáng tạo nội dung và lập kế hoạch.',
-    ],
-    benefits: [
-      'Mức lương cạnh tranh theo năng lực.',
-      'Được đào tạo và phát triển chuyên môn.',
-      'Môi trường làm việc năng động, chuyên nghiệp.',
-    ],
-    deadline: '30/12/2026',
-  },
-  {
-    id: 'mock-2',
-    title: 'Content Marketing Intern',
-    company: 'Công ty Truyền thông ABC',
-    city: 'TP. Hồ Chí Minh',
-    domain: 'Truyền thông',
-    employmentType: 'PART_TIME',
-    workMode: 'REMOTE',
-    salary: 8000000,
-    salaryText: '5 - 10 triệu',
-    tags: ['Content', 'Writing', 'Social Media'],
-    description:
-      'Hỗ trợ xây dựng nội dung cho các kênh truyền thông của công ty. Tham gia lên ý tưởng, viết bài và phối hợp triển khai các chiến dịch Content Marketing.',
-    requirements: [
-      'Là sinh viên các ngành Marketing, Truyền thông hoặc Báo chí.',
-      'Có khả năng viết và diễn đạt tốt.',
-      'Yêu thích sáng tạo nội dung trên nền tảng số.',
-    ],
-    benefits: [
-      'Được hướng dẫn trực tiếp bởi đội ngũ chuyên môn.',
-      'Linh hoạt thời gian làm việc.',
-    ],
-    deadline: '25/12/2026',
-  },
-]
-
 const initialFilters = {
   keyword: '',
   city: '',
@@ -74,6 +22,7 @@ export default function JobsPage() {
   const [jobs, setJobs] = useState([])
   const [totalJobs, setTotalJobs] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
   const [domains, setDomains] = useState([])
 
   // Tải danh mục lĩnh vực từ backend
@@ -122,7 +71,10 @@ export default function JobsPage() {
 
     Promise.resolve()
       .then(() => {
-        if (isMounted) setLoading(true)
+        if (isMounted) {
+          setLoading(true)
+          setErrorMessage('')
+        }
         return apiRequest(`/jobs/search?${queryParams.toString()}`)
       })
       .then((res) => {
@@ -173,14 +125,9 @@ export default function JobsPage() {
       })
       .catch((err) => {
         if (!isMounted) return
-
-        console.warn(
-          'Backend chưa sẵn sàng hoặc lỗi kết nối, fallback dữ liệu mẫu:',
-          err
-        )
-
-        setJobs(sampleJobs)
-        setTotalJobs(sampleJobs.length)
+        setErrorMessage(err?.message || 'Không thể tải danh sách việc làm từ máy chủ.')
+        setJobs([])
+        setTotalJobs(0)
       })
       .finally(() => {
         if (isMounted) setLoading(false)
@@ -260,6 +207,13 @@ export default function JobsPage() {
           Khám phá cơ hội việc làm từ hàng nghìn doanh nghiệp uy tín trên hệ thống CView.
         </p>
       </section>
+
+      {/* Thông báo lỗi nếu không tải được danh sách */}
+      {errorMessage && (
+        <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {errorMessage}
+        </div>
+      )}
 
       {/* Thanh tìm kiếm và bộ lọc */}
       <section className="space-y-4">
