@@ -77,20 +77,31 @@ export default function MatchingJobs({
   const [activeCategory, setActiveCategory] = useState('Tất cả')
   const [selectedJobDetail, setSelectedJobDetail] = useState(null)
 
-  const filteredJobs = useMemo(
-    () =>
-      activeCategory === 'Tất cả'
-        ? jobs
-        : jobs.filter((job) => job.category === activeCategory),
-    [jobs, activeCategory]
+  // Đảm bảo dữ liệu đầu vào luôn là một mảng hợp lệ.
+  const safeJobs = useMemo(
+    () => (Array.isArray(jobs) ? jobs.filter(Boolean) : []),
+    [jobs]
   )
 
-  const handleViewDetails = (job) => {
-    if (onViewDetails) {
-      onViewDetails(job)
-    } else {
-      setSelectedJobDetail(job)
+  // Lọc công việc theo danh mục.
+  const filteredJobs = useMemo(() => {
+    if (activeCategory === 'Tất cả') {
+      return safeJobs
     }
+
+    return safeJobs.filter(
+      (job) => job.category === activeCategory
+    )
+  }, [safeJobs, activeCategory])
+
+  // Xử lý khi người dùng xem chi tiết công việc.
+  const handleViewDetails = (job) => {
+    if (typeof onViewDetails === 'function') {
+      onViewDetails(job)
+      return
+    }
+
+    setSelectedJobDetail(job)
   }
 
   return (
@@ -98,11 +109,11 @@ export default function MatchingJobs({
       {/* Tiêu đề danh sách */}
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
         <h2 className="text-sm font-extrabold text-[#1A241E] sm:text-base">
-          💼 Danh Sách Việc Làm Phù Hợp Nhất (Ranked Jobs)
+          💼 Danh sách việc làm phù hợp nhất
         </h2>
 
         <span className="shrink-0 rounded-full bg-[#EEF4FF] px-2.5 py-1 text-[10px] font-semibold text-[#3478E5]">
-          {jobs.length === sampleJobs.length ? '13' : jobs.length} công việc
+          {safeJobs.length} công việc
         </span>
       </div>
 
@@ -132,31 +143,44 @@ export default function MatchingJobs({
       {/* Danh sách công việc */}
       <div className="space-y-3">
         {filteredJobs.length > 0 ? (
-          filteredJobs.map((job, index) => (
-            <JobMatchCard
-              key={job.id}
-              job={{
-                ...job,
-                rank: index + 1,
-              }}
-              onViewDetails={handleViewDetails}
-            />
-          ))
+          filteredJobs.map((job, index) => {
+            const jobKey =
+              job.id ??
+              job.jobId ??
+              `${job.company ?? 'company'}-${job.title ?? 'job'}-${index}`
+
+            return (
+              <JobMatchCard
+                key={jobKey}
+                job={{
+                  ...job,
+                  rank: index + 1,
+                }}
+                onViewDetails={handleViewDetails}
+              />
+            )
+          })
         ) : (
           <div className="rounded-lg border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
-            Chưa có công việc trong danh mục này.
+            {safeJobs.length === 0
+              ? 'Hiện chưa có dữ liệu công việc phù hợp.'
+              : 'Chưa có công việc trong danh mục này.'}
           </div>
         )}
       </div>
 
+      {/* Ghi chú dữ liệu mẫu */}
       <p className="mt-3 text-[10px] text-slate-400">
         * Dữ liệu công việc hiển thị hiện là dữ liệu minh họa phục vụ kiểm thử giao diện.
       </p>
 
-      <JobDetailMatchModal
-        job={selectedJobDetail}
-        onClose={() => setSelectedJobDetail(null)}
-      />
+      {/* Modal chi tiết công việc */}
+      {!onViewDetails && (
+        <JobDetailMatchModal
+          job={selectedJobDetail}
+          onClose={() => setSelectedJobDetail(null)}
+        />
+      )}
     </section>
   )
 }
