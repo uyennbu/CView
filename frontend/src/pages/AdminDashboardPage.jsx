@@ -31,25 +31,44 @@ export default function AdminDashboardPage() {
     if (!isAdmin) return
     setLoadingData(true)
     setErrorMessage('')
-    try {
-      const res = await apiRequest(`/jobs/moderation/pending?page=${page}&limit=10`)
-      if (!Array.isArray(res?.items)) {
-        throw new Error('Dữ liệu hàng đợi kiểm duyệt không hợp lệ.')
-      }
-      const items = res.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
-      const total = res.total == null ? Number.NaN : Number(res.total)
-      setPendingJobs(items)
-      setTotalPending(Number.isFinite(total) && total >= 0 ? total : items.length)
-      setIsUsingMockData(false)
-    } catch {
-      setPendingJobs(mockDashboardData.priorityQueue)
-      setTotalPending(mockDashboardData.statCards.pendingJobs.total)
-      setIsUsingMockData(true)
-      setErrorMessage('Không thể tải hàng đợi kiểm duyệt. Đang hiển thị dữ liệu mẫu; hãy kết nối lại để sử dụng thao tác kiểm duyệt.')
-    } finally {
-      setLoadingList(false)
+    const [statsResult, jobsResult] = await Promise.allSettled([
+      getAdminStatistics(),
+      getPendingModerationJobs(page, limit),
+    ])
+
+    const errors = []
+
+    if (statsResult.status === 'fulfilled') {
+      const payload = statsResult.value?.summary ?? statsResult.value ?? null
+      setSummary(payload)
+      setLastUpdated(new Date().toLocaleString('vi-VN'))
+    } else {
+      errors.push(statsResult.reason?.message || 'Không thể tải số liệu thống kê tổng quan.')
     }
-  }, [isAdmin, page])
+
+    if (jobsResult.status === 'fulfilled') {
+      const res = jobsResult.value
+      const items = Array.isArray(res?.items)
+        ? res.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+        : []
+      const total = res?.total == null ? items.length : Number(res.total)
+      const safeTotal = Number.isFinite(total) && total >= 0 ? total : items.length
+      setPendingJobs(items)
+      setTotalPending(safeTotal)
+      setTotalPages(Math.max(1, Number(res?.total_pages) || Math.ceil(safeTotal / limit) || 1))
+    } else {
+      setPendingJobs([])
+      setTotalPending(0)
+      setTotalPages(1)
+      errors.push(jobsResult.reason?.message || 'Không thể tải hàng đợi kiểm duyệt.')
+    }
+
+    if (errors.length > 0) {
+      setErrorMessage(errors.join(' '))
+    }
+
+    setLoadingData(false)
+  }, [isAdmin, page, limit])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -90,17 +109,12 @@ export default function AdminDashboardPage() {
   const handleRejectSubmit = async (jobId, rejectionReason) => {
     const reason = typeof rejectionReason === 'string' ? rejectionReason.trim() : ''
     if (!rejectTarget || !jobId || !reason) return
-    if (isUsingMockData) return
-    const targetId = jobId
-    setSubmittingId(targetId)
+    setSubmittingId(jobId)
     setErrorMessage('')
     try {
-      await apiRequest(`/jobs/${targetId}/moderation`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          approval_status: 'REJECTED',
-          rejection_reason: reason,
-        }),
+      await moderateJobPost(jobId, {
+        approval_status: 'REJECTED',
+        rejection_reason: reason,
       })
       setToastMessage('Đã từ chối tin tuyển dụng!')
       setRejectTarget(null)
@@ -228,7 +242,7 @@ export default function AdminDashboardPage() {
                 Quản trị CView <span className="text-cview-dark/40">/ Tổng quan</span>
               </div>
               <div className="mt-1 text-xs text-cview-dark/50">
-                Cập nhật mẫu: {dashboardData?.header?.lastUpdated || '25/11/2026 - 10:30 (UTC+7)'}
+                {lastUpdated ? `Cập nhật lúc ${lastUpdated} (UTC+7)` : 'Chưa có dữ liệu thống kê'}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -245,11 +259,11 @@ export default function AdminDashboardPage() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={fetchPendingJobs}
+                onClick={fetchDashboard}
                 className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2.5 text-xs font-bold text-cview-dark transition hover:border-cview-primary/30 hover:bg-cview-mint/50 disabled:opacity-60"
-                disabled={loadingList}
+                disabled={loadingData}
               >
-                {loadingList ? 'Đang tải...' : 'Làm mới hàng đợi'}
+                {loadingData ? 'Đang tải...' : 'Làm mới dữ liệu'}
               </button>
             </div>
           </div>
@@ -262,7 +276,7 @@ export default function AdminDashboardPage() {
 
           <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm font-bold text-cview-dark">
-              {dashboardData?.header?.pendingSlaCount || 12} tin tuyển dụng đang chờ hơn 24 giờ
+              {overdueCount} tin tuyển dụng đang chờ hơn {slaHours} giờ
             </span>
             <a href="#moderation" className="w-fit rounded-xl bg-cview-accent px-4 py-2 text-xs font-bold text-white transition hover:bg-cview-accent/90">
               Xử lý hàng đợi quá SLA →
@@ -273,46 +287,46 @@ export default function AdminDashboardPage() {
             <div className="rounded-2xl border border-cview-accent/20 bg-white p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin đang chờ duyệt</div>
               <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {Number(totalPending || 0).toLocaleString('vi-VN')}
+                {Number(kpis.pending_jobs?.total ?? totalPending ?? 0).toLocaleString('vi-VN')}
               </div>
               <div className="text-[11px] text-cview-dark/50">{getJobStatusLabel('PENDING')} · Hiện tại</div>
               <div className="mt-1 text-[11px] font-bold text-cview-accent">
-                {dashboardData?.statCards?.pendingJobs?.overdue24h || 12} tin quá 24 giờ
+                {Number(kpis.pending_jobs?.overdue_24h ?? overdueCount).toLocaleString('vi-VN')} tin quá {slaHours} giờ
               </div>
             </div>
 
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-dark/60">Người dùng & nhà tuyển dụng</div>
               <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {dashboardData?.statCards?.usersAndRecruiters?.total?.toLocaleString()}
+                {Number(usersKpi.total_active_accounts ?? 0).toLocaleString('vi-VN')}
               </div>
               <div className="text-[11px] text-cview-dark/50">Tổng tài khoản hiện tại</div>
               <div className="mt-1 text-[11px] font-bold text-cview-primary">
-                {dashboardData?.statCards?.usersAndRecruiters?.candidates?.toLocaleString()} ứng viên · {dashboardData?.statCards?.usersAndRecruiters?.recruiters?.toLocaleString()} NTD
+                {Number(usersKpi.candidates_count ?? 0).toLocaleString('vi-VN')} ứng viên · {Number(usersKpi.recruiters_count ?? 0).toLocaleString('vi-VN')} NTD
               </div>
             </div>
 
             <div className="rounded-2xl border border-cview-primary/15 bg-cview-mint/50 p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-dark/60">Phân tích CV trong 30 ngày</div>
               <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {dashboardData?.statCards?.cvAnalyses?.total30Days?.toLocaleString()}
+                {Number(cvKpi.total_analyses ?? 0).toLocaleString('vi-VN')}
               </div>
               <div className="text-[11px] text-cview-dark/55">
-                {dashboardData?.statCards?.cvAnalyses?.totalPairs?.toLocaleString()} cặp CV – Job
+                {Number(cvKpi.total_matched_pairs ?? 0).toLocaleString('vi-VN')} cặp CV – Job
               </div>
               <div className="mt-1 text-[11px] font-bold text-cview-primary">
-                Điểm phù hợp trung bình: {dashboardData?.statCards?.cvAnalyses?.avgMatchingScore} /100
+                Điểm phù hợp trung bình: {Number(cvKpi.avg_overall_score ?? 0).toFixed(1)} /100
               </div>
             </div>
 
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-dark/60">Sức khỏe hệ thống · 24 giờ</div>
               <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {dashboardData?.statCards?.systemHealth?.avgResponseMs} ms
+                {Number(healthKpi.avg_matching_latency_ms ?? 0).toLocaleString('vi-VN')} ms
               </div>
               <div className="text-[11px] text-cview-dark/50">Thời gian API trung bình</div>
               <div className="mt-1 text-[11px] font-bold text-cview-accent">
-                {dashboardData?.statCards?.systemHealth?.criticalErrorsCount} lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()} cần xử lý
+                {Number(healthKpi.critical_errors_count ?? 0)} lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()} cần xử lý
               </div>
             </div>
           </div>
@@ -325,7 +339,21 @@ export default function AdminDashboardPage() {
                     <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Hàng đợi ưu tiên</h3>
                     <p className="text-xs text-cview-dark/50">{getJobStatusLabel('PENDING')} · {pendingJobs.length}/{Number(totalPending || 0).toLocaleString('vi-VN')} tin đang chờ</p>
                   </div>
-                  {isUsingMockData && <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-800">Dữ liệu mẫu</span>}
+                  <div className="flex items-center gap-2 text-xs">
+                    <select
+                      aria-label="Số tin mỗi trang"
+                      value={limit}
+                      onChange={(e) => {
+                        setLimit(Number(e.target.value))
+                        setPage(1)
+                      }}
+                      className="rounded-lg border border-cview-dark/10 bg-cview-background px-2.5 py-1.5 text-xs font-semibold text-cview-dark/75"
+                    >
+                      <option value={10}>10 tin / trang</option>
+                      <option value={20}>20 tin / trang</option>
+                      <option value={50}>50 tin / trang</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -372,7 +400,7 @@ export default function AdminDashboardPage() {
                               <div className="flex justify-center gap-2">
                                 <button
                                   type="button"
-                                  disabled={isUsingMockData || submittingId === jobId}
+                                  disabled={submittingId === jobId}
                                   onClick={() => handleApprove(jobId)}
                                   className="rounded-lg bg-cview-mint px-3 py-1.5 text-[11px] font-bold text-cview-primary transition hover:bg-cview-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
@@ -380,7 +408,7 @@ export default function AdminDashboardPage() {
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={isUsingMockData || submittingId === jobId}
+                                  disabled={submittingId === jobId}
                                   onClick={() => {
                                     setRejectTarget(job)
                                     setErrorMessage('')
@@ -403,6 +431,29 @@ export default function AdminDashboardPage() {
                     </tbody>
                   </table>
                 </div>
+                {totalPages > 1 && (
+                  <div className="mt-4 flex items-center justify-between text-xs text-cview-dark/65">
+                    <span>Trang {page} / {totalPages}</span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={page <= 1 || loadingData}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold disabled:opacity-40"
+                      >
+                        Trước
+                      </button>
+                      <button
+                        type="button"
+                        disabled={page >= totalPages || loadingData}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold disabled:opacity-40"
+                      >
+                        Sau
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
             </section>
@@ -410,13 +461,17 @@ export default function AdminDashboardPage() {
             <section id="matching" className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
               <div>
                 <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Chất lượng ghép cặp</h3>
-                <p className="mb-6 text-xs text-cview-dark/50">268.400 cặp CV – Job · 30 ngày</p>
+                <p className="mb-6 text-xs text-cview-dark/50">
+                  {Number(matchingQuality.total_pairs ?? 0).toLocaleString('vi-VN')} cặp CV – Job · 30 ngày
+                </p>
 
                 <div className="flex justify-center mb-6">
                   <div className="relative w-36 h-36 flex items-center justify-center">
                     <div className="flex h-32 w-32 items-center justify-center rounded-full border-[12px] border-cview-primary border-t-cview-yellow border-r-cview-accent/40">
                       <div className="text-center">
-                        <span className="text-2xl font-extrabold text-cview-dark">{dashboardData?.matchingQuality?.avgScore}</span>
+                        <span className="text-2xl font-extrabold text-cview-dark">
+                          {Number(matchingQuality.avg_score ?? 0).toFixed(1)}
+                        </span>
                         <div className="text-[10px] text-cview-dark/50">Điểm TB</div>
                       </div>
                     </div>
@@ -424,13 +479,13 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="space-y-2 text-xs">
-                  {(Array.isArray(dashboardData?.matchingQuality?.categories)
-                    ? dashboardData.matchingQuality.categories.filter((cat) => cat && typeof cat === 'object')
+                  {(Array.isArray(matchingQuality.distribution)
+                    ? matchingQuality.distribution.filter((cat) => cat && typeof cat === 'object')
                     : []).map((cat, index) => (
-                      <div key={cat.label ?? index} className="flex items-center justify-between">
+                      <div key={cat.bucket ?? cat.label ?? index} className="flex items-center justify-between">
                         <span className="text-cview-dark/65">{cat.label ?? '—'}</span>
                         <span className="rounded-full bg-cview-mint px-3 py-1 text-[11px] font-bold text-cview-primary">
-                          {cat.percent ?? 0}%
+                          {cat.percentage ?? 0}%
                         </span>
                       </div>
                     ))}
@@ -443,28 +498,36 @@ export default function AdminDashboardPage() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <section id="growth" className="rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
               <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Tăng trưởng tài khoản</h3>
-              <p className="mb-4 text-xs text-cview-dark/50">2.480 tài khoản mới · 27/10–25/11/2026</p>
+              <p className="mb-4 text-xs text-cview-dark/50">
+                {totalNewAccounts.toLocaleString('vi-VN')} tài khoản mới · 30 ngày gần nhất
+              </p>
 
               <div className="flex gap-3 mb-4">
                 <span className="flex-1 rounded-full bg-cview-mint px-4 py-1.5 text-center text-xs font-semibold text-cview-primary">
-                  Ứng viên · 2.232
+                  Ứng viên · {Number(growth.total_new_candidates ?? 0).toLocaleString('vi-VN')}
                 </span>
                 <span className="flex-1 rounded-full bg-cview-yellow px-4 py-1.5 text-center text-xs font-semibold text-cview-dark">
-                  Nhà tuyển dụng · 248
+                  Nhà tuyển dụng · {Number(growth.total_new_recruiters ?? 0).toLocaleString('vi-VN')}
                 </span>
               </div>
 
               <div className="mb-4 flex h-32 items-center justify-center rounded-xl border border-cview-dark/10 bg-cview-mint/30 text-xs text-cview-dark/50">
-                Biểu đồ tăng trưởng sẽ hiển thị khi có dữ liệu báo cáo
+                {Array.isArray(growth.series) && growth.series.length > 0
+                  ? `${growth.series.length} ngày có đăng ký tài khoản mới`
+                  : 'Chưa có dữ liệu tăng trưởng trong khoảng thời gian này'}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-cview-dark/10 bg-cview-background p-3">
-                  <div className="font-extrabold text-cview-dark">14.860 CV tải lên</div>
+                  <div className="font-extrabold text-cview-dark">
+                    {Number(growth.period_resumes_uploaded ?? 0).toLocaleString('vi-VN')} CV tải lên
+                  </div>
                   <div className="text-[10px] text-cview-dark/50">Trong 30 ngày</div>
                 </div>
                 <div className="rounded-xl border border-cview-dark/10 bg-cview-background p-3">
-                  <div className="font-extrabold text-cview-dark">580 tin đăng mới</div>
+                  <div className="font-extrabold text-cview-dark">
+                    {Number(growth.period_new_job_posts ?? 0).toLocaleString('vi-VN')} tin đăng mới
+                  </div>
                   <div className="text-[10px] text-cview-dark/50">Trong 30 ngày</div>
                 </div>
               </div>
@@ -483,20 +546,26 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-cview-dark/5">
-                      {(Array.isArray(dashboardData?.skillGaps)
-                        ? dashboardData.skillGaps.filter((item) => item && typeof item === 'object')
-                        : []).map((item, index) => (
-                          <tr key={item.skill ?? index}>
-                            <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill ?? '—'}</td>
-                            <td className="py-2.5 px-3 text-cview-dark/60">{item.requiredJobs ?? 0} tin</td>
+                      {(Array.isArray(skillGaps) && skillGaps.length > 0) ? (
+                        skillGaps.filter((item) => item && typeof item === 'object').map((item, index) => (
+                          <tr key={item.skill_id ?? item.skill_name ?? index}>
+                            <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill_name ?? '—'}</td>
+                            <td className="py-2.5 px-3 text-cview-dark/60">{item.mandatory_jobs_count ?? 0} tin</td>
                             <td className="py-2.5 px-3">
-                              <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.gapPercent ?? 0}% cặp còn thiếu</div>
+                              <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.missing_rate_pct ?? 0}% cặp còn thiếu</div>
                               <div className="h-1.5 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                                <div className="h-full bg-cview-primary" style={{ width: `${item.gapPercent ?? 0}%` }}></div>
+                                <div className="h-full bg-cview-primary" style={{ width: `${item.missing_rate_pct ?? 0}%` }}></div>
                               </div>
                             </td>
                           </tr>
-                        ))}
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={3} className="py-6 text-center text-cview-dark/50">
+                            Chưa có dữ liệu khoảng trống kỹ năng.
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -507,17 +576,21 @@ export default function AdminDashboardPage() {
             <section id="security" className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
               <div>
                 <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Đăng nhập bất thường</h3>
-                <p className="mb-4 text-xs text-cview-dark/50">24 giờ · Cảnh báo ≥20 lần thất bại / IP / 10 phút</p>
+                <p className="mb-4 text-xs text-cview-dark/50">24 giờ · Cảnh báo ≥5 lần thất bại / IP</p>
 
                 <div className="space-y-2 mb-4">
-                  {(Array.isArray(dashboardData?.suspiciousLogins)
-                    ? dashboardData.suspiciousLogins.filter((item) => item && typeof item === 'object')
-                    : []).map((item, index) => (
-                      <div key={item.ip ?? index} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
-                        <span className="font-mono font-semibold text-cview-dark">{item.ip ?? '—'}</span>
-                        <span className="font-bold text-cview-accent">{item.failedCount ?? 0} lần thất bại</span>
+                  {(Array.isArray(suspiciousLogins) && suspiciousLogins.length > 0) ? (
+                    suspiciousLogins.filter((item) => item && typeof item === 'object').map((item, index) => (
+                      <div key={item.ip_address ?? index} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                        <span className="font-mono font-semibold text-cview-dark">{item.ip_address ?? '—'}</span>
+                        <span className="font-bold text-cview-accent">{item.failed_attempts ?? 0} lần thất bại</span>
                       </div>
-                    ))}
+                    ))
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-cview-dark/15 p-4 text-center text-xs text-cview-dark/50">
+                      Không phát hiện đăng nhập bất thường trong 24 giờ qua.
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -526,22 +599,28 @@ export default function AdminDashboardPage() {
             <section className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
               <div>
                 <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Sự cố cần chú ý</h3>
-                <p className="mb-4 text-xs text-cview-dark/50">24 giờ · 3 Critical · 24 Error · 61 Warning</p>
+                <p className="mb-4 text-xs text-cview-dark/50">
+                  24 giờ · {incidentSummary.critical ?? 0} Critical · {incidentSummary.error ?? 0} Error · {incidentSummary.warning ?? 0} Warning
+                </p>
 
                 <div className="space-y-2 mb-4">
-                  {(Array.isArray(dashboardData?.criticalIncidents)
-                    ? dashboardData.criticalIncidents.filter((item) => item && typeof item === 'object')
-                    : []).map((item, index) => (
-                      <div key={`${item.time ?? index}-${item.code ?? ''}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                  {(Array.isArray(incidentItems) && incidentItems.length > 0) ? (
+                    incidentItems.filter((item) => item && typeof item === 'object').map((item, index) => (
+                      <div key={item.error_id ?? `${item.time ?? index}-${item.error_code ?? ''}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
                         <div className="flex gap-3 items-center">
                           <span className="text-[11px] text-cview-dark/45">{item.time ?? '—'}</span>
                           <div>
-                            <div className="font-bold text-cview-dark">{item.service ?? '—'}</div>
-                            <div className="font-mono text-[10px] text-cview-accent">{item.code ?? '—'}</div>
+                            <div className="font-bold text-cview-dark">{item.service_name ?? '—'}</div>
+                            <div className="font-mono text-[10px] text-cview-accent">{item.error_code ?? '—'}</div>
                           </div>
                         </div>
                       </div>
-                    ))}
+                    ))
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-cview-dark/15 p-4 text-center text-xs text-cview-dark/50">
+                      Không có sự cố nào trong 24 giờ qua.
+                    </div>
+                  )}
                 </div>
               </div>
             </section>
