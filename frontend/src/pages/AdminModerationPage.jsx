@@ -4,6 +4,7 @@ import { apiRequest } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import JobQuickViewModal from '../components/admin/JobQuickViewModal'
 import RejectJobModal from '../components/admin/RejectJobModal'
+import { getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 // Dữ liệu giả lập cho trang Kiểm duyệt tin
 const mockModerationStats = {
@@ -88,28 +89,36 @@ const mockModerationStats = {
 }
 
 function getJobDomains(job) {
+  if (!job || typeof job !== 'object') return []
   if (Array.isArray(job.domains)) {
-    return job.domains.map((domain) => domain.domain_name).filter(Boolean)
+    return job.domains
+      .filter((domain) => domain && typeof domain === 'object')
+      .map((domain) => domain.domain_name)
+      .filter((domain) => typeof domain === 'string' && domain)
   }
-  return job.domain ? [job.domain] : []
+  return typeof job.domain === 'string' && job.domain ? [job.domain] : []
 }
 
 function getJobCreatedAt(job) {
-  const timestamp = job.created_at ? new Date(job.created_at).getTime() : Number.NaN
+  const timestamp = typeof job?.created_at === 'string' ? new Date(job.created_at).getTime() : Number.NaN
   return Number.isNaN(timestamp) ? null : timestamp
 }
 
 function isJobOverdue(job, now) {
+  if (!job || typeof job !== 'object') return false
   if (typeof job.isOverdue === 'boolean') return job.isOverdue
   const createdAt = getJobCreatedAt(job)
   return createdAt !== null && now - createdAt > 24 * 60 * 60 * 1000
 }
 
 function getJobSalary(job) {
-  if (job.salary) return job.salary
+  if (!job || typeof job !== 'object') return 'Thỏa thuận'
+  if (job?.salary !== null && job?.salary !== undefined && job.salary !== '') return job.salary
   if (job.is_salary_negotiable) return 'Thỏa thuận'
-  if (job.salary_min && job.salary_max) {
-    return `${(job.salary_min / 1000000).toFixed(0)}–${(job.salary_max / 1000000).toFixed(0)} triệu`
+  const salaryMin = Number(job.salary_min)
+  const salaryMax = Number(job.salary_max)
+  if (Number.isFinite(salaryMin) && Number.isFinite(salaryMax) && salaryMin > 0 && salaryMax > 0) {
+    return `${(salaryMin / 1000000).toFixed(0)}–${(salaryMax / 1000000).toFixed(0)} triệu`
   }
   return 'Thỏa thuận'
 }
@@ -183,8 +192,10 @@ export default function AdminModerationPage() {
       if (!Array.isArray(res?.items)) {
         throw new Error('Dữ liệu hàng đợi kiểm duyệt không hợp lệ.')
       }
-      setJobsList(res.items)
-      setTotalPending(res.total ?? res.items.length)
+      const items = res.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      const total = res.total == null ? Number.NaN : Number(res.total)
+      setJobsList(items)
+      setTotalPending(Number.isFinite(total) && total >= 0 ? total : items.length)
       setIsUsingMockData(false)
       setLastUpdated(new Date())
     } catch {
@@ -260,7 +271,7 @@ export default function AdminModerationPage() {
     if (!rejectTarget || !jobId) return
     if (isUsingMockData || loadingList || submittingJobId) return
     const targetId = jobId
-    const finalReason = rejectionReason.trim()
+    const finalReason = typeof rejectionReason === 'string' ? rejectionReason.trim() : ''
     if (!finalReason) {
       setErrorMessage('Vui lòng chọn hoặc nhập lý do từ chối.')
       return
@@ -298,11 +309,11 @@ export default function AdminModerationPage() {
     return (
       <main className="mx-auto max-w-[720px] px-6 py-12">
         <div className="rounded-3xl border border-cview-dark/10 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực Quản trị viên (Admin)</h1>
+          <h1 className="text-2xl font-extrabold text-cview-dark">Khu vực {getRoleLabel('ADMIN')}</h1>
           <p className="mt-2 text-sm text-cview-dark/65">
             {isAuthenticated
               ? 'Tài khoản hiện tại không có quyền truy cập khu vực quản trị.'
-              : 'Vui lòng đăng nhập bằng tài khoản có vai trò ADMIN để truy cập trang kiểm duyệt.'}
+              : `Vui lòng đăng nhập bằng tài khoản có vai trò ${getRoleLabel('ADMIN')} để truy cập trang kiểm duyệt.`}
           </p>
           {!isAuthenticated && (
             <div className="mt-6 flex justify-center">
@@ -331,7 +342,7 @@ export default function AdminModerationPage() {
           <div className="mb-5 flex items-center justify-between lg:mb-9 lg:block">
             <div>
               <h1 className="text-2xl font-extrabold tracking-tight text-cview-dark">CView.</h1>
-              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">ADMIN CONSOLE</span>
+              <span className="text-[11px] font-bold tracking-[0.16em] text-cview-primary">KHU VỰC QUẢN TRỊ</span>
             </div>
             <span className="rounded-full bg-cview-mint px-3 py-1 text-xs font-bold text-cview-primary lg:hidden">Quản trị</span>
           </div>
@@ -343,12 +354,21 @@ export default function AdminModerationPage() {
             <Link to="/admin/moderation" aria-current="page" className="shrink-0 rounded-xl bg-cview-primary px-4 py-2.5 text-sm font-bold !text-white lg:flex lg:w-full lg:items-center lg:py-3">
               Kiểm duyệt tin
             </Link>
-            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+            
+            <Link
+              to="/admin/candidates"
+              className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
+            >
               Ứng viên
-            </span>
-            <span aria-disabled="true" title="Chưa có trang quản lý riêng" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/50 lg:flex lg:w-full lg:items-center lg:py-3">
+            </Link>
+
+            <Link
+              to="/admin/recruiters"
+              className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
+            >
               Nhà tuyển dụng
-            </span>
+            </Link>
+
             <Link to="/admin/security" className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3">
               An ninh & Hệ thống
             </Link>
@@ -440,7 +460,7 @@ export default function AdminModerationPage() {
           {/* 1. KHỐI 4 STAT CARDS TRÊN CÙNG */}
           <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin PENDING</div>
+              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin {getJobStatusLabel('PENDING').toLowerCase()}</div>
               <div className="text-3xl font-extrabold text-cview-dark">{totalPending.toLocaleString('vi-VN')}</div>
             </div>
             <div className="rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-5 shadow-sm">
@@ -478,11 +498,11 @@ export default function AdminModerationPage() {
                   <div className="mb-4 flex items-baseline justify-between">
                     <div>
                       <span className="text-3xl font-extrabold text-cview-primary">{stats.decisionMonth.approvedPercent}%</span>
-                      <div className="text-xs font-semibold text-cview-dark/60">{stats.decisionMonth.approvedCount} tin APPROVED</div>
+                      <div className="text-xs font-semibold text-cview-dark/60">{stats.decisionMonth.approvedCount} tin {getJobStatusLabel('APPROVED').toLowerCase()}</div>
                     </div>
                     <div className="text-right">
                       <span className="text-3xl font-extrabold text-cview-accent">{stats.decisionMonth.rejectedPercent}%</span>
-                      <div className="text-xs font-semibold text-cview-dark/60">{stats.decisionMonth.rejectedCount} tin REJECTED</div>
+                      <div className="text-xs font-semibold text-cview-dark/60">{stats.decisionMonth.rejectedCount} tin {getJobStatusLabel('REJECTED').toLowerCase()}</div>
                     </div>
                   </div>
                   <div
@@ -506,14 +526,16 @@ export default function AdminModerationPage() {
               <h3 className="mb-1 text-base font-extrabold text-cview-dark">Top lý do từ chối</h3>
               {isUsingMockData ? (
                 <div className="mt-4 space-y-3">
-                  {stats.rejectReasons.map((item) => (
-                    <div key={item.label}>
+                  {(Array.isArray(stats.rejectReasons)
+                    ? stats.rejectReasons.filter((item) => item && typeof item === 'object')
+                    : []).map((item, index) => (
+                    <div key={item.label ?? index}>
                       <div className="mb-1 flex justify-between text-xs">
-                        <span className="font-semibold text-cview-dark/80">{item.label}</span>
-                        <span className="font-bold text-cview-dark/50">{item.count} tin ({item.percent}%)</span>
+                    <span className="font-semibold text-cview-dark/80">{item.label ?? '—'}</span>
+                    <span className="font-bold text-cview-dark/50">{item.count ?? 0} tin ({item.percent ?? 0}%)</span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                        <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent}%` }}></div>
+                        <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent ?? 0}%` }}></div>
                       </div>
                     </div>
                   ))}
@@ -542,7 +564,7 @@ export default function AdminModerationPage() {
                 className="min-w-[200px] flex-1 rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
               <span className="rounded-xl bg-cview-mint/50 px-3 py-2 text-xs font-bold text-cview-primary">
-                Trạng thái: PENDING
+                Trạng thái: {getJobStatusLabel('PENDING')}
               </span>
               <select
                 aria-label="Lọc theo trạng thái SLA"
