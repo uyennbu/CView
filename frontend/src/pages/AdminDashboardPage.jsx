@@ -637,7 +637,6 @@ export default function AdminDashboardPage() {
             setErrorMessage('')
           }}
           onSubmit={handleRejectSubmit}
-          isUsingMockData={false}
           submittingId={submittingId}
           errorMessage={errorMessage}
         />
