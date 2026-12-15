@@ -1,6 +1,5 @@
 
 import { useState } from 'react'
-import { explainMatchedJob } from '../../services/resumeService'
 
 const statusStyle = {
   match: 'border-[#B8EBCB] bg-[#E6F9ED] text-[#368B57]',
