@@ -223,6 +223,13 @@ def refresh_session_token(
             db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh Token không hợp lệ hoặc đã hết hạn.")
 
+    account = db.get(Account, session_record.account_id)
+    if not account or account.status != "ACTIVE":
+        session_record.is_revoked = True
+        db.add(AuthLog(account_id=session_record.account_id, event_type="TOKEN_REFRESH", ip_address=ip_address, user_agent=user_agent, failure_reason="ACCOUNT_LOCKED"))
+        db.commit()
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Tài khoản đã bị tạm khóa hoặc vô hiệu hóa.")
+
     roles = _get_account_roles(db, session_record.account_id)
     new_raw, new_hash, new_expires_at = generate_refresh_token()
     session_record.refresh_token_hash = new_hash

@@ -322,14 +322,23 @@ def admin_statistics(
                     COUNT(*) AS required_pairs,
                     COUNT(*) FILTER (
                         WHERE mr.missing_skills IS NOT NULL
+                          AND jsonb_typeof(mr.missing_skills) = 'array'
                           AND EXISTS (
                               SELECT 1
                               FROM jsonb_array_elements(mr.missing_skills) elem
-                              WHERE (elem->>'skill_id')::INT = js.skill_id
+                              WHERE (
+                                  jsonb_typeof(elem) = 'object'
+                                  AND (elem->>'skill_id') ~ '^[0-9]+$'
+                                  AND (elem->>'skill_id')::INT = js.skill_id
+                              ) OR (
+                                  jsonb_typeof(elem) = 'string'
+                                  AND LOWER(TRIM(elem #>> '{}')) = LOWER(TRIM(s.skill_name))
+                              )
                           )
                     ) AS missing_pairs
                 FROM matched_results mr
                 JOIN job_skills js ON js.job_post_id = mr.job_post_id
+                JOIN skills s ON s.skill_id = js.skill_id
                 WHERE mr.created_at BETWEEN :start_dt AND :end_dt
                   AND js.requirement_type = 'MANDATORY'
                 GROUP BY js.skill_id
@@ -770,10 +779,18 @@ def admin_ai_matching_statistics(
                 COUNT(mr.match_id) AS required_pairs_count,
                 COUNT(mr.match_id) FILTER (
                     WHERE mr.missing_skills IS NOT NULL
+                      AND jsonb_typeof(mr.missing_skills) = 'array'
                       AND EXISTS (
                           SELECT 1
                           FROM jsonb_array_elements(mr.missing_skills) elem
-                          WHERE (elem->>'skill_id')::INT = s.skill_id
+                          WHERE (
+                              jsonb_typeof(elem) = 'object'
+                              AND (elem->>'skill_id') ~ '^[0-9]+$'
+                              AND (elem->>'skill_id')::INT = s.skill_id
+                          ) OR (
+                              jsonb_typeof(elem) = 'string'
+                              AND LOWER(TRIM(elem #>> '{{}}')) = LOWER(TRIM(s.skill_name))
+                          )
                       )
                 ) AS missing_pairs_count
             FROM job_skills js
