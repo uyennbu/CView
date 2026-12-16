@@ -130,7 +130,7 @@ export default function CVUpload({ onAnalyze, isLoading = false }) {
         <input
           ref={inputRef}
           type="file"
-          accept=".pdf,.docx"
+          accept=".pdf"
           onChange={handleInputChange}
           className="hidden"
           aria-label="Chọn file CV"
@@ -192,14 +192,6 @@ export default function CVUpload({ onAnalyze, isLoading = false }) {
                 text-cview-primary
               ">
                 PDF
-              </span>
-
-              <span className="
-                rounded-full bg-cview-mint
-                px-3 py-1 text-xs font-semibold
-                text-cview-primary
-              ">
-                DOCX
               </span>
 
               <span className="text-xs text-gray-500">

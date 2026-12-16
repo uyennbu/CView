@@ -1,5 +1,41 @@
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { explainMatchedJob } from '../../services/resumeService'
+
+function parseJobAnalysis(raw) {
+  if (!raw) return null
+  if (typeof raw === 'object') {
+    return {
+      scoreReason: raw.score_reasoning || raw.scoreReason || raw.score_reason || '',
+      strengths: Array.isArray(raw.strengths) ? raw.strengths : [],
+      weaknesses: Array.isArray(raw.weaknesses) ? raw.weaknesses : [],
+      advice: Array.isArray(raw.improvements)
+        ? raw.improvements
+        : Array.isArray(raw.advice)
+          ? raw.advice
+          : (Array.isArray(raw.recommendations) ? raw.recommendations : []),
+    }
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (parsed && typeof parsed === 'object') {
+        return parseJobAnalysis(parsed)
+      }
+    } catch {
+      return {
+        scoreReason: trimmed,
+        strengths: [],
+        weaknesses: [],
+        advice: [],
+      }
+    }
+  }
+  return null
+}
 
 const statusStyle = {
   match: 'border-[#B8EBCB] bg-[#E6F9ED] text-[#368B57]',
@@ -43,6 +79,7 @@ function MetaItem({ icon, children }) {
 
 function InsightList({ items, type }) {
   const positive = type === 'positive'
+  const advice = type === 'advice'
   const safeItems = safeArray(items)
 
   if (safeItems.length === 0) {
@@ -67,10 +104,11 @@ function InsightList({ items, type }) {
             className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-700 sm:text-[11px]"
           >
             <span
-              className={`mt-px shrink-0 font-bold ${positive ? 'text-[#35A96A]' : 'text-[#E34C4C]'
-                }`}
+              className={`mt-px shrink-0 font-bold ${
+                positive ? 'text-[#35A96A]' : advice ? 'text-[#D99A20]' : 'text-[#E34C4C]'
+              }`}
             >
-              {positive ? '✓' : '×'}
+              {positive ? '✓' : advice ? '→' : '×'}
             </span>
 
             <span>{content}</span>
@@ -81,8 +119,11 @@ function InsightList({ items, type }) {
   )
 }
 
-export default function JobMatchCard({ job, onViewDetails }) {
+export default function JobMatchCard({ job, analysisId }) {
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
+  const [loadingExplain, setLoadingExplain] = useState(false)
+  const [explainError, setExplainError] = useState('')
+  const [fetchedAnalysis, setFetchedAnalysis] = useState(null)
 
   // Phòng vệ khi job không có dữ liệu
   if (!job) return null
@@ -92,11 +133,29 @@ export default function JobMatchCard({ job, onViewDetails }) {
   const score = Number.isFinite(numericScore) ? numericScore : 0
   const displayScore = score.toFixed(1)
 
-  // Chỉ sử dụng phân tích thực tế từ API, không tự động thay bằng dữ liệu mẫu
-  const analysis =
-    job.analysis && typeof job.analysis === 'object'
-      ? job.analysis
-      : null
+  const analysis = fetchedAnalysis || parseJobAnalysis(job.analysis)
+
+  const handleToggleAnalysis = async () => {
+    const nextOpen = !isAnalysisOpen
+    setIsAnalysisOpen(nextOpen)
+    if (nextOpen && !analysis && analysisId && (job.jobId || job.id) && !loadingExplain) {
+      setLoadingExplain(true)
+      setExplainError('')
+      try {
+        const res = await explainMatchedJob(analysisId, job.jobId || job.id)
+        const parsed = parseJobAnalysis(res?.ai_feedback)
+        if (parsed) {
+          setFetchedAnalysis(parsed)
+        } else {
+          setExplainError('Không nhận được nội dung giải thích từ máy chủ.')
+        }
+      } catch (err) {
+        setExplainError(err?.message || 'Không thể tải phân tích AI cho công việc này.')
+      } finally {
+        setLoadingExplain(false)
+      }
+    }
+  }
 
   // Chuẩn hóa dữ liệu đối sánh kỹ năng
   const evidence = safeArray(
@@ -148,55 +207,56 @@ export default function JobMatchCard({ job, onViewDetails }) {
         </MetaItem>
       </div>
 
-      {/* Đối sánh kỹ năng */}
+      {/* Kỹ năng */}
       <div className="mt-2.5">
         <p className="mb-2 text-[10px] font-semibold text-slate-600 sm:text-[11px]">
-          Đối sánh kỹ năng (Skill Graph Evidence):
+          Kỹ năng:
         </p>
 
-        {evidence.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {evidence.map((skill, index) => {
-              const label =
-                typeof skill === 'string'
-                  ? skill
-                  : skill?.label ?? skill?.name ?? ''
+        {(() => {
+          const matchedList = Array.isArray(job.matchedSkills) && job.matchedSkills.length > 0
+            ? job.matchedSkills
+            : evidence.filter((s) => typeof s === 'string' || s?.status === 'match').map((s) => (typeof s === 'string' ? s : s?.label ?? s?.name ?? '')).filter(Boolean)
+          const missingList = Array.isArray(job.missingSkills) && job.missingSkills.length > 0
+            ? job.missingSkills
+            : evidence.filter((s) => s && typeof s === 'object' && s.status === 'missing').map((s) => s?.label ?? s?.name ?? '').filter(Boolean)
 
-              const status =
-                typeof skill === 'object' && skill
-                  ? skill.status
-                  : 'match'
+          if (matchedList.length === 0 && missingList.length === 0) {
+            return (
+              <p className="text-[10px] italic text-slate-500 sm:text-[11px]">
+                Job không yêu cầu kỹ năng bắt buộc.
+              </p>
+            )
+          }
 
-              return (
+          return (
+            <div className="flex flex-wrap gap-1.5">
+              {matchedList.map((label, index) => (
                 <span
-                  key={getItemKey(skill, index, 'skill')}
-                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${statusStyle[status] || statusStyle.match
-                    }`}
+                  key={getItemKey(label, index, 'matched')}
+                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${statusStyle.match}`}
                 >
-                  {status === 'match'
-                    ? '✓'
-                    : status === 'partial'
-                      ? '≋'
-                      : status === 'missing'
-                        ? '×'
-                        : '✓'}{' '}
-                  {label}
+                  ✓ {label}
                 </span>
-              )
-            })}
-          </div>
-        ) : (
-          <p className="text-[10px] italic text-slate-400">
-            Chưa có dữ liệu đối sánh kỹ năng.
-          </p>
-        )}
+              ))}
+              {missingList.map((label, index) => (
+                <span
+                  key={getItemKey(label, index, 'missing')}
+                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${statusStyle.missing}`}
+                >
+                  × {label}
+                </span>
+              ))}
+            </div>
+          )
+        })()}
       </div>
 
       {/* Các nút chức năng */}
       <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         <button
           type="button"
-          onClick={() => setIsAnalysisOpen((value) => !value)}
+          onClick={handleToggleAnalysis}
           aria-expanded={isAnalysisOpen}
           className="inline-flex min-h-8 items-center justify-center gap-1.5 self-start rounded-md border border-[#A8D5FF] bg-[#F0F8FF] px-3 py-1.5 text-[10px] font-bold text-[#2674C8] transition hover:bg-[#E1F0FF] sm:text-[11px]"
         >
@@ -209,19 +269,36 @@ export default function JobMatchCard({ job, onViewDetails }) {
             : 'Xem Giải Thích Chi Tiết (AI)'}
         </button>
 
-        <button
-          type="button"
-          onClick={() => onViewDetails?.(job)}
-          className="inline-flex min-h-8 items-center justify-center rounded-md border border-[#B8D5FF] bg-[#F5F9FF] px-3 py-1.5 text-[10px] font-bold text-[#2868C7] transition hover:bg-[#E8F1FF] sm:text-[11px]"
-        >
-          Xem Tin Tuyển Dụng & Ứng Tuyển ↗
-        </button>
+        {job?.jobId || job?.id ? (
+          <Link
+            to={`/jobs?jobId=${encodeURIComponent(job.jobId || job.id)}`}
+            className="inline-flex min-h-8 items-center justify-center rounded-md border border-[#B8D5FF] bg-[#F5F9FF] px-3 py-1.5 text-[10px] font-bold text-[#2868C7] transition hover:bg-[#E8F1FF] sm:text-[11px]"
+          >
+            Xem thêm ↗
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled
+            className="inline-flex min-h-8 items-center justify-center rounded-md border border-[#B8D5FF] bg-[#F5F9FF] px-3 py-1.5 text-[10px] font-bold text-[#2868C7] opacity-60 sm:text-[11px]"
+          >
+            Xem thêm
+          </button>
+        )}
       </div>
 
       {/* Khu vực giải thích chi tiết */}
       {isAnalysisOpen && (
         <div className="mt-3 rounded-lg bg-[#F7F9FC] p-2.5 sm:p-3.5">
-          {analysis ? (
+          {loadingExplain ? (
+            <div className="rounded-md border border-slate-200 bg-white px-3 py-5 text-center text-xs font-medium text-slate-500">
+              Đang tạo phân tích chi tiết bằng AI...
+            </div>
+          ) : explainError ? (
+            <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-4 text-center text-xs font-medium text-red-600">
+              {explainError}
+            </div>
+          ) : analysis ? (
             <>
               {/* Lý giải điểm số */}
               <section className="rounded-md border-l-[3px] border-[#3478F6] bg-[#EEF5FF] p-3">
@@ -268,7 +345,7 @@ export default function JobMatchCard({ job, onViewDetails }) {
 
                 <InsightList
                   items={analysis.advice}
-                  type="negative"
+                  type="advice"
                 />
               </section>
             </>

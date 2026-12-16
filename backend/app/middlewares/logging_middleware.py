@@ -36,7 +36,7 @@ class ActivityAndSystemErrorLoggingMiddleware(BaseHTTPMiddleware):
         start_time = time.perf_counter()
         client_ip, user_agent = extract_client_info(request)
 
-        # 1. Trích xuất sessions_id từ request.state, header hoặc Bearer JWT
+        # 1. Trích xuất session_id từ request.state (nội bộ server) hoặc Bearer JWT đã xác thực chữ ký
         session_id: Optional[uuid.UUID] = None
         state_session_id = getattr(request.state, "session_id", None)
         if state_session_id:
@@ -44,14 +44,6 @@ class ActivityAndSystemErrorLoggingMiddleware(BaseHTTPMiddleware):
                 session_id = uuid.UUID(str(state_session_id))
             except ValueError:
                 pass
-
-        if not session_id:
-            header_session_id = request.headers.get("x-session-id")
-            if header_session_id:
-                try:
-                    session_id = uuid.UUID(header_session_id)
-                except ValueError:
-                    pass
 
         if not session_id:
             auth_header = request.headers.get("authorization")

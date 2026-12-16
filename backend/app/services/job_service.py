@@ -7,7 +7,8 @@ from typing import Optional
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.business import (
@@ -21,6 +22,7 @@ from app.models.business import (
     JobPost,
     JobSkill,
     RecruiterProfile,
+    Resume,
     SearchHistory,
     Skill,
 )
@@ -172,6 +174,19 @@ def create_job_post(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Địa chỉ với ID {address_id} không tồn tại trong hệ thống.",
             )
+        is_company_addr = company.address_id == address_id
+        if not is_company_addr:
+            owned_post_addr = db.scalar(
+                select(JobPost.job_post_id).where(
+                    JobPost.company_id == company.company_id,
+                    JobPost.address_id == address_id,
+                )
+            )
+            if not owned_post_addr:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Địa chỉ không thuộc quyền quản lý của doanh nghiệp bạn.",
+                )
     elif payload.workplace_type != "REMOTE" and company.address_id:
         address_id = company.address_id
 
@@ -316,15 +331,168 @@ def get_recruiter_jobs(
     return RecruiterJobListResponse(items=items, total=total, page=page, limit=limit)
 
 
-def get_job_detail(db: Session, job_id: uuid.UUID) -> JobPostResponse:
-    """Xem chi tiết bài đăng tuyển dụng theo ID."""
+def get_job_detail(
+    db: Session,
+    job_id: uuid.UUID,
+    token_payload: Optional[dict] = None,
+) -> JobPostResponse:
+    """Xem chi tiết bài đăng tuyển dụng theo ID (chỉ cho phép xem tin chưa duyệt nếu là ADMIN hoặc chính chủ)."""
     job_post = db.get(JobPost, job_id)
     if not job_post:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Không tìm thấy tin tuyển dụng.",
         )
+
+    if job_post.approval_status != "APPROVED":
+        roles = (token_payload or {}).get("roles", [])
+        is_allowed = "ADMIN" in roles
+        if not is_allowed and "RECRUITER" in roles and token_payload and token_payload.get("sub"):
+            try:
+                account_uuid = uuid.UUID(str(token_payload.get("sub")))
+                recruiter = db.scalar(
+                    select(RecruiterProfile).where(RecruiterProfile.account_id == account_uuid)
+                )
+                is_allowed = bool(recruiter and recruiter.recruiter_id == job_post.recruiter_id)
+            except ValueError:
+                is_allowed = False
+        if not is_allowed:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy tin tuyển dụng.",
+            )
+
     return _format_job_post_response(job_post, db)
+
+
+def save_job_for_candidate(
+    db: Session,
+    account_id: uuid.UUID,
+    job_id: uuid.UUID,
+) -> dict:
+    """Lưu tin tuyển dụng đã duyệt vào bảng saved_jobs của ứng viên."""
+    candidate = db.scalar(
+        select(CandidateProfile).where(CandidateProfile.account_id == account_id)
+    )
+    if not candidate:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy hồ sơ ứng viên.",
+        )
+
+    job_post = db.get(JobPost, job_id)
+    if not job_post or job_post.approval_status != "APPROVED":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tin tuyển dụng hợp lệ để lưu.",
+        )
+
+    db.execute(
+        text("""
+            INSERT INTO saved_jobs (candidate_id, job_post_id)
+            VALUES (:candidate_id, :job_post_id)
+            ON CONFLICT (candidate_id, job_post_id) DO NOTHING
+        """),
+        {"candidate_id": str(candidate.candidate_id), "job_post_id": str(job_id)},
+    )
+    db.commit()
+    return {
+        "job_id": str(job_id),
+        "candidate_id": str(candidate.candidate_id),
+        "saved": True,
+        "message": f"Đã lưu công việc {job_id} vào danh sách yêu thích.",
+    }
+
+
+def apply_job_for_candidate(
+    db: Session,
+    account_id: uuid.UUID,
+    job_id: uuid.UUID,
+    resume_id: Optional[uuid.UUID] = None,
+) -> dict:
+    """Nộp đơn ứng tuyển vào bảng job_applications của ứng viên."""
+    candidate = db.scalar(
+        select(CandidateProfile).where(CandidateProfile.account_id == account_id)
+    )
+    if not candidate:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy hồ sơ ứng viên.",
+        )
+
+    job_post = db.get(JobPost, job_id)
+    if not job_post or job_post.approval_status != "APPROVED":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tin tuyển dụng hợp lệ để ứng tuyển.",
+        )
+
+    now_utc = datetime.now(timezone.utc)
+    if job_post.deadline is not None:
+        dl = job_post.deadline
+        if dl.tzinfo is None:
+            dl = dl.replace(tzinfo=timezone.utc)
+        if dl <= now_utc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Tin tuyển dụng đã hết hạn nộp hồ sơ.",
+            )
+
+    if resume_id is not None:
+        resume = db.get(Resume, resume_id)
+        if not resume or resume.candidate_id != candidate.candidate_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy CV hợp lệ thuộc tài khoản của bạn.",
+            )
+    else:
+        resume = db.scalar(
+            select(Resume)
+            .where(Resume.candidate_id == candidate.candidate_id)
+            .order_by(Resume.created_at.desc())
+        )
+        if not resume:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Vui lòng tải lên ít nhất một CV trước khi ứng tuyển.",
+            )
+
+    try:
+        app_id = db.execute(
+            text("""
+                INSERT INTO job_applications (job_post_id, candidate_id, resume_id, status)
+                VALUES (:job_post_id, :candidate_id, :resume_id, 'SUBMITTED')
+                ON CONFLICT (job_post_id, candidate_id) DO NOTHING
+                RETURNING application_id
+            """),
+            {
+                "job_post_id": str(job_id),
+                "candidate_id": str(candidate.candidate_id),
+                "resume_id": str(resume.resume_id),
+            },
+        ).scalar()
+        if not app_id:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Bạn đã nộp đơn ứng tuyển công việc này trước đó.",
+            )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Bạn đã nộp đơn ứng tuyển công việc này trước đó.",
+        )
+
+    return {
+        "application_id": str(app_id),
+        "job_id": str(job_id),
+        "candidate_id": str(candidate.candidate_id),
+        "resume_id": str(resume.resume_id),
+        "status": "SUBMITTED",
+        "message": f"Đã nộp đơn ứng tuyển công việc {job_id} thành công.",
+    }
 
 
 def get_skills_catalog(db: Session, category: Optional[str] = None) -> list[SkillCatalogItem]:
@@ -487,12 +655,16 @@ def search_jobs(
     job_type: Optional[str] = None,
     workplace_type: Optional[str] = None,
     salary_min: Optional[int] = None,
+    salary_max: Optional[int] = None,
     page: int = 1,
     limit: int = 20,
     current_account_id: Optional[uuid.UUID] = None,
 ) -> JobSearchResponse:
-    """Tìm kiếm việc làm đã phê duyệt theo từ khóa và các tiêu chí lọc, tự động ghi search_history nếu là ứng viên."""
-    query = select(JobPost).where(JobPost.approval_status == "APPROVED")
+    """Tìm kiếm việc làm đã phê duyệt và còn hạn nộp hồ sơ theo từ khóa và các tiêu chí lọc, tự động ghi search_history nếu là ứng viên."""
+    query = select(JobPost).where(
+        JobPost.approval_status == "APPROVED",
+        or_(JobPost.deadline.is_(None), JobPost.deadline > func.now()),
+    )
 
     if keyword:
         kw = keyword.strip()
@@ -548,6 +720,22 @@ def search_jobs(
             )
         )
 
+    if salary_max is not None:
+        query = query.where(
+            JobPost.is_salary_negotiable.is_(False),
+            or_(
+                and_(
+                    JobPost.salary_min.is_not(None),
+                    JobPost.salary_min <= salary_max,
+                ),
+                and_(
+                    JobPost.salary_min.is_(None),
+                    JobPost.salary_max.is_not(None),
+                    JobPost.salary_max <= salary_max,
+                ),
+            ),
+        )
+
     count_query = select(func.count()).select_from(query.subquery())
     total = db.scalar(count_query) or 0
 
@@ -594,6 +782,7 @@ def search_jobs(
         job_type=job_type,
         workplace_type=workplace_type,
         salary_min=salary_min,
+        salary_max=salary_max,
     )
 
 

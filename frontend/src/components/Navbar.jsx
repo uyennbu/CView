@@ -47,9 +47,10 @@ export default function Navbar() {
   const closeMenu = () => setIsMenuOpen(false)
 
   const handleLogout = () => {
+    const loginPath = isRecruiter ? '/recruiter/login' : '/login'
     closeMenu()
     logout()
-    navigate('/login')
+    navigate(loginPath)
   }
 
   const renderNavLinks = (mobile = false) =>
