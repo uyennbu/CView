@@ -118,7 +118,29 @@ Trả về DUY NHẤT JSON hợp lệ không bọc markdown:
             )
             data = _safe_parse_json(resp.choices[0].message.content or "")
             if isinstance(data, dict) and "strengths" in data:
-                return data
+                fallback = _fallback_cv_evaluation(cv_summary)
+                try:
+                    score_val = float(data.get("overall_score", fallback["overall_score"]))
+                except (TypeError, ValueError):
+                    score_val = float(fallback["overall_score"])
+                score_val = max(0.0, min(100.0, score_val))
+
+                def _clean_str_list(key: str) -> list[str]:
+                    raw_val = data.get(key)
+                    if isinstance(raw_val, list):
+                        cleaned = [str(item).strip() for item in raw_val if item is not None and str(item).strip()]
+                        if cleaned:
+                            return cleaned
+                    return fallback[key]
+
+                summary_val = str(data.get("ai_summary") or "").strip() or fallback["ai_summary"]
+                return {
+                    "overall_score": score_val,
+                    "strengths": _clean_str_list("strengths"),
+                    "weaknesses": _clean_str_list("weaknesses"),
+                    "recommendations": _clean_str_list("recommendations"),
+                    "ai_summary": summary_val,
+                }
         except Exception:
             if attempt < 2:
                 time.sleep(1.0 * (attempt + 1))

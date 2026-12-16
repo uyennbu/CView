@@ -301,6 +301,9 @@ def fetch_approved_jobs(db: Session, analysis: CVAnalysis) -> list[dict[str, Any
             haystack = f"{jp.title} {jp.position}".lower()
             if target_pos not in haystack and not any(target_pos in s for s in skill_set):
                 continue
+        if analysis.target_experience_years is not None and jp.experience_years_min is not None:
+            if float(jp.experience_years_min) > float(analysis.target_experience_years) + 1.0:
+                continue
 
         jobs.append({
             "job_post_id": jp.job_post_id,

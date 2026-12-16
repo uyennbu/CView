@@ -31,6 +31,7 @@ from app.schemas.resumes import (
     ResumeUploadResponse,
 )
 from app.services.cv_extractor import extract_skills_from_text
+from app.services.ml_utils import normalize_skill_tokens
 from app.services.matching_engine import explain_matched_job, run_cv_analysis
 from app.services.pdf_parser import (
     map_and_save_resume_skills,
@@ -100,7 +101,12 @@ def _serialize_resume(resume: Resume) -> ResumeResponse:
 def _serialize_matched_result(mr: MatchedResult) -> MatchedJobResultResponse:
     jp = mr.job_post
     missing_skills = mr.missing_skills if isinstance(mr.missing_skills, list) else []
-    missing_lower = {str(s).strip().lower() for s in missing_skills if s}
+    missing_lower = {
+        tok
+        for s in missing_skills
+        if s
+        for tok in (normalize_skill_tokens(str(s)) or {str(s).strip().lower()})
+    }
     job_skill_names = (
         [js.skill.skill_name for js in jp.skills if js.skill is not None and js.skill.skill_name]
         if jp and getattr(jp, "skills", None)
@@ -112,7 +118,12 @@ def _serialize_matched_result(mr: MatchedResult) -> MatchedJobResultResponse:
                 f"{jp.title or ''}\n{jp.position or ''}\n{jp.requirements or ''}\n{jp.job_description or ''}"
             )
         )
-    matched_skills = [s for s in job_skill_names if s.strip().lower() not in missing_lower]
+    matched_skills = [
+        s
+        for s in job_skill_names
+        if s.strip().lower() not in missing_lower
+        and not any(tok in missing_lower for tok in normalize_skill_tokens(s))
+    ]
 
     return MatchedJobResultResponse(
         match_id=mr.match_id,
@@ -196,18 +207,23 @@ async def upload_cv(
         file_url=file_url,
         file_size_bytes=file_size,
     )
-    db.add(resume)
-    db.flush()
+    try:
+        db.add(resume)
+        db.flush()
 
-    map_and_save_resume_skills(
-        db=db,
-        resume_id=resume.resume_id,
-        cv_text=parsed["text"],
-        extracted_skills=parsed["skills_raw"],
-        years_experience=parsed["years_experience"],
-    )
-    db.commit()
-    db.refresh(resume)
+        map_and_save_resume_skills(
+            db=db,
+            resume_id=resume.resume_id,
+            cv_text=parsed["text"],
+            extracted_skills=parsed["skills_raw"],
+            years_experience=parsed["years_experience"],
+        )
+        db.commit()
+        db.refresh(resume)
+    except Exception:
+        db.rollback()
+        Path(file_url).unlink(missing_ok=True)
+        raise
 
     return ResumeUploadResponse(
         resume=_serialize_resume(resume),
@@ -293,7 +309,8 @@ def analyze_cv(
         status="PENDING",
     )
     db.add(analysis)
-    db.flush()
+    db.commit()
+    db.refresh(analysis)
 
     outcome = run_cv_analysis(
         db=db,
