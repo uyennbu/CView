@@ -222,9 +222,11 @@ def admin_export_statistics_report(
     start_date: Optional[date] = Query(default=None),
     end_date: Optional[date] = Query(default=None),
     export_format: str = Query(default="xlsx", pattern="^(xlsx|pdf|csv)$"),
+    db: Session = Depends(get_db),
 ):
     """Xuất báo cáo tổng hợp số liệu thống kê Admin theo khoảng thời gian chọn."""
     return admin_overview_svc.admin_export_statistics_report(
+        db=db,
         section=section,
         start_date=start_date,
         end_date=end_date,
