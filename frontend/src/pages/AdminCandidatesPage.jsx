@@ -230,34 +230,18 @@ export default function AdminCandidatesPage() {
     return { total, active, locked, totalCvs }
   }, [candidates, kpis])
 
-  // Lọc & sắp xếp danh sách
+  // Sắp xếp danh sách đã lọc từ server (giữ nguyên kết quả khớp username/account_id từ backend)
   const filteredCandidates = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const list = candidates.filter((item) => {
-      const matchSearch =
-        !q ||
-        item.fullName.toLowerCase().includes(q) ||
-        item.email.toLowerCase().includes(q) ||
-        item.id.toLowerCase().includes(q) ||
-        item.candidateCode.toLowerCase().includes(q)
-      const matchStatus = statusFilter === 'ALL' || item.status === statusFilter
-      const matchCv =
-        cvFilter === 'ALL' ||
-        (cvFilter === 'HAS_CV' && item.cvCount > 0) ||
-        (cvFilter === 'NO_CV' && item.cvCount === 0)
-      return matchSearch && matchStatus && matchCv
-    })
-
     if (sortOrder === 'MOST_CVS') {
-      return [...list].sort((a, b) => (Number(b.cvCount) || 0) - (Number(a.cvCount) || 0))
+      return [...candidates].sort((a, b) => (Number(b.cvCount) || 0) - (Number(a.cvCount) || 0))
     }
 
-    return [...list].sort(
+    return [...candidates].sort(
       (a, b) =>
         getDateTimestamp(b.joinedAtRaw || b.joinedAt)
         - getDateTimestamp(a.joinedAtRaw || a.joinedAt)
     )
-  }, [candidates, searchQuery, statusFilter, cvFilter, sortOrder])
+  }, [candidates, sortOrder])
 
   if (loading) {
     return (

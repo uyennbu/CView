@@ -10,6 +10,9 @@ export default function RecruiterRegisterPage() {
   const [phoneNumber, setPhoneNumber] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [companyName, setCompanyName] = useState('')
+  const [taxCode, setTaxCode] = useState('')
+  const [industry, setIndustry] = useState('Công nghệ Thông tin')
+  const [city, setCity] = useState('TP. Hồ Chí Minh')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -23,14 +26,11 @@ export default function RecruiterRegisterPage() {
     setLoading(true)
 
     const cleanEmail = email.trim().toLowerCase()
+    const rawPrefix = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')
     const autoUsername =
-      cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') ||
-      `recruiter_${Date.now()}`
-
-    // Tạm thời tự sinh mã số thuế 10 số ngẫu nhiên ngầm ở backend để đáp ứng schema
-    const autoTaxCode = String(
-      Math.floor(1000000000 + Math.random() * 9000000000)
-    )
+      rawPrefix.length >= 3
+        ? rawPrefix.slice(0, 50)
+        : `recruiter_${rawPrefix || 'user'}_${String(Date.now()).slice(-4)}`
 
     try {
       await apiRequest('/auth/recruiter/register', {
@@ -44,10 +44,10 @@ export default function RecruiterRegisterPage() {
           phone_number: phoneNumber.trim() || null,
           job_title: jobTitle.trim(),
           company_name: companyName.trim(),
-          tax_code: autoTaxCode,
-          industry: 'Công nghệ Thông tin',
+          tax_code: taxCode.trim(),
+          industry: industry.trim() || 'Công nghệ Thông tin',
           street_address: 'Chưa cập nhật',
-          city: 'TP. Hồ Chí Minh',
+          city: city.trim() || 'TP. Hồ Chí Minh',
         }),
       })
 
@@ -226,6 +226,57 @@ export default function RecruiterRegisterPage() {
               placeholder="VD: Cty Cổ Phần Công Nghệ CView"
               className={inputClass}
             />
+          </div>
+
+          {/* Mã số thuế, ngành nghề, thành phố */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="min-w-0">
+              <label htmlFor="taxCode" className={labelClass}>
+                Mã số thuế (MST) *
+              </label>
+              <input
+                id="taxCode"
+                type="text"
+                required
+                pattern="^[0-9]{10}(-[0-9]{3})?$"
+                value={taxCode}
+                onChange={(e) => setTaxCode(e.target.value)}
+                placeholder="VD: 0312345678"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label htmlFor="industry" className={labelClass}>
+                Ngành nghề *
+              </label>
+              <input
+                id="industry"
+                type="text"
+                required
+                minLength={2}
+                value={industry}
+                onChange={(e) => setIndustry(e.target.value)}
+                placeholder="VD: Công nghệ Thông tin"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label htmlFor="city" className={labelClass}>
+                Tỉnh / Thành phố *
+              </label>
+              <input
+                id="city"
+                type="text"
+                required
+                minLength={2}
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="VD: TP. Hồ Chí Minh"
+                className={inputClass}
+              />
+            </div>
           </div>
 
           {/* Nút đăng ký */}

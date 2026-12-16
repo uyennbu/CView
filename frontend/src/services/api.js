@@ -37,7 +37,7 @@ async function refreshAccessToken() {
 
 export async function apiRequest(endpoint, options = {}) {
   const token = localStorage.getItem('access_token');
-  const { _retried, ...fetchOptions } = options;
+  const { _retried, silentOnAuthError, ...fetchOptions } = options;
 
   const isFormData = fetchOptions.body instanceof FormData;
   const headers = {
@@ -70,11 +70,13 @@ export async function apiRequest(endpoint, options = {}) {
     ) {
       const newToken = await refreshAccessToken();
       if (newToken) {
-        return apiRequest(endpoint, { ...fetchOptions, _retried: true });
+        return apiRequest(endpoint, { ...fetchOptions, silentOnAuthError, _retried: true });
       }
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
-      window.dispatchEvent(new CustomEvent('cview:session-expired'));
+      if (!silentOnAuthError) {
+        window.dispatchEvent(new CustomEvent('cview:session-expired'));
+      }
       const sessionErr = new Error('Đã hết phiên đăng nhập, yêu cầu đăng nhập lại.');
       sessionErr.isSessionExpired = true;
       throw sessionErr;

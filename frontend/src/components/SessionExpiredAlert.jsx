@@ -16,7 +16,8 @@ export default function SessionExpiredAlert() {
 
   const handleGoToLogin = () => {
     setOpen(false)
-    navigate('/login', { state: { from: location.pathname } })
+    const loginPath = location.pathname.startsWith('/recruiter') ? '/recruiter/login' : '/login'
+    navigate(loginPath, { state: { from: location.pathname } })
   }
 
   return (

@@ -21,6 +21,7 @@ export default function AdminDashboardPage() {
   const [limit, setLimit] = useState(10)
   const [totalPages, setTotalPages] = useState(1)
   const [lastUpdated, setLastUpdated] = useState('')
+  const [slaAnchorMs, setSlaAnchorMs] = useState(() => Date.now())
   const [loadingData, setLoadingData] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
@@ -31,6 +32,7 @@ export default function AdminDashboardPage() {
     if (!isAdmin) return
     setLoadingData(true)
     setErrorMessage('')
+    setSlaAnchorMs(Date.now())
     const [statsResult, jobsResult] = await Promise.allSettled([
       getAdminStatistics(),
       getPendingModerationJobs(page, limit),
@@ -370,6 +372,10 @@ export default function AdminDashboardPage() {
                     <tbody className="divide-y divide-cview-dark/5">
                       {pendingJobs.length > 0 ? pendingJobs.map((job) => {
                         const jobId = job.id ?? job.job_id ?? `pending-${pendingJobs.indexOf(job)}`
+                        const isVerified = job.verified !== undefined ? Boolean(job.verified) : job.company_verified === true
+                        const createdMs = job.created_at ? Date.parse(job.created_at) : Number.NaN
+                        const isOverdue = job.isOverdue ?? (!Number.isNaN(createdMs) && slaAnchorMs - createdMs > 24 * 3600 * 1000)
+                        const slaText = job.slaText || (isOverdue ? 'Quá hạn SLA (>24h)' : 'Trong hạn SLA')
                         return (
                           <tr key={jobId} className="transition-colors hover:bg-cview-mint/30">
                             <td className="py-3 px-3">
@@ -378,8 +384,8 @@ export default function AdminDashboardPage() {
                             </td>
                             <td className="py-3 px-3">
                               <div className="font-semibold">{job.company || job.company_name || 'Doanh nghiệp'}</div>
-                              <div className={`text-[10px] ${job.verified !== false ? 'text-cview-primary' : 'text-amber-700'}`}>
-                                {job.verified !== false ? '✓ MST đã xác thực' : 'MST chưa xác thực'}
+                              <div className={`text-[10px] ${isVerified ? 'text-cview-primary' : 'text-amber-700'}`}>
+                                {isVerified ? '✓ MST đã xác thực' : 'MST chưa xác thực'}
                               </div>
                             </td>
                             <td className="py-3 px-3 font-medium">
@@ -392,8 +398,8 @@ export default function AdminDashboardPage() {
                             </td>
                             <td className="py-3 px-3">
                               <div>{job.timeSent || (job.created_at ? new Date(job.created_at).toLocaleDateString('vi-VN') : '—')}</div>
-                              <div className={`text-[10px] font-bold ${job.isOverdue ? 'text-cview-accent' : 'text-cview-dark/45'}`}>
-                                {job.slaText || 'Trong hạn SLA'}
+                              <div className={`text-[10px] font-bold ${isOverdue ? 'text-cview-accent' : 'text-cview-dark/45'}`}>
+                                {slaText}
                               </div>
                             </td>
                             <td className="py-3 px-3">

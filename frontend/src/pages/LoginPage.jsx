@@ -149,20 +149,22 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Tài khoản mẫu */}
-        <div className="mt-5 rounded-xl border border-gray-100 bg-gray-50 p-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
-          <p className="font-semibold text-[#1E5631]">
-            Tài khoản mẫu
-          </p>
+        {/* Tài khoản mẫu (chỉ hiển thị ở môi trường phát triển) */}
+        {import.meta.env.DEV && (
+          <div className="mt-5 rounded-xl border border-gray-100 bg-gray-50 p-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
+            <p className="font-semibold text-[#1E5631]">
+              Tài khoản mẫu
+            </p>
 
-          <p className="mt-1 break-all">
-            Email: candidate01@gmail.com
-          </p>
+            <p className="mt-1 break-all">
+              Email: candidate01@gmail.com
+            </p>
 
-          <p className="break-all">
-            Mật khẩu: Password@123
-          </p>
-        </div>
+            <p className="break-all">
+              Mật khẩu: Password@123
+            </p>
+          </div>
+        )}
 
         {/* Điều hướng */}
         <div className="mt-6 space-y-4 text-center text-sm text-gray-600">

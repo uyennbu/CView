@@ -309,30 +309,16 @@ export default function AdminRecruitersPage() {
   }, [recruiters, kpis])
 
   const filteredRecruiters = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const list = recruiters.filter((item) => {
-      const matchSearch =
-        !q ||
-        item.companyName.toLowerCase().includes(q) ||
-        item.taxCode.toLowerCase().includes(q) ||
-        item.contactName.toLowerCase().includes(q) ||
-        item.email.toLowerCase().includes(q) ||
-        item.id.toLowerCase().includes(q)
-      const matchMst = mstFilter === 'ALL' || item.mstStatus === mstFilter
-      const matchStatus = statusFilter === 'ALL' || item.status === statusFilter
-      return matchSearch && matchMst && matchStatus
-    })
-
     if (sortOrder === 'PENDING_FIRST') {
-      return [...list].sort((a, b) => (a.mstStatus === 'PENDING' ? -1 : 1) - (b.mstStatus === 'PENDING' ? -1 : 1))
+      return [...recruiters].sort((a, b) => (a.mstStatus === 'PENDING' ? -1 : 1) - (b.mstStatus === 'PENDING' ? -1 : 1))
     }
 
-    return [...list].sort(
+    return [...recruiters].sort(
       (a, b) =>
         getDateTimestamp(b.joinedAtRaw || b.joinedAt)
         - getDateTimestamp(a.joinedAtRaw || a.joinedAt)
     )
-  }, [recruiters, searchQuery, mstFilter, statusFilter, sortOrder])
+  }, [recruiters, sortOrder])
 
   if (loading) {
     return (
@@ -539,7 +525,10 @@ export default function AdminRecruitersPage() {
               <select
                 aria-label="Sắp xếp nhà tuyển dụng"
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
+                onChange={(e) => {
+                  setSortOrder(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="PENDING_FIRST">Ưu tiên chờ duyệt MST</option>
