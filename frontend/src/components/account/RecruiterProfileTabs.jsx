@@ -183,7 +183,18 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
     setSaving(true)
     setSaveMsg({ type: '', text: '' })
     try {
-      const hasAddress = formData.street_address.trim() && formData.city.trim()
+      const hasStreet = Boolean(formData.street_address.trim())
+      const hasCity = Boolean(formData.city.trim())
+      const hasWard = Boolean(formData.ward.trim())
+      if ((hasStreet || hasCity || hasWard) && !(hasStreet && hasCity)) {
+        setSaveMsg({
+          type: 'error',
+          text: 'Vui lòng nhập đầy đủ Địa chỉ trụ sở (số nhà, đường) và Tỉnh/Thành phố để cập nhật địa chỉ.',
+        })
+        setSaving(false)
+        return
+      }
+      const hasAddress = hasStreet && hasCity
       const payload = {
         full_name: formData.full_name.trim() || undefined,
         job_title: formData.job_title.trim() || undefined,

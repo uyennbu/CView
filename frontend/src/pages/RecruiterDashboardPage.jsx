@@ -105,7 +105,10 @@ export default function RecruiterDashboardPage() {
   const fetchMyJobStats = useCallback(async () => {
     if (!isRecruiter) return
     try {
-      const firstPage = await apiRequest('/jobs/my-jobs?page=1&limit=100')
+      const [firstPage, reachStats] = await Promise.all([
+        apiRequest('/jobs/my-jobs?page=1&limit=100'),
+        apiRequest('/recruiter/statistics').catch(() => null),
+      ])
       const pageCount = Math.ceil((firstPage.total || 0) / 100)
       const remainingPages = await Promise.all(
         Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
@@ -113,15 +116,13 @@ export default function RecruiterDashboardPage() {
         )
       )
       const allJobs = [firstPage, ...remainingPages].flatMap((page) => page.items || [])
-      const totalViews = allJobs.reduce(
-        (total, job) => total + (job.view_count || job.views || 0),
-        0
-      )
+      const totalReach = Number(reachStats?.summary?.reach?.['Tháng']?.total ?? 0)
+      const totalCount = firstPage.total || allJobs.length
 
       setDbStats({
-        total: firstPage.total || 0,
+        total: totalCount,
         pending: allJobs.filter((job) => job.approval_status === 'PENDING').length,
-        avgViews: allJobs.length ? Math.round(totalViews / allJobs.length) : 0,
+        avgViews: totalCount > 0 ? Math.round(totalReach / totalCount) : 0,
       })
     } catch (err) {
       setDbStats(null)
@@ -282,7 +283,7 @@ export default function RecruiterDashboardPage() {
                 type="button"
                 onClick={() => {
                   logout()
-                  navigate('/login')
+                  navigate('/recruiter/login')
                 }}
                 className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
               >
