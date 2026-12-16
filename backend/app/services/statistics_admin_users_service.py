@@ -408,6 +408,15 @@ def admin_lock_candidate_account(
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản ứng viên.")
 
+    db.execute(
+        text("""
+            UPDATE sessions
+            SET is_revoked = TRUE
+            WHERE account_id = :account_id AND is_revoked = FALSE
+        """),
+        {"account_id": str(row["account_id"])},
+    )
+
     msg = "Tài khoản ứng viên của bạn đã bị tạm khóa bởi quản trị viên."
     if reason and reason.strip():
         msg += f" Lý do: {reason.strip()}"
@@ -458,6 +467,15 @@ def admin_unlock_candidate_account(
 
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản ứng viên.")
+
+    db.execute(
+        text("""
+            UPDATE sessions
+            SET is_revoked = TRUE
+            WHERE account_id = :account_id AND is_revoked = FALSE
+        """),
+        {"account_id": str(row["account_id"])},
+    )
 
     db.execute(
         text("""
@@ -913,6 +931,15 @@ def admin_lock_recruiter_account(
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản nhà tuyển dụng.")
 
+    db.execute(
+        text("""
+            UPDATE sessions
+            SET is_revoked = TRUE
+            WHERE account_id = :account_id AND is_revoked = FALSE
+        """),
+        {"account_id": str(row["account_id"])},
+    )
+
     msg = "Tài khoản nhà tuyển dụng của bạn đã bị tạm khóa bởi quản trị viên."
     if reason and reason.strip():
         msg += f" Lý do: {reason.strip()}"
@@ -963,6 +990,15 @@ def admin_unlock_recruiter_account(
 
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản nhà tuyển dụng.")
+
+    db.execute(
+        text("""
+            UPDATE sessions
+            SET is_revoked = TRUE
+            WHERE account_id = :account_id AND is_revoked = FALSE
+        """),
+        {"account_id": str(row["account_id"])},
+    )
 
     db.execute(
         text("""
