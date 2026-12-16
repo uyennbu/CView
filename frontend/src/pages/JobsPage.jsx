@@ -1,6 +1,45 @@
 
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../services/api'
+
+function splitLines(text) {
+  if (typeof text === 'string') {
+    return text
+      .split('\n')
+      .map((s) => s.trim().replace(/^[-*•]\s*/, ''))
+      .filter(Boolean)
+  }
+  return Array.isArray(text) ? text : []
+}
+
+function mapJobItem(item) {
+  const salaryText = item.is_salary_negotiable
+    ? 'Thỏa thuận'
+    : item.salary_min && item.salary_max
+      ? `${(item.salary_min / 1000000).toFixed(0)} - ${(item.salary_max / 1000000).toFixed(0)} triệu`
+      : item.salary_min
+        ? `Từ ${(item.salary_min / 1000000).toFixed(0)} triệu`
+        : 'Thỏa thuận'
+
+  return {
+    id: item.job_id,
+    title: item.title,
+    company: item.company_name || 'Doanh nghiệp CView',
+    city: item.address?.city || 'Toàn quốc',
+    employmentType: item.job_type,
+    workMode: item.workplace_type,
+    salary: item.salary_min,
+    salaryText,
+    tags: (item.skills || []).map((s) => s.skill_name),
+    description: item.job_description,
+    requirements: splitLines(item.requirements),
+    benefits: splitLines(item.benefits),
+    deadline: item.deadline
+      ? new Date(item.deadline).toLocaleDateString('vi-VN')
+      : 'Không giới hạn',
+  }
+}
 
 const initialFilters = {
   keyword: '',
@@ -14,6 +53,8 @@ const initialFilters = {
 const JOBS_PER_PAGE = 8
 
 export default function JobsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const jobIdParam = searchParams.get('jobId')
   const [filters, setFilters] = useState(initialFilters)
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedJob, setSelectedJob] = useState(null)
@@ -24,6 +65,33 @@ export default function JobsPage() {
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [domains, setDomains] = useState([])
+
+  const handleCloseModal = () => {
+    setSelectedJob(null)
+    if (jobIdParam) {
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete('jobId')
+      setSearchParams(nextParams, { replace: true })
+    }
+  }
+
+  // Mở chi tiết công việc khi điều hướng từ trang phân tích CV (?jobId=...)
+  useEffect(() => {
+    if (!jobIdParam) return undefined
+    let isMounted = true
+    apiRequest(`/jobs/${encodeURIComponent(jobIdParam)}`)
+      .then((item) => {
+        if (isMounted && item?.job_id) {
+          setSelectedJob(mapJobItem(item))
+        }
+      })
+      .catch((err) => {
+        console.warn('Không tải được chi tiết công việc:', err)
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [jobIdParam])
 
   // Tải danh mục lĩnh vực từ backend
   useEffect(() => {
@@ -83,43 +151,7 @@ export default function JobsPage() {
         setTotalJobs(res.total || 0)
 
         // Map backend response sang format UI
-        const mapped = (res.items || []).map((item) => {
-          const salaryText = item.is_salary_negotiable
-            ? 'Thỏa thuận'
-            : item.salary_min && item.salary_max
-              ? `${(item.salary_min / 1000000).toFixed(0)} - ${(item.salary_max / 1000000).toFixed(0)} triệu`
-              : item.salary_min
-                ? `Từ ${(item.salary_min / 1000000).toFixed(0)} triệu`
-                : 'Thỏa thuận'
-
-          const splitLines = (text) =>
-            typeof text === 'string'
-              ? text
-                  .split('\n')
-                  .map((s) => s.trim().replace(/^[-*•]\s*/, ''))
-                  .filter(Boolean)
-              : Array.isArray(text)
-                ? text
-                : []
-
-          return {
-            id: item.job_id,
-            title: item.title,
-            company: item.company_name || 'Doanh nghiệp CView',
-            city: item.address?.city || 'Toàn quốc',
-            employmentType: item.job_type,
-            workMode: item.workplace_type,
-            salary: item.salary_min,
-            salaryText: salaryText,
-            tags: (item.skills || []).map((s) => s.skill_name),
-            description: item.job_description,
-            requirements: splitLines(item.requirements),
-            benefits: splitLines(item.benefits),
-            deadline: item.deadline
-              ? new Date(item.deadline).toLocaleDateString('vi-VN')
-              : 'Không giới hạn',
-          }
-        })
+        const mapped = (res.items || []).map(mapJobItem)
 
         setJobs(mapped)
       })
@@ -524,7 +556,7 @@ export default function JobsPage() {
       {selectedJob && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/50 p-2 backdrop-blur-sm sm:p-4"
-          onClick={() => setSelectedJob(null)}
+          onClick={handleCloseModal}
         >
           <div
             role="dialog"
@@ -535,7 +567,7 @@ export default function JobsPage() {
           >
             {/* Nút đóng */}
             <button
-              onClick={() => setSelectedJob(null)}
+              onClick={handleCloseModal}
               aria-label="Đóng chi tiết công việc"
               className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-[#E6FADD] text-xl text-[#1E5631] transition hover:bg-[#D1EFC5] cursor-pointer sm:right-5 sm:top-5"
             >
