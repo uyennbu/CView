@@ -782,6 +782,7 @@ def search_jobs(
         job_type=job_type,
         workplace_type=workplace_type,
         salary_min=salary_min,
+        salary_max=salary_max,
     )
 
 
