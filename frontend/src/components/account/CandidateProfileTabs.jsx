@@ -211,7 +211,7 @@ export function CandidateSavedJobsTab({ navigate, savedJobs = [] }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/jobs')}
+                  onClick={() => navigate(`/jobs?jobId=${encodeURIComponent(job.job_post_id)}`)}
                   className="rounded-full bg-[#332B29] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1E5631]"
                 >
                   Xem việc làm
