@@ -32,7 +32,7 @@ def admin_moderation_statistics(
         le=3650,
         description="Số ngày gần nhất cho thống kê duyệt/từ chối (bỏ trống để lấy toàn thời gian)",
     ),
-    sla_hours: int = Query(default=24, ge=1, description="Ngưỡng giờ cảnh báo quá hạn SLA"),
+    sla_hours: int = Query(default=24, ge=1, le=8760, description="Ngưỡng giờ cảnh báo quá hạn SLA"),
     db: Session = Depends(get_db),
 ):
     """Thống kê hàng đợi kiểm duyệt, tỷ lệ duyệt/từ chối và top lý do từ chối cho trang Admin Moderation."""
@@ -50,7 +50,7 @@ def admin_statistics(
     end_date: Optional[date] = Query(default=None, description="Ngày kết thúc lọc thống kê (mặc định hôm nay)"),
     only_overdue: bool = Query(default=False, description="Chỉ lọc tin chờ duyệt quá hạn SLA (> 24h) trong hàng đợi ưu tiên"),
     queue_limit: int = Query(default=5, ge=1, le=100, description="Số bản ghi hiển thị ở Hàng đợi ưu tiên"),
-    sla_hours: int = Query(default=24, ge=1, description="Ngưỡng giờ cảnh báo tin chờ duyệt quá hạn SLA"),
+    sla_hours: int = Query(default=24, ge=1, le=8760, description="Ngưỡng giờ cảnh báo tin chờ duyệt quá hạn SLA"),
     db: Session = Depends(get_db),
 ):
     """Thống kê lịch sử hoạt động và tương tác toàn hệ thống cho Admin (Trang Tổng quan Admin Console)."""
@@ -117,7 +117,7 @@ def admin_ai_matching_statistics(
 def admin_candidate_behavior_statistics(
     start_date: Optional[date] = Query(default=None),
     end_date: Optional[date] = Query(default=None),
-    search_window_days: int = Query(default=30),
+    search_window_days: int = Query(default=30, ge=1, le=3650),
     top_keywords_limit: int = Query(default=5, ge=1, le=20),
     db: Session = Depends(get_db),
 ):

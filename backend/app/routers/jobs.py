@@ -99,6 +99,7 @@ def search_jobs(
 def get_my_job_posts(
     approval_status: Optional[str] = Query(
         None,
+        pattern=r"^(PENDING|APPROVED|REJECTED|EXPIRED|CLOSED)$",
         description="Lọc theo trạng thái kiểm duyệt: 'PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'CLOSED'",
     ),
     page: int = Query(1, ge=1, description="Số trang hiển thị"),

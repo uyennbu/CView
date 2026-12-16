@@ -195,7 +195,12 @@ async def upload_cv(
 ):
     """Tải lên CV PDF, validate OWASP, lưu file UUID và trích xuất kỹ năng."""
     candidate = _get_candidate_profile(db, token_payload)
-    file_bytes = await file.read()
+    file_bytes = await file.read(settings.MAX_UPLOAD_SIZE_BYTES + 1)
+    if len(file_bytes) > settings.MAX_UPLOAD_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Kích thước tệp PDF vượt quá giới hạn tối đa 10MB.",
+        )
     safe_name = validate_pdf_upload(file.filename, file_bytes)
 
     parsed = await run_in_threadpool(parse_resume_pdf, file_bytes)
@@ -224,7 +229,7 @@ async def upload_cv(
         db.refresh(resume)
     except Exception:
         db.rollback()
-        Path(file_url).unlink(missing_ok=True)
+        (Path(settings.UPLOAD_DIR).resolve() / Path(file_url).name).unlink(missing_ok=True)
         raise
 
     return ResumeUploadResponse(

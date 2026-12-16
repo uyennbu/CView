@@ -174,6 +174,19 @@ def create_job_post(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Địa chỉ với ID {address_id} không tồn tại trong hệ thống.",
             )
+        is_company_addr = company.address_id == address_id
+        if not is_company_addr:
+            owned_post_addr = db.scalar(
+                select(JobPost.job_post_id).where(
+                    JobPost.company_id == company.company_id,
+                    JobPost.address_id == address_id,
+                )
+            )
+            if not owned_post_addr:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Địa chỉ không thuộc quyền quản lý của doanh nghiệp bạn.",
+                )
     elif payload.workplace_type != "REMOTE" and company.address_id:
         address_id = company.address_id
 
