@@ -30,6 +30,7 @@ from app.schemas.resumes import (
     ResumeSkillResponse,
     ResumeUploadResponse,
 )
+from app.services.cv_extractor import extract_skills_from_text
 from app.services.matching_engine import explain_matched_job, run_cv_analysis
 from app.services.pdf_parser import (
     map_and_save_resume_skills,
@@ -98,6 +99,21 @@ def _serialize_resume(resume: Resume) -> ResumeResponse:
 
 def _serialize_matched_result(mr: MatchedResult) -> MatchedJobResultResponse:
     jp = mr.job_post
+    missing_skills = mr.missing_skills if isinstance(mr.missing_skills, list) else []
+    missing_lower = {str(s).strip().lower() for s in missing_skills if s}
+    job_skill_names = (
+        [js.skill.skill_name for js in jp.skills if js.skill is not None and js.skill.skill_name]
+        if jp and getattr(jp, "skills", None)
+        else []
+    )
+    if not job_skill_names and jp is not None:
+        job_skill_names = sorted(
+            extract_skills_from_text(
+                f"{jp.title or ''}\n{jp.position or ''}\n{jp.requirements or ''}\n{jp.job_description or ''}"
+            )
+        )
+    matched_skills = [s for s in job_skill_names if s.strip().lower() not in missing_lower]
+
     return MatchedJobResultResponse(
         match_id=mr.match_id,
         job_post_id=mr.job_post_id,
@@ -114,7 +130,8 @@ def _serialize_matched_result(mr: MatchedResult) -> MatchedJobResultResponse:
         skill_score=float(mr.skill_score),
         experience_score=float(mr.experience_score),
         education_score=float(mr.education_score),
-        missing_skills=mr.missing_skills if isinstance(mr.missing_skills, list) else [],
+        matched_skills=matched_skills,
+        missing_skills=missing_skills,
         ai_feedback=mr.ai_feedback,
         created_at=mr.created_at,
     )

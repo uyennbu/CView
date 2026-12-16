@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.business import CVAnalysis, JobDomain, JobPost, JobSkill
+from app.services.cv_extractor import extract_skills_from_text
 from app.services.cv_patterns import SKILL_SYNONYMS
 
 EDU_REQ_MAP = {
@@ -287,6 +288,15 @@ def fetch_approved_jobs(db: Session, analysis: CVAnalysis) -> list[dict[str, Any
             if js.skill
             for tok in normalize_skill_tokens(js.skill.skill_name)
         }
+        if not skill_set:
+            extracted_job_skills = extract_skills_from_text(
+                f"{jp.title or ''}\n{jp.position or ''}\n{jp.requirements or ''}\n{jp.job_description or ''}"
+            )
+            skill_set = {
+                tok
+                for raw in extracted_job_skills
+                for tok in normalize_skill_tokens(raw)
+            }
         if target_pos:
             haystack = f"{jp.title} {jp.position}".lower()
             if target_pos not in haystack and not any(target_pos in s for s in skill_set):
