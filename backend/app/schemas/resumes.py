@@ -158,6 +158,7 @@ class MatchedJobResultResponse(BaseModel):
     skill_score: float = Field(..., ge=0.0, le=100.0)
     experience_score: float = Field(..., ge=0.0, le=100.0)
     education_score: float = Field(..., ge=0.0, le=100.0)
+    matched_skills: list[str] = Field(default_factory=list)
     missing_skills: list[str] = Field(default_factory=list)
     ai_feedback: Optional[str] = None
     created_at: datetime

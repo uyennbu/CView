@@ -129,21 +129,44 @@ Trả về DUY NHẤT JSON hợp lệ không bọc markdown:
 def _fallback_job_explanation(job_info: dict[str, Any], cv_summary: dict) -> str:
     matched = job_info.get("direct_matches", [])
     missing = job_info.get("missing_skills", [])
-    parts = [
-        f"Độ phù hợp tổng thể đạt {job_info.get('overall_score', 0)}/100 "
-        f"(Kỹ năng: {job_info.get('skill_score', 0)}/100, "
-        f"Kinh nghiệm: {job_info.get('experience_score', 0)}/100, "
-        f"Học vấn: {job_info.get('education_score', 0)}/100)."
-    ]
-    if matched:
-        parts.append(f"Điểm mạnh: CV đã đáp ứng các kỹ năng {', '.join(matched[:6])}.")
-    if missing:
-        parts.append(
-            f"Cần bổ sung thêm: {', '.join(missing[:6])} để tăng khả năng cạnh tranh cho vị trí {job_info.get('job_title')}."
-        )
-    else:
-        parts.append("Kỹ năng hiện tại đã bao phủ tốt các yêu cầu cốt lõi của vị trí này.")
-    return " ".join(parts)
+    score = job_info.get("overall_score", 0)
+    skill_score = job_info.get("skill_score", 0)
+    exp_score = job_info.get("experience_score", 0)
+    edu_score = job_info.get("education_score", 0)
+
+    score_reasoning = (
+        f"Hồ sơ đạt {score}/100 điểm phù hợp với vị trí {job_info.get('job_title')} tại {job_info.get('company_name')}. "
+        f"Mức độ đáp ứng kỹ năng đạt {skill_score}/100, kinh nghiệm đạt {exp_score}/100 và học vấn đạt {edu_score}/100."
+    )
+    strengths = (
+        [f"CV đáp ứng các kỹ năng liên quan: {', '.join(matched[:6])}."]
+        if matched
+        else [f"Trình độ học vấn ({cv_summary.get('education_label', 'Chưa rõ')}) và nền tảng hồ sơ đáp ứng mức cơ bản."]
+    )
+    weaknesses = (
+        [f"Còn thiếu một số kỹ năng yêu cầu: {', '.join(missing[:6])}."]
+        if missing
+        else ["Chưa ghi nhận khoảng trống kỹ năng lớn so với mô tả công việc."]
+    )
+    improvements = (
+        [
+            f"Bổ sung hoặc làm nổi bật kinh nghiệm thực tế liên quan tới {', '.join(missing[:4])} trong CV.",
+            "Lượng hóa kết quả công việc bằng số liệu cụ thể để tăng sức thuyết phục khi ứng tuyển.",
+        ]
+        if missing
+        else [
+            "Nhấn mạnh các dự án và thành tích gắn với kỹ năng cốt lõi ở phần đầu CV trước khi ứng tuyển.",
+        ]
+    )
+    return json.dumps(
+        {
+            "score_reasoning": score_reasoning,
+            "strengths": strengths,
+            "weaknesses": weaknesses,
+            "improvements": improvements,
+        },
+        ensure_ascii=False,
+    )
 
 
 def generate_job_explanation_with_llm(
@@ -151,32 +174,79 @@ def generate_job_explanation_with_llm(
     cv_summary: dict,
     job_info: dict[str, Any],
 ) -> str:
-    """Giải thích chi tiết mức độ phù hợp giữa CV và 1 tin tuyển dụng cụ thể."""
+    """Giải thích chi tiết mức độ phù hợp giữa CV và 1 tin tuyển dụng theo chuẩn prompt của CView."""
     client = get_llm_client()
     if not client:
         return _fallback_job_explanation(job_info, cv_summary)
 
-    prompt = f"""Bạn là chuyên gia tư vấn tuyển dụng của CView. Hãy giải thích ngắn gọn (3-5 câu tiếng Việt) vì sao ứng viên đạt mức độ phù hợp {job_info.get('overall_score')}/100 với vị trí "{job_info.get('job_title')}" tại "{job_info.get('company_name')}".
-- Kỹ năng CV: {', '.join(cv_summary.get('skills', [])[:15])}
-- Kỹ năng khớp: {', '.join(job_info.get('direct_matches', []))}
-- Kỹ năng còn thiếu: {', '.join(job_info.get('missing_skills', []))}
-- Kinh nghiệm CV: {cv_summary.get('years_experience')} năm | Yêu cầu Job: {job_info.get('years_required', 0)} năm
-- Điểm thành phần: Kỹ năng {job_info.get('skill_score')}/100, Kinh nghiệm {job_info.get('experience_score')}/100, Học vấn {job_info.get('education_score')}/100.
-Đưa ra nhận xét khách quan và 1-2 gợi ý cải thiện cụ thể."""
+    direct = job_info.get("direct_matches", [])
+    missing = job_info.get("missing_skills", [])
+    majors = ", ".join(cv_summary.get("education_majors", [])) or "Chưa rõ"
+    match_score = job_info.get("overall_score", 0)
 
-    for attempt in range(2):
+    prompt = f"""Bạn là chuyên gia tư vấn tuyển dụng AI của hệ thống CView.
+Người dùng đang xem đánh giá độ phù hợp cho vị trí "{job_info.get('job_title')}" tại "{job_info.get('company_name')}" (Điểm phù hợp: {match_score}/100).
+Nhiệm vụ của bạn là giải thích lý do đạt mức điểm này và phân tích điểm mạnh, điểm yếu cùng lời khuyên cải thiện bằng ngôn từ tự nhiên, dễ hiểu, chuyên nghiệp.
+
+### DỮ LIỆU ĐẦU VÀO:
+
+1. HỒ SƠ ỨNG VIÊN (CV):
+- Trình độ học vấn: {cv_summary.get('education_label', 'Chưa rõ')} (Chuyên ngành: {majors})
+- Số năm kinh nghiệm: {cv_summary.get('years_experience', 0)} năm
+- Kỹ năng nhận diện: {', '.join(cv_summary.get('skills', [])[:20]) or 'Chưa ghi nhận'}
+- Trích đoạn nội dung CV:
+{cv_text[:2000]}
+
+2. MÔ TẢ CÔNG VIỆC (JD):
+- Vị trí: {job_info.get('job_title')}
+- Công ty: {job_info.get('company_name')}
+- Yêu cầu kinh nghiệm: {job_info.get('years_required', 0)} năm
+- Mô tả công việc: {str(job_info.get('job_description') or '')[:1000]}
+- Yêu cầu ứng viên: {str(job_info.get('requirements') or '')[:1000]}
+
+3. KẾT QUẢ ĐÁNH GIÁ TỪ HỆ THỐNG (Chỉ dùng để nắm bản chất, KHÔNG sao chép số liệu thô):
+- Điểm phù hợp tổng thể: {match_score}/100
+- Điểm thành phần tham khảo: Kỹ năng {job_info.get('skill_score', 0)}/100, Kinh nghiệm {job_info.get('experience_score', 0)}/100, Học vấn {job_info.get('education_score', 0)}/100
+- Kỹ năng khớp trực tiếp: {', '.join(direct) if direct else 'Chưa có kỹ năng trùng khớp trực tiếp'}
+- Kỹ năng còn thiếu: {', '.join(missing) if missing else 'Không đáng kể'}
+
+### NGUYÊN TẮC DIỄN ĐẠT QUAN TRỌNG (BẮT BUỘC TUÂN THỦ):
+1. ĐỐI TƯỢNG ĐỌC LÀ ỨNG VIÊN (NGƯỜI DÙNG CLIENT): Diễn đạt tự nhiên, mạch lạc, mang tính xây dựng cao.
+2. TUYỆT ĐỐI KHÔNG TRÍCH DẪN TÊN BIẾN KỸ THUẬT (như exp_project_match, cos_norm, bm25_score, jaccard_skills, kg_soft_coverage, edu_gap, edu_meet...).
+3. TUYỆT ĐỐI KHÔNG ĐƯA CHỈ SỐ THẬP PHÂN THÔ (như 0.437, 0.2385...). Hãy diễn giải thành ý nghĩa thực tế (ví dụ: kinh nghiệm dự án tương đồng còn hạn chế, từ khóa kỹ năng chưa bám sát yêu cầu cốt lõi, trình độ học vấn đáp ứng chuẩn...).
+4. Điểm số duy nhất được xuất hiện là điểm tổng {match_score}/100 và số năm kinh nghiệm làm việc thực tế.
+
+### ĐỊNH DẠNG ĐẦU RA:
+Trả về DUY NHẤT một chuỗi JSON hợp lệ (không bọc markdown) theo mẫu:
+{{
+  "score_reasoning": "Giải thích rõ ràng trong 2-3 câu vì sao hồ sơ đạt mức điểm {match_score}/100, nêu bật sự phù hợp về kinh nghiệm, học vấn và kỹ năng một cách tự nhiên.",
+  "strengths": ["Điểm mạnh cụ thể 1 của ứng viên với vị trí này", "Điểm mạnh 2", "Điểm mạnh 3"],
+  "weaknesses": ["Điểm yếu hoặc kỹ năng còn thiếu 1 so với yêu cầu", "Điểm yếu 2"],
+  "improvements": ["Hành động cụ thể 1 để tối ưu CV hoặc bổ sung kỹ năng cho vị trí này", "Đề xuất 2", "Đề xuất 3"]
+}}"""
+
+    for attempt in range(3):
         try:
             resp = client.chat.completions.create(
                 model=settings.DEEPSEEK_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
+                response_format={"type": "json_object"},
                 timeout=20.0,
             )
-            content = (resp.choices[0].message.content or "").strip()
-            if content:
-                return content
+            data = _safe_parse_json(resp.choices[0].message.content or "")
+            if isinstance(data, dict) and ("score_reasoning" in data or "score_reason" in data or "strengths" in data):
+                return json.dumps(
+                    {
+                        "score_reasoning": str(data.get("score_reasoning") or data.get("score_reason") or ""),
+                        "strengths": [str(x) for x in (data.get("strengths") or []) if x],
+                        "weaknesses": [str(x) for x in (data.get("weaknesses") or []) if x],
+                        "improvements": [str(x) for x in (data.get("improvements") or data.get("advice") or []) if x],
+                    },
+                    ensure_ascii=False,
+                )
         except Exception:
-            if attempt == 0:
-                time.sleep(1.0)
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
 
     return _fallback_job_explanation(job_info, cv_summary)
