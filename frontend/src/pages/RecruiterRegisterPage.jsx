@@ -5,7 +5,6 @@ import { apiRequest } from '../services/api'
 
 export default function RecruiterRegisterPage() {
   const [fullName, setFullName] = useState('')
-  const [gender, setGender] = useState('Nam')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
@@ -117,42 +116,22 @@ export default function RecruiterRegisterPage() {
         {/* Form đăng ký */}
         <form onSubmit={handleSubmit} className="space-y-5">
 
-          {/* Họ tên và giới tính */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {/* Họ tên */}
+          <div className="min-w-0">
+            <label htmlFor="fullName" className={labelClass}>
+              Họ và tên *
+            </label>
 
-            <div className="min-w-0 sm:col-span-2">
-              <label htmlFor="fullName" className={labelClass}>
-                Họ và tên *
-              </label>
-
-              <input
-                id="fullName"
-                type="text"
-                required
-                autoComplete="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="VD: Nguyễn Tuyển Dụng"
-                className={inputClass}
-              />
-            </div>
-
-            <div className="min-w-0">
-              <label htmlFor="gender" className={labelClass}>
-                Giới tính
-              </label>
-
-              <select
-                id="gender"
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-                className={inputClass}
-              >
-                <option value="Nam">Nam</option>
-                <option value="Nữ">Nữ</option>
-                <option value="Khác">Khác</option>
-              </select>
-            </div>
+            <input
+              id="fullName"
+              type="text"
+              required
+              autoComplete="name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="VD: Nguyễn Tuyển Dụng"
+              className={inputClass}
+            />
           </div>
 
           {/* Email và mật khẩu */}

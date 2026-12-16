@@ -163,11 +163,15 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
   const [formData, setFormData] = useState(() => buildFormState(profile, user))
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState({ type: '', text: '' })
-  const [settings, setSettings] = useState({
-    email: true,
-    job: true,
-    candidate: false,
-    marketing: false,
+  const settingsStorageKey = `cview_recruiter_notif_prefs_${user?.account_id || profile?.recruiter_id || 'default'}`
+  const [settings, setSettings] = useState(() => {
+    const defaults = { email: true, job: true, candidate: false, marketing: false }
+    try {
+      const saved = localStorage.getItem(settingsStorageKey)
+      return saved ? { ...defaults, ...JSON.parse(saved) } : defaults
+    } catch {
+      return defaults
+    }
   })
 
   const updateField = (field) => (event) => {
@@ -336,9 +340,18 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
             <input
               type="checkbox"
               checked={settings[item.id]}
-              onChange={(event) =>
-                setSettings((prev) => ({ ...prev, [item.id]: event.target.checked }))
-              }
+              onChange={(event) => {
+                const checked = event.target.checked
+                setSettings((prev) => {
+                  const next = { ...prev, [item.id]: checked }
+                  try {
+                    localStorage.setItem(settingsStorageKey, JSON.stringify(next))
+                  } catch {
+                    // Ignore storage quota errors
+                  }
+                  return next
+                })
+              }}
               className="h-4 w-4 accent-[#1E5631]"
             />
           </label>
