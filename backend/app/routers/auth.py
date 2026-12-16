@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_token_payload
+from app.middlewares.logger_utils import extract_client_info
 from app.schemas.auth import (
     CandidateRegisterRequest,
     CurrentAccountResponse,
@@ -24,15 +25,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication & RBAC"])
 
 
 def _extract_client_info(request: Request) -> tuple[str, str | None]:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        client_ip = forwarded.split(",")[0].strip()
-    elif request.client and request.client.host:
-        client_ip = request.client.host
-    else:
-        client_ip = "127.0.0.1"
-    user_agent = request.headers.get("user-agent")
-    return client_ip, user_agent
+    return extract_client_info(request)
 
 
 @router.post("/candidate/register", status_code=status.HTTP_201_CREATED, response_model=CurrentAccountResponse)

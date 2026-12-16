@@ -1513,11 +1513,21 @@ def _flatten_report_rows(data: object, prefix: str = "") -> list[tuple[str, str,
     return rows
 
 
+def _sanitize_csv_cell(value: str) -> str:
+    """Chống CSV/Excel Formula Injection bằng cách thêm dấu nháy đơn trước ký tự công thức."""
+    if value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def _rows_to_csv_bytes(rows: list[tuple[str, str, str]]) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["Nhóm dữ liệu", "Chỉ số", "Giá trị"])
-    writer.writerows(rows)
+    writer.writerows(
+        (_sanitize_csv_cell(g), _sanitize_csv_cell(k), _sanitize_csv_cell(v))
+        for g, k, v in rows
+    )
     return buf.getvalue().encode("utf-8-sig")
 
 

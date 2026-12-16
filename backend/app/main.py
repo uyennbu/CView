@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +12,12 @@ from app.services.matching_engine import get_matching_engine
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Khởi tạo singleton SkillKnowledgeGraphEngine 1 lần khi app start."""
+    """Khởi tạo singleton SkillKnowledgeGraphEngine 1 lần khi app start và kiểm tra cấu hình bảo mật."""
+    if settings.APP_ENV == "production":
+        if settings.SECRET_KEY == "change-this-secret-key-in-production" or len(settings.SECRET_KEY) < 32:
+            raise RuntimeError("SECRET_KEY không an toàn cho môi trường production.")
+        if settings.DEBUG:
+            logging.getLogger(__name__).warning("DEBUG đang bật trong môi trường production.")
     if settings.APP_ENV != "testing":
         get_matching_engine()
     yield

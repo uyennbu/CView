@@ -7,6 +7,7 @@ import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.business import Address, Company, RecruiterProfile
@@ -164,6 +165,7 @@ def update_recruiter_profile(
                         detail="Tên doanh nghiệp đã tồn tại trên hệ thống.",
                     )
                 company.name = cname
+                company.verification_status = "PENDING"
 
         if comp_payload.tax_code is not None:
             tcode = comp_payload.tax_code.strip()
@@ -180,6 +182,7 @@ def update_recruiter_profile(
                         detail="Mã số thuế này đã được đăng ký bởi doanh nghiệp khác.",
                     )
                 company.tax_code = tcode
+                company.verification_status = "PENDING"
 
         if comp_payload.website is not None:
             company.website = comp_payload.website.strip() if comp_payload.website else None
@@ -214,12 +217,18 @@ def update_recruiter_profile(
         db.refresh(recruiter)
         db.refresh(company)
         db.refresh(account)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thông tin cập nhật (email/mã số thuế/tên công ty) bị trùng lặp hoặc không hợp lệ.",
+        ) from exc
     except Exception as exc:
         db.rollback()
         logger.error("Lỗi cập nhật hồ sơ nhà tuyển dụng: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi cập nhật hồ sơ nhà tuyển dụng: {exc}",
+            detail="Không thể cập nhật hồ sơ nhà tuyển dụng. Vui lòng thử lại sau.",
         ) from exc
 
     address_result = db.get(Address, company.address_id) if company.address_id else None

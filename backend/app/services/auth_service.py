@@ -1,9 +1,10 @@
 """Authentication, RBAC, session management, and auth_logs service."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import (
@@ -68,9 +69,18 @@ def register_candidate_account(
         db.add(profile)
         db.commit()
         db.refresh(account)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Tên đăng nhập, email hoặc số điện thoại đã tồn tại.",
+        ) from exc
     except Exception as exc:
         db.rollback()
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Lỗi tạo tài khoản ứng viên: {exc}") from exc
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Không thể tạo tài khoản ứng viên. Vui lòng thử lại sau.",
+        ) from exc
 
     return CurrentAccountResponse(
         account_id=account.account_id,
@@ -140,9 +150,18 @@ def register_recruiter_account(
         db.add(recruiter)
         db.commit()
         db.refresh(account)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Thông tin tài khoản, email công việc hoặc mã số thuế đã tồn tại.",
+        ) from exc
     except Exception as exc:
         db.rollback()
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Lỗi tạo tài khoản nhà tuyển dụng: {exc}") from exc
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Không thể tạo tài khoản nhà tuyển dụng. Vui lòng thử lại sau.",
+        ) from exc
 
     return CurrentAccountResponse(
         account_id=account.account_id,
@@ -171,10 +190,44 @@ def authenticate_and_login(
         select(Account).where(or_(Account.username == identifier, Account.email == identifier.lower()))
     )
 
-    if not account or not verify_password(payload.password, account.password_hash):
-        if account:
-            db.add(AuthLog(account_id=account.account_id, event_type="LOGIN_FAILED", ip_address=ip_address, user_agent=user_agent, failure_reason="INVALID_CREDENTIALS"))
-            db.commit()
+    window_start = datetime.now(timezone.utc) - timedelta(minutes=15)
+    ip_failures = (
+        db.scalar(
+            select(func.count(AuthLog.log_id)).where(
+                AuthLog.event_type == "LOGIN_FAILED",
+                AuthLog.ip_address == ip_address,
+                AuthLog.created_at >= window_start,
+            )
+        )
+        or 0
+    )
+    account_failures = 0
+    if account:
+        account_failures = (
+            db.scalar(
+                select(func.count(AuthLog.log_id)).where(
+                    AuthLog.account_id == account.account_id,
+                    AuthLog.event_type == "LOGIN_FAILED",
+                    AuthLog.created_at >= window_start,
+                )
+            )
+            or 0
+        )
+    if ip_failures >= 10 or account_failures >= 5:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau 15 phút.",
+        )
+
+    if not account:
+        verify_password(payload.password, "$2b$12$C6UzMDM.H6dfI/f/IKcEeO6tP5sG6tS8tB5P7G1J5b8K6G8x7Z9mS")
+        db.add(AuthLog(account_id=None, event_type="LOGIN_FAILED", ip_address=ip_address, user_agent=user_agent, failure_reason="INVALID_CREDENTIALS"))
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tên đăng nhập/Email hoặc mật khẩu không chính xác.")
+
+    if not verify_password(payload.password, account.password_hash):
+        db.add(AuthLog(account_id=account.account_id, event_type="LOGIN_FAILED", ip_address=ip_address, user_agent=user_agent, failure_reason="INVALID_CREDENTIALS"))
+        db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tên đăng nhập/Email hoặc mật khẩu không chính xác.")
 
     if account.status != "ACTIVE":
