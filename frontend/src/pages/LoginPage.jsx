@@ -1,6 +1,6 @@
 
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 
@@ -12,6 +12,7 @@ export default function LoginPage() {
 
   const { login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -45,7 +46,15 @@ export default function LoginPage() {
       }
 
       const profile = await login(data)
-      if (isAdminAccount || profile?.roles?.includes('ADMIN')) {
+      const rawFrom = location.state?.from
+      const safeFrom =
+        typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//') && rawFrom !== '/login'
+          ? rawFrom
+          : null
+
+      if (safeFrom) {
+        navigate(safeFrom, { replace: true })
+      } else if (isAdminAccount || profile?.roles?.includes('ADMIN')) {
         navigate('/admin/dashboard')
       } else if (profile?.roles?.includes('RECRUITER')) {
         navigate('/recruiter/dashboard')

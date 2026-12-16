@@ -629,6 +629,7 @@ def search_jobs(
     job_type: Optional[str] = None,
     workplace_type: Optional[str] = None,
     salary_min: Optional[int] = None,
+    salary_max: Optional[int] = None,
     page: int = 1,
     limit: int = 20,
     current_account_id: Optional[uuid.UUID] = None,
@@ -691,6 +692,13 @@ def search_jobs(
                 JobPost.salary_min >= salary_min,
                 JobPost.is_salary_negotiable.is_(True),
             )
+        )
+
+    if salary_max is not None:
+        query = query.where(
+            JobPost.is_salary_negotiable.is_(False),
+            JobPost.salary_min.is_not(None),
+            JobPost.salary_min <= salary_max,
         )
 
     count_query = select(func.count()).select_from(query.subquery())
