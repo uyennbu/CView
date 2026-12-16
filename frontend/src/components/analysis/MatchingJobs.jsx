@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import JobMatchCard from './JobMatchCard'
-import { JobDetailMatchModal } from './JobMatchModals'
 
 const categories = [
   'Tất cả',
@@ -9,9 +8,8 @@ const categories = [
   'Business',
 ]
 
-export default function MatchingJobs({ matchedResults = [], onViewDetails }) {
+export default function MatchingJobs({ analysisId, matchedResults = [] }) {
   const [activeCategory, setActiveCategory] = useState('Tất cả')
-  const [selectedJobDetail, setSelectedJobDetail] = useState(null)
 
   // Đảm bảo dữ liệu đầu vào luôn là một mảng hợp lệ.
   const safeJobs = useMemo(
@@ -29,16 +27,6 @@ export default function MatchingJobs({ matchedResults = [], onViewDetails }) {
       (job) => job.category === activeCategory
     )
   }, [safeJobs, activeCategory])
-
-  // Xử lý khi người dùng xem chi tiết công việc.
-  const handleViewDetails = (job) => {
-    if (typeof onViewDetails === 'function') {
-      onViewDetails(job)
-      return
-    }
-
-    setSelectedJobDetail(job)
-  }
 
   return (
     <section className="w-full min-w-0">
@@ -87,11 +75,11 @@ export default function MatchingJobs({ matchedResults = [], onViewDetails }) {
             return (
               <JobMatchCard
                 key={jobKey}
+                analysisId={analysisId}
                 job={{
                   ...job,
                   rank: index + 1,
                 }}
-                onViewDetails={handleViewDetails}
               />
             )
           })
@@ -103,14 +91,6 @@ export default function MatchingJobs({ matchedResults = [], onViewDetails }) {
           </div>
         )}
       </div>
-
-      {/* Modal chi tiết công việc */}
-      {!onViewDetails && (
-        <JobDetailMatchModal
-          job={selectedJobDetail}
-          onClose={() => setSelectedJobDetail(null)}
-        />
-      )}
     </section>
   )
 }

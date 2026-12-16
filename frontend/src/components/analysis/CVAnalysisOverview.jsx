@@ -125,18 +125,30 @@ export default function CVAnalysisOverview({
   const score = evaluation.overall_score ?? null
   const aiSummary = evaluation.ai_summary || ''
   const education =
+    uploadMeta?.detected_education ||
     uploadMeta?.parsed_education_level ||
     uploadMeta?.education_level ||
     'Chưa xác định'
+  const yearsExp =
+    uploadMeta?.detected_years_experience ??
+    uploadMeta?.parsed_years_experience
   const experience =
-    uploadMeta?.parsed_years_experience !== undefined && uploadMeta?.parsed_years_experience !== null
-      ? `${uploadMeta.parsed_years_experience} năm`
+    yearsExp !== undefined && yearsExp !== null
+      ? `${yearsExp} năm`
       : 'Chưa xác định'
 
-  const rawSkills = safeArray(uploadMeta?.extracted_skills)
-  const safeSkills = rawSkills
+  const dbSkills = safeArray(uploadMeta?.resume?.skills ?? uploadMeta?.extracted_skills)
     .map((s) => (typeof s === 'string' ? s : s?.skill_name || s?.raw_skill_text || ''))
     .filter(Boolean)
+  const rawExtractedSkills = safeArray(uploadMeta?.extracted_skills_raw)
+    .filter((s) => typeof s === 'string' && s.trim())
+  const seenSkillKeys = new Set()
+  const safeSkills = [...dbSkills, ...rawExtractedSkills].filter((skill) => {
+    const key = skill.trim().toLowerCase()
+    if (!key || seenSkillKeys.has(key)) return false
+    seenSkillKeys.add(key)
+    return true
+  })
 
   const safeStrengths = safeArray(evaluation.strengths)
   const safeWeaknesses = safeArray(evaluation.weaknesses)
@@ -153,13 +165,17 @@ export default function CVAnalysisOverview({
     education: `Điểm HV: ${Number(item.education_score ?? 0).toFixed(0)}%`,
     match: Number(item.overall_score ?? 0),
     category: item.workplace_type || 'Tất cả',
-    skillEvidence: safeArray(item.missing_skills).map((skill) => ({
-      label: skill,
-      status: 'missing',
-    })),
-    analysis: item.ai_feedback
-      ? { scoreReason: item.ai_feedback, strengths: [], weaknesses: [] }
-      : null,
+    skillEvidence: [
+      ...safeArray(item.matched_skills).map((skill) => ({
+        label: skill,
+        status: 'match',
+      })),
+      ...safeArray(item.missing_skills).map((skill) => ({
+        label: skill,
+        status: 'missing',
+      })),
+    ],
+    analysis: item.ai_feedback || null,
   }))
 
   const suitableJobs = analysisResult?.matched_jobs_count ?? mappedMatchedResults.length
@@ -252,7 +268,10 @@ export default function CVAnalysisOverview({
       </section>
 
       {/* Danh sách việc làm */}
-      <MatchingJobs matchedResults={mappedMatchedResults} />
+      <MatchingJobs
+        analysisId={analysisResult?.analysis_id}
+        matchedResults={mappedMatchedResults}
+      />
     </div>
   )
 }
