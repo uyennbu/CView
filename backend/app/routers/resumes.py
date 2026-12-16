@@ -137,6 +137,8 @@ def _serialize_matched_result(mr: MatchedResult) -> MatchedJobResultResponse:
         salary_min=jp.salary_min if jp else None,
         salary_max=jp.salary_max if jp else None,
         is_salary_negotiable=jp.is_salary_negotiable if jp else False,
+        experience_years_min=float(jp.experience_years_min) if (jp and jp.experience_years_min is not None) else None,
+        required_education=jp.required_education if jp else None,
         overall_score=float(mr.overall_score),
         skill_score=float(mr.skill_score),
         experience_score=float(mr.experience_score),

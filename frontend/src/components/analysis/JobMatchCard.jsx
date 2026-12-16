@@ -207,48 +207,49 @@ export default function JobMatchCard({ job, analysisId }) {
         </MetaItem>
       </div>
 
-      {/* Đối sánh kỹ năng */}
+      {/* Kỹ năng */}
       <div className="mt-2.5">
         <p className="mb-2 text-[10px] font-semibold text-slate-600 sm:text-[11px]">
-          Đối sánh kỹ năng (Skill Graph Evidence):
+          Kỹ năng:
         </p>
 
-        {evidence.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {evidence.map((skill, index) => {
-              const label =
-                typeof skill === 'string'
-                  ? skill
-                  : skill?.label ?? skill?.name ?? ''
+        {(() => {
+          const matchedList = Array.isArray(job.matchedSkills) && job.matchedSkills.length > 0
+            ? job.matchedSkills
+            : evidence.filter((s) => typeof s === 'string' || s?.status === 'match').map((s) => (typeof s === 'string' ? s : s?.label ?? s?.name ?? '')).filter(Boolean)
+          const missingList = Array.isArray(job.missingSkills) && job.missingSkills.length > 0
+            ? job.missingSkills
+            : evidence.filter((s) => s && typeof s === 'object' && s.status === 'missing').map((s) => s?.label ?? s?.name ?? '').filter(Boolean)
 
-              const status =
-                typeof skill === 'object' && skill
-                  ? skill.status
-                  : 'match'
+          if (matchedList.length === 0 && missingList.length === 0) {
+            return (
+              <p className="text-[10px] italic text-slate-500 sm:text-[11px]">
+                Job không yêu cầu kỹ năng bắt buộc.
+              </p>
+            )
+          }
 
-              return (
+          return (
+            <div className="flex flex-wrap gap-1.5">
+              {matchedList.map((label, index) => (
                 <span
-                  key={getItemKey(skill, index, 'skill')}
-                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${statusStyle[status] || statusStyle.match
-                    }`}
+                  key={getItemKey(label, index, 'matched')}
+                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${statusStyle.match}`}
                 >
-                  {status === 'match'
-                    ? '✓'
-                    : status === 'partial'
-                      ? '≋'
-                      : status === 'missing'
-                        ? '×'
-                        : '✓'}{' '}
-                  {label}
+                  ✓ {label}
                 </span>
-              )
-            })}
-          </div>
-        ) : (
-          <p className="text-[10px] italic text-slate-400">
-            Chưa có dữ liệu đối sánh kỹ năng.
-          </p>
-        )}
+              ))}
+              {missingList.map((label, index) => (
+                <span
+                  key={getItemKey(label, index, 'missing')}
+                  className={`rounded border px-2 py-1 text-[9px] font-medium sm:text-[10px] ${statusStyle.missing}`}
+                >
+                  × {label}
+                </span>
+              ))}
+            </div>
+          )
+        })()}
       </div>
 
       {/* Các nút chức năng */}

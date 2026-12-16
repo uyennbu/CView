@@ -116,6 +116,27 @@ function InsightPanel({ title, icon, items, tone }) {
   )
 }
 
+const EDU_LABEL_MAP = {
+  HIGH_SCHOOL: 'THPT',
+  ASSOCIATE: 'Cao đẳng',
+  BACHELOR: 'Đại học',
+  MASTER: 'Thạc sĩ',
+  DOCTORATE: 'Tiến sĩ',
+  NONE: 'Không yêu cầu',
+}
+
+function formatJobExperience(years) {
+  if (years == null || Number.isNaN(Number(years)) || Number(years) <= 0) {
+    return 'Không yêu cầu'
+  }
+  return `Từ ${Number(years)} năm`
+}
+
+function formatJobEducation(level) {
+  if (!level) return 'Không yêu cầu'
+  return EDU_LABEL_MAP[String(level).toUpperCase()] || 'Không yêu cầu'
+}
+
 export default function CVAnalysisOverview({
   analysisResult = null,
   uploadMeta = null,
@@ -161,10 +182,12 @@ export default function CVAnalysisOverview({
     company: item.company_name || 'Doanh nghiệp CView',
     location: item.city || 'Toàn quốc',
     salary: formatSalary(item),
-    experience: `Điểm KN: ${Number(item.experience_score ?? 0).toFixed(0)}%`,
-    education: `Điểm HV: ${Number(item.education_score ?? 0).toFixed(0)}%`,
+    experience: formatJobExperience(item.experience_years_min),
+    education: formatJobEducation(item.required_education),
     match: Number(item.overall_score ?? 0),
     category: item.workplace_type || 'Tất cả',
+    matchedSkills: safeArray(item.matched_skills),
+    missingSkills: safeArray(item.missing_skills),
     skillEvidence: [
       ...safeArray(item.matched_skills).map((skill) => ({
         label: skill,
