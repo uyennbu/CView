@@ -7,7 +7,7 @@ from typing import Optional
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -723,8 +723,17 @@ def search_jobs(
     if salary_max is not None:
         query = query.where(
             JobPost.is_salary_negotiable.is_(False),
-            JobPost.salary_min.is_not(None),
-            JobPost.salary_min <= salary_max,
+            or_(
+                and_(
+                    JobPost.salary_min.is_not(None),
+                    JobPost.salary_min <= salary_max,
+                ),
+                and_(
+                    JobPost.salary_min.is_(None),
+                    JobPost.salary_max.is_not(None),
+                    JobPost.salary_max <= salary_max,
+                ),
+            ),
         )
 
     count_query = select(func.count()).select_from(query.subquery())
