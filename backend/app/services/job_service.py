@@ -8,6 +8,7 @@ import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.business import (
@@ -413,6 +414,17 @@ def apply_job_for_candidate(
             detail="Không tìm thấy tin tuyển dụng hợp lệ để ứng tuyển.",
         )
 
+    now_utc = datetime.now(timezone.utc)
+    if job_post.deadline is not None:
+        dl = job_post.deadline
+        if dl.tzinfo is None:
+            dl = dl.replace(tzinfo=timezone.utc)
+        if dl <= now_utc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Tin tuyển dụng đã hết hạn nộp hồ sơ.",
+            )
+
     if resume_id is not None:
         resume = db.get(Resume, resume_id)
         if not resume or resume.candidate_id != candidate.candidate_id:
@@ -432,32 +444,33 @@ def apply_job_for_candidate(
                 detail="Vui lòng tải lên ít nhất một CV trước khi ứng tuyển.",
             )
 
-    existing = db.execute(
-        text("""
-            SELECT application_id FROM job_applications
-            WHERE job_post_id = :job_post_id AND candidate_id = :candidate_id
-        """),
-        {"job_post_id": str(job_id), "candidate_id": str(candidate.candidate_id)},
-    ).scalar()
-    if existing:
+    try:
+        app_id = db.execute(
+            text("""
+                INSERT INTO job_applications (job_post_id, candidate_id, resume_id, status)
+                VALUES (:job_post_id, :candidate_id, :resume_id, 'SUBMITTED')
+                ON CONFLICT (job_post_id, candidate_id) DO NOTHING
+                RETURNING application_id
+            """),
+            {
+                "job_post_id": str(job_id),
+                "candidate_id": str(candidate.candidate_id),
+                "resume_id": str(resume.resume_id),
+            },
+        ).scalar()
+        if not app_id:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Bạn đã nộp đơn ứng tuyển công việc này trước đó.",
+            )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Bạn đã nộp đơn ứng tuyển công việc này trước đó.",
         )
-
-    app_id = db.execute(
-        text("""
-            INSERT INTO job_applications (job_post_id, candidate_id, resume_id, status)
-            VALUES (:job_post_id, :candidate_id, :resume_id, 'SUBMITTED')
-            RETURNING application_id
-        """),
-        {
-            "job_post_id": str(job_id),
-            "candidate_id": str(candidate.candidate_id),
-            "resume_id": str(resume.resume_id),
-        },
-    ).scalar()
-    db.commit()
 
     return {
         "application_id": str(app_id),

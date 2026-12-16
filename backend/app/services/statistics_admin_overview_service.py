@@ -1,10 +1,15 @@
 """Business logic and SQL queries for Admin statistics & management."""
 
+import csv
 from datetime import date, datetime, timedelta
+import io
 from typing import Optional
 from uuid import UUID
+from xml.sax.saxutils import escape as xml_escape
+import zipfile
 
 from fastapi import HTTPException
+from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -1489,12 +1494,148 @@ def admin_get_system_error_detail(
     return dict(row)
 
 
+def _flatten_report_rows(data: object, prefix: str = "") -> list[tuple[str, str, str]]:
+    """Chuyển cấu trúc dict/list báo cáo thành các dòng (Nhóm, Chỉ số, Giá trị)."""
+    rows: list[tuple[str, str, str]] = []
+    if isinstance(data, dict):
+        for k, v in data.items():
+            if isinstance(v, (dict, list)):
+                sub_prefix = f"{prefix}.{k}" if prefix else str(k)
+                rows.extend(_flatten_report_rows(v, sub_prefix))
+            else:
+                rows.append((prefix or "summary", str(k), "" if v is None else str(v)))
+    elif isinstance(data, list):
+        for idx, item in enumerate(data, start=1):
+            if isinstance(item, dict):
+                rows.append((f"{prefix}[{idx}]", " | ".join(f"{ik}: {iv}" for ik, iv in item.items()), ""))
+            else:
+                rows.append((prefix or "list", f"#{idx}", str(item)))
+    return rows
+
+
+def _rows_to_csv_bytes(rows: list[tuple[str, str, str]]) -> bytes:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Nhóm dữ liệu", "Chỉ số", "Giá trị"])
+    writer.writerows(rows)
+    return buf.getvalue().encode("utf-8-sig")
+
+
+def _rows_to_xlsx_bytes(rows: list[tuple[str, str, str]], sheet_name: str = "Report") -> bytes:
+    """Tạo file .xlsx chuẩn OOXML bằng stdlib zipfile (không cần openpyxl)."""
+    all_rows = [("Nhóm dữ liệu", "Chỉ số", "Giá trị"), *rows]
+    row_xml_parts: list[str] = []
+    for r_idx, row in enumerate(all_rows, start=1):
+        cells = []
+        for c_idx, val in enumerate(row):
+            col_letter = chr(ord("A") + c_idx)
+            safe_text = xml_escape(str(val))
+            cells.append(f'<c r="{col_letter}{r_idx}" t="inlineStr"><is><t>{safe_text}</t></is></c>')
+        row_xml_parts.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+
+    sheet_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<sheetData>{"".join(row_xml_parts)}</sheetData>'
+        "</worksheet>"
+    )
+    workbook_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets><sheet name="{xml_escape(sheet_name[:31])}" sheetId="1" r:id="rId1"/></sheets>'
+        "</workbook>"
+    )
+    content_types_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        "</Types>"
+    )
+    rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        "</Relationships>"
+    )
+    wb_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        "</Relationships>"
+    )
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types_xml)
+        zf.writestr("_rels/.rels", rels_xml)
+        zf.writestr("xl/workbook.xml", workbook_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+    return out.getvalue()
+
+
+def _rows_to_pdf_bytes(title: str, rows: list[tuple[str, str, str]]) -> bytes:
+    """Tạo file PDF báo cáo bằng PyMuPDF."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    y = 48
+    page.insert_text((40, y), title, fontsize=14)
+    y += 24
+    for group, metric, val in rows:
+        if y > 780:
+            page = doc.new_page()
+            y = 48
+        line = f"[{group}] {metric}: {val}" if val else f"[{group}] {metric}"
+        page.insert_text((40, y), line[:110], fontsize=9)
+        y += 14
+    pdf_bytes = doc.tobytes()
+    doc.close()
+    return pdf_bytes
+
+
 def admin_export_statistics_report(
-    section: str = 'overview',
+    db: Session,
+    section: str = "overview",
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
-    export_format: str = 'xlsx',
-):
-    """Xuất báo cáo tổng hợp số liệu thống kê Admin theo khoảng thời gian chọn."""
-    return {"status": "ready", "section": section, "format": export_format}
+    export_format: str = "xlsx",
+) -> Response:
+    """Xuất báo cáo tổng hợp số liệu thống kê Admin theo khoảng thời gian chọn (CSV / XLSX / PDF)."""
+    section_fetchers = {
+        "overview": admin_statistics,
+        "ai-matching": admin_ai_matching_statistics,
+        "candidate-behavior": admin_candidate_behavior_statistics,
+        "growth": admin_growth_statistics,
+    }
+    fetcher = section_fetchers.get(section, admin_statistics)
+    report_data = fetcher(db=db, start_date=start_date, end_date=end_date)
+    rows = _flatten_report_rows(report_data)
+
+    date_tag = (end_date or date.today()).isoformat()
+    filename = f"cview_{section}_{date_tag}.{export_format}"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+
+    if export_format == "csv":
+        return Response(
+            content=_rows_to_csv_bytes(rows),
+            media_type="text/csv; charset=utf-8",
+            headers=headers,
+        )
+    if export_format == "pdf":
+        return Response(
+            content=_rows_to_pdf_bytes(f"CView Admin Report - {section} ({date_tag})", rows),
+            media_type="application/pdf",
+            headers=headers,
+        )
+    return Response(
+        content=_rows_to_xlsx_bytes(rows, sheet_name=section),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=headers,
+    )
 
