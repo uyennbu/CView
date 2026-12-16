@@ -1,7 +1,23 @@
 from datetime import datetime
+import re
 from typing import List
 import uuid
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+_VN_PHONE_RE = re.compile(r"^(0[35789][0-9]{8}|\+84[35789][0-9]{8})$")
+_WEBSITE_URL_RE = re.compile(r"^https?://.+$")
+
+
+def _validate_optional_vn_phone(value: str | None) -> str | None:
+    """Chuẩn hóa chuỗi rỗng thành None và kiểm tra định dạng số điện thoại VN theo chk_accounts_phone."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if not _VN_PHONE_RE.match(cleaned):
+        raise ValueError("Số điện thoại không hợp lệ (ví dụ: 0912345678 hoặc +84912345678).")
+    return cleaned
 
 
 class LoginRequest(BaseModel):
@@ -19,6 +35,11 @@ class CandidateRegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
     full_name: str = Field(..., min_length=2, max_length=100)
     phone_number: str | None = None
+
+    @field_validator("phone_number", mode="before")
+    @classmethod
+    def validate_phone_number(cls, v: str | None) -> str | None:
+        return _validate_optional_vn_phone(v)
 
 
 class RecruiterRegisterRequest(BaseModel):
@@ -38,6 +59,23 @@ class RecruiterRegisterRequest(BaseModel):
     ward: str | None = None
     city: str = Field(default="TP. Hồ Chí Minh", min_length=2, max_length=100)
     website: str | None = None
+
+    @field_validator("phone_number", mode="before")
+    @classmethod
+    def validate_phone_number(cls, v: str | None) -> str | None:
+        return _validate_optional_vn_phone(v)
+
+    @field_validator("website", mode="before")
+    @classmethod
+    def validate_website(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if not _WEBSITE_URL_RE.match(cleaned):
+            raise ValueError("Website công ty phải bắt đầu bằng http:// hoặc https://.")
+        return cleaned
 
 
 class RefreshTokenRequest(BaseModel):

@@ -30,6 +30,8 @@ from app.schemas.resumes import (
     ResumeSkillResponse,
     ResumeUploadResponse,
 )
+from app.services.cv_extractor import extract_skills_from_text
+from app.services.ml_utils import normalize_skill_tokens
 from app.services.matching_engine import explain_matched_job, run_cv_analysis
 from app.services.pdf_parser import (
     map_and_save_resume_skills,
@@ -98,6 +100,31 @@ def _serialize_resume(resume: Resume) -> ResumeResponse:
 
 def _serialize_matched_result(mr: MatchedResult) -> MatchedJobResultResponse:
     jp = mr.job_post
+    missing_skills = mr.missing_skills if isinstance(mr.missing_skills, list) else []
+    missing_lower = {
+        tok
+        for s in missing_skills
+        if s
+        for tok in (normalize_skill_tokens(str(s)) or {str(s).strip().lower()})
+    }
+    job_skill_names = (
+        [js.skill.skill_name for js in jp.skills if js.skill is not None and js.skill.skill_name]
+        if jp and getattr(jp, "skills", None)
+        else []
+    )
+    if not job_skill_names and jp is not None:
+        job_skill_names = sorted(
+            extract_skills_from_text(
+                f"{jp.title or ''}\n{jp.position or ''}\n{jp.requirements or ''}\n{jp.job_description or ''}"
+            )
+        )
+    matched_skills = [
+        s
+        for s in job_skill_names
+        if s.strip().lower() not in missing_lower
+        and not any(tok in missing_lower for tok in normalize_skill_tokens(s))
+    ]
+
     return MatchedJobResultResponse(
         match_id=mr.match_id,
         job_post_id=mr.job_post_id,
@@ -110,11 +137,14 @@ def _serialize_matched_result(mr: MatchedResult) -> MatchedJobResultResponse:
         salary_min=jp.salary_min if jp else None,
         salary_max=jp.salary_max if jp else None,
         is_salary_negotiable=jp.is_salary_negotiable if jp else False,
+        experience_years_min=float(jp.experience_years_min) if (jp and jp.experience_years_min is not None) else None,
+        required_education=jp.required_education if jp else None,
         overall_score=float(mr.overall_score),
         skill_score=float(mr.skill_score),
         experience_score=float(mr.experience_score),
         education_score=float(mr.education_score),
-        missing_skills=mr.missing_skills if isinstance(mr.missing_skills, list) else [],
+        matched_skills=matched_skills,
+        missing_skills=missing_skills,
         ai_feedback=mr.ai_feedback,
         created_at=mr.created_at,
     )
@@ -165,7 +195,12 @@ async def upload_cv(
 ):
     """Tải lên CV PDF, validate OWASP, lưu file UUID và trích xuất kỹ năng."""
     candidate = _get_candidate_profile(db, token_payload)
-    file_bytes = await file.read()
+    file_bytes = await file.read(settings.MAX_UPLOAD_SIZE_BYTES + 1)
+    if len(file_bytes) > settings.MAX_UPLOAD_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Kích thước tệp PDF vượt quá giới hạn tối đa 10MB.",
+        )
     safe_name = validate_pdf_upload(file.filename, file_bytes)
 
     parsed = await run_in_threadpool(parse_resume_pdf, file_bytes)
@@ -179,18 +214,23 @@ async def upload_cv(
         file_url=file_url,
         file_size_bytes=file_size,
     )
-    db.add(resume)
-    db.flush()
+    try:
+        db.add(resume)
+        db.flush()
 
-    map_and_save_resume_skills(
-        db=db,
-        resume_id=resume.resume_id,
-        cv_text=parsed["text"],
-        extracted_skills=parsed["skills_raw"],
-        years_experience=parsed["years_experience"],
-    )
-    db.commit()
-    db.refresh(resume)
+        map_and_save_resume_skills(
+            db=db,
+            resume_id=resume.resume_id,
+            cv_text=parsed["text"],
+            extracted_skills=parsed["skills_raw"],
+            years_experience=parsed["years_experience"],
+        )
+        db.commit()
+        db.refresh(resume)
+    except Exception:
+        db.rollback()
+        (Path(settings.UPLOAD_DIR).resolve() / Path(file_url).name).unlink(missing_ok=True)
+        raise
 
     return ResumeUploadResponse(
         resume=_serialize_resume(resume),
@@ -276,7 +316,8 @@ def analyze_cv(
         status="PENDING",
     )
     db.add(analysis)
-    db.flush()
+    db.commit()
+    db.refresh(analysis)
 
     outcome = run_cv_analysis(
         db=db,

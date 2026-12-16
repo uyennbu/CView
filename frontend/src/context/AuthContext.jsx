@@ -13,6 +13,7 @@ export function AuthProvider({ children }) {
     if (refreshToken) {
       apiRequest('/auth/logout', {
         method: 'POST',
+        silentOnAuthError: true,
         body: JSON.stringify({ refresh_token: refreshToken }),
       }).catch(() => {});
     }
@@ -26,7 +27,7 @@ export function AuthProvider({ children }) {
     const token = localStorage.getItem('access_token');
     if (!token) return;
 
-    apiRequest('/auth/me')
+    apiRequest('/auth/me', { silentOnAuthError: true })
       .then((userData) => setUser(userData))
       .catch(() => logout())
       .finally(() => setLoading(false));

@@ -35,7 +35,7 @@ class CompanyUpdateRequest(BaseModel):
         description="Mã số thuế doanh nghiệp (10 hoặc 13 chữ số)",
     )
     website: Optional[str] = Field(None, pattern=r"^https?://.*$", description="Website doanh nghiệp (http/https)")
-    logo_url: Optional[str] = Field(None, max_length=500, description="Đường dẫn logo công ty")
+    logo_url: Optional[str] = Field(None, max_length=500, pattern=r"^https?://.*$", description="Đường dẫn logo công ty (http/https)")
     industry: Optional[str] = Field(None, min_length=2, max_length=100, description="Ngành nghề hoạt động chính")
     address: Optional[AddressUpdateRequest] = Field(None, description="Địa chỉ trụ sở chính của công ty")
 

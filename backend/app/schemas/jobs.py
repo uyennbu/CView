@@ -187,6 +187,7 @@ class JobSearchResponse(BaseModel):
     job_type: Optional[str] = None
     workplace_type: Optional[str] = None
     salary_min: Optional[int] = None
+    salary_max: Optional[int] = None
 
 
 class SkillCatalogItem(BaseModel):

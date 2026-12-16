@@ -4,6 +4,7 @@ from typing import Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -145,6 +146,7 @@ def mark_notification_read(
 @router.delete("/{notification_id}", status_code=status.HTTP_200_OK)
 def delete_notification(
     notification_id: int,
+    type: Optional[str] = Query(None, description="Loại thông báo (JOB hoặc SYSTEM/OTHER)"),
     token_payload: dict = Depends(get_current_token_payload),
     db: Session = Depends(get_db),
 ):
@@ -154,6 +156,7 @@ def delete_notification(
         db=db,
         notification_id=notification_id,
         account_id=account_id,
+        notification_type=type,
     )
     if not deleted:
         raise HTTPException(
@@ -190,16 +193,23 @@ def create_system_notification(
             detail=f"Loại thông báo không hợp lệ. Phải thuộc một trong các giá trị: {valid_types}",
         )
 
-    notif = notification_service.create_other_notification(
-        db=db,
-        account_id=payload.account_id,
-        notification_type=payload.notification_type,
-        title=payload.title,
-        message=payload.message,
-    )
-    db.commit()
-    db.refresh(notif)
-    return notif
+    try:
+        notif = notification_service.create_other_notification(
+            db=db,
+            account_id=payload.account_id,
+            notification_type=payload.notification_type,
+            title=payload.title,
+            message=payload.message,
+        )
+        db.commit()
+        db.refresh(notif)
+        return notif
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tài khoản nhận thông báo.",
+        ) from exc
 
 
 @router.post("/job", response_model=JobNotificationResponse, status_code=status.HTTP_201_CREATED)
@@ -216,13 +226,20 @@ def create_job_notification(
             detail="Chỉ quản trị viên mới có quyền tạo thông báo việc làm thủ công.",
         )
 
-    notif = notification_service.create_job_notification(
-        db=db,
-        candidate_id=payload.candidate_id,
-        job_post_id=payload.job_post_id,
-        title=payload.title,
-        content=payload.content,
-    )
-    db.commit()
-    db.refresh(notif)
-    return notif
+    try:
+        notif = notification_service.create_job_notification(
+            db=db,
+            candidate_id=payload.candidate_id,
+            job_post_id=payload.job_post_id,
+            title=payload.title,
+            content=payload.content,
+        )
+        db.commit()
+        db.refresh(notif)
+        return notif
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy hồ sơ ứng viên hoặc bài đăng tuyển dụng tương ứng.",
+        ) from exc
