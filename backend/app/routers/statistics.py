@@ -159,26 +159,38 @@ def admin_quick_view_job_post(job_post_id: UUID, db: Session = Depends(get_db)):
 @router.patch(
     "/admin/priority-queue/{job_post_id}/approve",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+    dependencies=[Depends(bearer_scheme)],
 )
-def admin_approve_job_post(job_post_id: UUID, db: Session = Depends(get_db)):
+def admin_approve_job_post(
+    job_post_id: UUID,
+    token_payload: dict = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+):
     """Phê duyệt tin tuyển dụng (APPROVED) và gửi thông báo vào other_notifications."""
-    return admin_overview_svc.admin_approve_job_post(db=db, job_post_id=job_post_id)
+    admin_account_id = UUID(str(token_payload.get("sub")))
+    return admin_overview_svc.admin_approve_job_post(
+        db=db, job_post_id=job_post_id, admin_account_id=admin_account_id
+    )
 
 
 @router.patch(
     "/admin/priority-queue/{job_post_id}/reject",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+    dependencies=[Depends(bearer_scheme)],
 )
 def admin_reject_job_post(
     job_post_id: UUID,
     rejection_reason: str = Body(..., embed=True, min_length=5, max_length=1000, description="Lý do từ chối duyệt tin"),
+    token_payload: dict = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ):
     """Từ chối tin tuyển dụng (REJECTED) kèm lý do và gửi thông báo cho Recruiter."""
+    admin_account_id = UUID(str(token_payload.get("sub")))
     return admin_overview_svc.admin_reject_job_post(
-        db=db, job_post_id=job_post_id, rejection_reason=rejection_reason
+        db=db,
+        job_post_id=job_post_id,
+        rejection_reason=rejection_reason,
+        admin_account_id=admin_account_id,
     )
 
 

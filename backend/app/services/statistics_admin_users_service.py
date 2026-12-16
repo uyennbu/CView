@@ -423,11 +423,6 @@ def admin_lock_candidate_account(
 
     db.execute(
             text("""
-                SELECT setval(
-                    pg_get_serial_sequence('other_notifications', 'notification_id'),
-                    COALESCE((SELECT MAX(notification_id) FROM other_notifications), 0) + 1,
-                    false
-                );
                 INSERT INTO other_notifications (account_id, notification_type, title, message)
                 VALUES (:account_id, 'ACCOUNT_SECURITY', :title, :message);
             """),
@@ -827,11 +822,6 @@ def admin_verify_company_tax_code(
     for rec in recruiter_accounts:
         db.execute(
             text("""
-                SELECT setval(
-                    pg_get_serial_sequence('other_notifications', 'notification_id'),
-                    COALESCE((SELECT MAX(notification_id) FROM other_notifications), 0) + 1,
-                    false
-                );
                 INSERT INTO other_notifications (account_id, notification_type, title, message)
                 VALUES (:account_id, 'SYSTEM_ANNOUNCEMENT', :title, :message);
             """),
@@ -884,11 +874,6 @@ def admin_reject_company_tax_code(
     for rec in recruiter_accounts:
         db.execute(
             text("""
-                SELECT setval(
-                    pg_get_serial_sequence('other_notifications', 'notification_id'),
-                    COALESCE((SELECT MAX(notification_id) FROM other_notifications), 0) + 1,
-                    false
-                );
                 INSERT INTO other_notifications (account_id, notification_type, title, message)
                 VALUES (:account_id, 'SYSTEM_ANNOUNCEMENT', :title, :message);
             """),
@@ -946,11 +931,6 @@ def admin_lock_recruiter_account(
 
     db.execute(
         text("""
-            SELECT setval(
-                pg_get_serial_sequence('other_notifications', 'notification_id'),
-                COALESCE((SELECT MAX(notification_id) FROM other_notifications), 0) + 1,
-                false
-            );
             INSERT INTO other_notifications (account_id, notification_type, title, message)
             VALUES (:account_id, 'ACCOUNT_SECURITY', :title, :message);
         """),
@@ -1002,11 +982,6 @@ def admin_unlock_recruiter_account(
 
     db.execute(
         text("""
-            SELECT setval(
-                pg_get_serial_sequence('other_notifications', 'notification_id'),
-                COALESCE((SELECT MAX(notification_id) FROM other_notifications), 0) + 1,
-                false
-            );
             INSERT INTO other_notifications (account_id, notification_type, title, message)
             VALUES (:account_id, 'ACCOUNT_SECURITY', :title, :message);
         """),
