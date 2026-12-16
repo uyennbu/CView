@@ -633,8 +633,11 @@ def search_jobs(
     limit: int = 20,
     current_account_id: Optional[uuid.UUID] = None,
 ) -> JobSearchResponse:
-    """Tìm kiếm việc làm đã phê duyệt theo từ khóa và các tiêu chí lọc, tự động ghi search_history nếu là ứng viên."""
-    query = select(JobPost).where(JobPost.approval_status == "APPROVED")
+    """Tìm kiếm việc làm đã phê duyệt và còn hạn nộp hồ sơ theo từ khóa và các tiêu chí lọc, tự động ghi search_history nếu là ứng viên."""
+    query = select(JobPost).where(
+        JobPost.approval_status == "APPROVED",
+        or_(JobPost.deadline.is_(None), JobPost.deadline > func.now()),
+    )
 
     if keyword:
         kw = keyword.strip()

@@ -132,11 +132,12 @@ def get_notifications_for_account(
         select(CandidateProfile).where(CandidateProfile.account_id == account_id)
     )
 
-    # 1. Xử lý job_notifications (nếu loại yêu cầu bao gồm JOB)
+    # 1. Xây dựng truy vấn job_notifications (nếu loại yêu cầu bao gồm JOB)
     job_notifs: list[JobNotification] = []
     total_job = 0
-    allow_job = type_clean in [None, "ALL", "JOB", "JOB_SUGGESTION"]
-    if allow_job and candidate:
+    allow_job = bool(type_clean in [None, "ALL", "JOB", "JOB_SUGGESTION"] and candidate)
+    query_job = None
+    if allow_job:
         query_job = select(JobNotification).where(
             JobNotification.candidate_id == candidate.candidate_id
         )
@@ -151,18 +152,12 @@ def get_notifications_for_account(
             )
             or 0
         )
-        job_notifs = list(
-            db.scalars(
-                query_job.order_by(JobNotification.created_at.desc())
-                .offset(offset)
-                .limit(limit)
-            ).all()
-        )
 
-    # 2. Xử lý other_notifications (nếu loại yêu cầu bao gồm SYSTEM / OTHER hoặc mã cụ thể)
+    # 2. Xây dựng truy vấn other_notifications (nếu loại yêu cầu bao gồm SYSTEM / OTHER hoặc mã cụ thể)
     other_notifs: list[OtherNotification] = []
     total_other = 0
     allow_other = type_clean not in ["JOB", "JOB_SUGGESTION"]
+    query_other = None
     if allow_other:
         query_other = select(OtherNotification).where(
             OtherNotification.account_id == account_id
@@ -185,6 +180,36 @@ def get_notifications_for_account(
             )
             or 0
         )
+
+    # 2b. Phân trang chính xác theo thứ tự thời gian (không bị trả về gấp đôi limit khi gộp 2 bảng)
+    if query_job is not None and query_other is not None:
+        window = offset + limit
+        top_jobs = list(
+            db.scalars(
+                query_job.order_by(JobNotification.created_at.desc()).limit(window)
+            ).all()
+        )
+        top_others = list(
+            db.scalars(
+                query_other.order_by(OtherNotification.created_at.desc()).limit(window)
+            ).all()
+        )
+        combined = [("job", n.created_at, n) for n in top_jobs] + [
+            ("other", n.created_at, n) for n in top_others
+        ]
+        combined.sort(key=lambda item: item[1], reverse=True)
+        page_slice = combined[offset : offset + limit]
+        job_notifs = [item[2] for item in page_slice if item[0] == "job"]
+        other_notifs = [item[2] for item in page_slice if item[0] == "other"]
+    elif query_job is not None:
+        job_notifs = list(
+            db.scalars(
+                query_job.order_by(JobNotification.created_at.desc())
+                .offset(offset)
+                .limit(limit)
+            ).all()
+        )
+    elif query_other is not None:
         other_notifs = list(
             db.scalars(
                 query_other.order_by(OtherNotification.created_at.desc())

@@ -1188,8 +1188,25 @@ def admin_quick_view_job_post(
 def admin_approve_job_post(
     job_post_id: UUID,
     db: Session,
+    admin_account_id: Optional[UUID] = None,
 ):
-    """Phê duyệt tin tuyển dụng (APPROVED) và gửi thông báo vào other_notifications."""
+    """Phê duyệt tin tuyển dụng (APPROVED), ghi nhận approved_by và sinh thông báo cho ứng viên/nhà tuyển dụng."""
+    from app.services import job_service
+
+    if admin_account_id is not None:
+        job_service.moderate_job_post(
+            db=db,
+            job_id=job_post_id,
+            admin_account_id=admin_account_id,
+            approval_status="APPROVED",
+        )
+        return {
+            "job_post_id": str(job_post_id),
+            "approval_status": "APPROVED",
+            "message": "Đã phê duyệt bài đăng tuyển dụng thành công.",
+        }
+
+    # Fallback nếu gọi nội bộ không truyền admin_account_id
     row = db.execute(
         text("""
             UPDATE job_posts jp
@@ -1231,12 +1248,31 @@ def admin_reject_job_post(
     job_post_id: UUID,
     rejection_reason: str,
     db: Session,
+    admin_account_id: Optional[UUID] = None,
 ):
-    """Từ chối tin tuyển dụng (REJECTED) kèm lý do và gửi thông báo cho Recruiter."""
+    """Từ chối tin tuyển dụng (REJECTED) kèm lý do, ghi nhận approved_by/approved_at và gửi thông báo cho Recruiter."""
+    from app.services import job_service
+
+    if admin_account_id is not None:
+        job_service.moderate_job_post(
+            db=db,
+            job_id=job_post_id,
+            admin_account_id=admin_account_id,
+            approval_status="REJECTED",
+            rejection_reason=rejection_reason,
+        )
+        return {
+            "job_post_id": str(job_post_id),
+            "approval_status": "REJECTED",
+            "rejection_reason": rejection_reason,
+            "message": "Đã từ chối bài đăng tuyển dụng.",
+        }
+
     row = db.execute(
         text("""
             UPDATE job_posts jp
             SET approval_status = 'REJECTED',
+                approved_at = NOW(),
                 rejection_reason = :rejection_reason
             FROM recruiter_profiles rp
             WHERE jp.job_post_id = :job_post_id
@@ -1283,7 +1319,7 @@ def admin_security_overview(
             SELECT
                 COUNT(*) FILTER (WHERE event_type = 'LOGIN_SUCCESS') AS ok_cnt,
                 COUNT(*) FILTER (WHERE event_type = 'LOGIN_FAILED') AS fail_cnt,
-                COUNT(*) FILTER (WHERE event_type = 'ACCOUNT_LOCKED') AS lock_cnt
+                COUNT(*) FILTER (WHERE event_type = 'LOGIN_FAILED' AND failure_reason = 'ACCOUNT_LOCKED') AS lock_cnt
             FROM auth_logs
             WHERE created_at >= NOW() - INTERVAL '30 days'
         """)
