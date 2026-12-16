@@ -344,17 +344,41 @@ def mark_all_notifications_as_read(db: Session, account_id: uuid.UUID) -> int:
 
 
 def delete_notification(
-    db: Session, notification_id: int, account_id: uuid.UUID
+    db: Session,
+    notification_id: int,
+    account_id: uuid.UUID,
+    notification_type: Optional[str] = None,
 ) -> bool:
-    """Xóa một thông báo nếu thuộc quyền sở hữu của tài khoản."""
-    # Thử xóa trong other_notifications
+    """Xóa một thông báo nếu thuộc quyền sở hữu của tài khoản (ưu tiên đúng bảng theo notification_type)."""
+    type_upper = notification_type.upper() if notification_type else None
+
+    if type_upper in ("JOB", "JOB_SUGGESTION"):
+        candidate = db.scalar(
+            select(CandidateProfile).where(CandidateProfile.account_id == account_id)
+        )
+        if candidate:
+            job_notif = db.get(JobNotification, notification_id)
+            if job_notif and job_notif.candidate_id == candidate.candidate_id:
+                db.delete(job_notif)
+                db.commit()
+                return True
+        return False
+
+    if type_upper in ("OTHER", "SYSTEM", "SYSTEM_ANNOUNCEMENT", "JOB_APPROVAL_STATUS", "ACCOUNT_SECURITY"):
+        other_notif = db.get(OtherNotification, notification_id)
+        if other_notif and other_notif.account_id == account_id:
+            db.delete(other_notif)
+            db.commit()
+            return True
+        return False
+
+    # Fallback khi không truyền type
     other_notif = db.get(OtherNotification, notification_id)
     if other_notif and other_notif.account_id == account_id:
         db.delete(other_notif)
         db.commit()
         return True
 
-    # Thử xóa trong job_notifications nếu tài khoản là ứng viên
     candidate = db.scalar(
         select(CandidateProfile).where(CandidateProfile.account_id == account_id)
     )

@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react'
 import JobMatchCard from './JobMatchCard'
 
-const categories = [
-  'Tất cả',
-  'Technology',
-  'Research',
-  'Business',
+const WORKPLACE_FILTERS = [
+  { key: 'ALL', label: 'Tất cả' },
+  { key: 'ON_SITE', label: 'Tại văn phòng' },
+  { key: 'HYBRID', label: 'Hybrid' },
+  { key: 'REMOTE', label: 'Từ xa' },
 ]
 
 export default function MatchingJobs({ analysisId, matchedResults = [] }) {
-  const [activeCategory, setActiveCategory] = useState('Tất cả')
+  const [activeCategory, setActiveCategory] = useState('ALL')
 
   // Đảm bảo dữ liệu đầu vào luôn là một mảng hợp lệ.
   const safeJobs = useMemo(
@@ -17,9 +17,9 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
     [matchedResults]
   )
 
-  // Lọc công việc theo danh mục.
+  // Lọc công việc theo hình thức làm việc (workplace_type).
   const filteredJobs = useMemo(() => {
-    if (activeCategory === 'Tất cả') {
+    if (activeCategory === 'ALL') {
       return safeJobs
     }
 
@@ -41,23 +41,23 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
         </span>
       </div>
 
-      {/* Bộ lọc danh mục */}
+      {/* Bộ lọc hình thức làm việc */}
       <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
-        {categories.map((category) => {
-          const active = activeCategory === category
+        {WORKPLACE_FILTERS.map((cat) => {
+          const active = activeCategory === cat.key
 
           return (
             <button
-              key={category}
+              key={cat.key}
               type="button"
-              onClick={() => setActiveCategory(category)}
+              onClick={() => setActiveCategory(cat.key)}
               aria-pressed={active}
               className={`shrink-0 rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${active
                   ? 'border-[#3478F6] bg-[#3478F6] text-white'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-[#3478F6]'
                 }`}
             >
-              {category}
+              {cat.label}
             </button>
           )
         })}

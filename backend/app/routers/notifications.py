@@ -145,6 +145,7 @@ def mark_notification_read(
 @router.delete("/{notification_id}", status_code=status.HTTP_200_OK)
 def delete_notification(
     notification_id: int,
+    type: Optional[str] = Query(None, description="Loại thông báo (JOB hoặc SYSTEM/OTHER)"),
     token_payload: dict = Depends(get_current_token_payload),
     db: Session = Depends(get_db),
 ):
@@ -154,6 +155,7 @@ def delete_notification(
         db=db,
         notification_id=notification_id,
         account_id=account_id,
+        notification_type=type,
     )
     if not deleted:
         raise HTTPException(

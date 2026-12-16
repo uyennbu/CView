@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
@@ -66,14 +66,14 @@ export default function JobsPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [domains, setDomains] = useState([])
 
-  const handleCloseModal = () => {
+  const handleCloseModal = useCallback(() => {
     setSelectedJob(null)
     if (jobIdParam) {
       const nextParams = new URLSearchParams(searchParams)
       nextParams.delete('jobId')
       setSearchParams(nextParams, { replace: true })
     }
-  }
+  }, [jobIdParam, searchParams, setSearchParams])
 
   // Mở chi tiết công việc khi điều hướng từ trang phân tích CV (?jobId=...)
   useEffect(() => {
@@ -124,11 +124,13 @@ export default function JobsPage() {
 
     if (filters.salary) {
       if (filters.salary === 'under10') {
-        queryParams.append('salary_min', '0')
+        queryParams.append('salary_max', '10000000')
       } else if (filters.salary === '10to15') {
         queryParams.append('salary_min', '10000000')
+        queryParams.append('salary_max', '15000000')
       } else if (filters.salary === '15to20') {
         queryParams.append('salary_min', '15000000')
+        queryParams.append('salary_max', '20000000')
       } else if (filters.salary === 'over20') {
         queryParams.append('salary_min', '20000000')
       }
@@ -200,7 +202,7 @@ export default function JobsPage() {
   useEffect(() => {
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
-        setSelectedJob(null)
+        handleCloseModal()
       }
     }
 
@@ -209,7 +211,7 @@ export default function JobsPage() {
     return () => {
       window.removeEventListener('keydown', handleEscape)
     }
-  }, [])
+  }, [handleCloseModal])
 
   const selectClass =
     'w-full min-w-0 rounded-xl border border-[#4CAF50] bg-white px-3 py-3 text-sm text-[#26352B] outline-none transition focus:ring-2 focus:ring-[#4CAF50]/20'
@@ -518,27 +520,30 @@ export default function JobsPage() {
               ←
             </button>
 
-            {Array.from(
-              { length: Math.min(totalPages, 5) },
-              (_, index) => {
-                const pageNum = index + 1
-
-                return (
-                  <button
-                    key={pageNum}
-                    onClick={() => goToPage(pageNum)}
-                    aria-current={currentPage === pageNum ? 'page' : undefined}
-                    className={`h-9 w-9 rounded-lg text-sm font-semibold transition cursor-pointer sm:h-10 sm:w-10 ${
-                      currentPage === pageNum
-                        ? 'bg-[#1E5631] text-white'
-                        : 'border border-[#4CAF50] bg-white text-[#1E5631] hover:bg-[#E6FADD]'
-                    }`}
-                  >
-                    {pageNum}
-                  </button>
-                )
-              }
-            )}
+            {(() => {
+              const maxButtons = 5
+              const half = Math.floor(maxButtons / 2)
+              let startPage = Math.max(1, currentPage - half)
+              const endPage = Math.min(totalPages, startPage + maxButtons - 1)
+              startPage = Math.max(1, endPage - maxButtons + 1)
+              return Array.from(
+                { length: endPage - startPage + 1 },
+                (_, index) => startPage + index
+              ).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  onClick={() => goToPage(pageNum)}
+                  aria-current={currentPage === pageNum ? 'page' : undefined}
+                  className={`h-9 w-9 rounded-lg text-sm font-semibold transition cursor-pointer sm:h-10 sm:w-10 ${
+                    currentPage === pageNum
+                      ? 'bg-[#1E5631] text-white'
+                      : 'border border-[#4CAF50] bg-white text-[#1E5631] hover:bg-[#E6FADD]'
+                  }`}
+                >
+                  {pageNum}
+                </button>
+              ))
+            })()}
 
             <button
               disabled={currentPage === totalPages}
@@ -688,7 +693,7 @@ export default function JobsPage() {
 
             {/* Nút đóng Modal */}
             <button
-              onClick={() => setSelectedJob(null)}
+              onClick={handleCloseModal}
               className="mt-7 w-full rounded-full bg-[#FF4B6E] py-3 font-bold text-white transition hover:bg-[#ed3d60] cursor-pointer sm:mt-8"
             >
               Đóng chi tiết
