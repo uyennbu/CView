@@ -153,7 +153,8 @@ export default function RecruiterAccountPage() {
 
           <Link
             to="/recruiter/post-job"
-            className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#1E5631] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#174426]"
+            style={{ color: '#FFFFFF' }}
+            className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#1E5631] px-4 py-2.5 text-xs font-bold !text-white shadow-sm transition hover:bg-[#174426]"
           >
             + Đăng tin tuyển dụng
           </Link>
