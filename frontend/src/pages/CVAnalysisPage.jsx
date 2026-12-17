@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import CVUpload from '../components/CVUpload'
+import CVAnalysisFilters, { DEFAULT_CV_FILTERS } from '../components/CVAnalysisFilters'
+import CVLoadingOverlay from '../components/CVLoadingOverlay'
 import CVAnalysisOverview from '../components/analysis/CVAnalysisOverview'
 import { useAuth } from '../context/AuthContext'
 import { analyzeResume, uploadResume } from '../services/resumeService'
@@ -9,10 +11,27 @@ export default function CVAnalysisPage() {
   const { isAuthenticated, user } = useAuth()
   const navigate = useNavigate()
 
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_CV_FILTERS }))
   const [isLoading, setIsLoading] = useState(false)
+  const [loadingMode, setLoadingMode] = useState('upload')
+  const [loadingFileName, setLoadingFileName] = useState('')
   const [error, setError] = useState('')
   const [analysisResult, setAnalysisResult] = useState(null)
   const [uploadMeta, setUploadMeta] = useState(null)
+
+  // Khóa cuộn nền trong lúc overlay loading đang hiển thị
+  useEffect(() => {
+    if (!isLoading) return undefined
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [isLoading])
+
+  const handleResetFilters = () => {
+    setFilters({ ...DEFAULT_CV_FILTERS })
+  }
 
   const handleAnalyze = async (file) => {
     if (!file || isLoading) return
@@ -26,10 +45,16 @@ export default function CVAnalysisPage() {
     }
 
     setError('')
+    setLoadingFileName(file.name || '')
+    setLoadingMode('upload')
     setIsLoading(true)
+
     try {
       const uploadRes = await uploadResume(file)
       setUploadMeta(uploadRes)
+
+      setLoadingMode('analyze')
+      // TODO: Gửi kèm `filters` khi Backend bổ sung hỗ trợ lọc trên endpoint phân tích CV
       const analyzeRes = await analyzeResume(uploadRes.resume.resume_id, { top_k: 20 })
       setAnalysisResult(analyzeRes)
     } catch (err) {
@@ -38,6 +63,8 @@ export default function CVAnalysisPage() {
       }
     } finally {
       setIsLoading(false)
+      setLoadingMode('upload')
+      setLoadingFileName('')
     }
   }
 
@@ -93,6 +120,7 @@ export default function CVAnalysisPage() {
 
             <section className="mx-auto w-full max-w-3xl">
               <CVUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
+
               {error && (
                 <p
                   role="alert"
@@ -101,6 +129,15 @@ export default function CVAnalysisPage() {
                   {error}
                 </p>
               )}
+
+              <div className="mt-4 w-full px-4">
+                <CVAnalysisFilters
+                  value={filters}
+                  onChange={setFilters}
+                  onReset={handleResetFilters}
+                  disabled={isLoading}
+                />
+              </div>
             </section>
           </>
         ) : (
@@ -113,6 +150,12 @@ export default function CVAnalysisPage() {
           </section>
         )}
       </div>
+
+      <CVLoadingOverlay
+        open={isLoading}
+        mode={loadingMode}
+        fileName={loadingFileName}
+      />
     </main>
   )
 }
