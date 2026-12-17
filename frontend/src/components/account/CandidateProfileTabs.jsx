@@ -46,7 +46,7 @@ function Field({ label, value = '', placeholder, type = 'text', onChange, readOn
         readOnly={readOnly}
         {...(onChange ? { value, onChange } : { defaultValue: value })}
         placeholder={placeholder || label}
-        className={`h-11 w-full rounded-xl border border-[#E8DED6] px-3 text-sm text-[#332B29] outline-none transition placeholder:text-[#B3AAA4] focus:border-[#A66B50] focus:ring-2 focus:ring-[#A66B50]/10 ${readOnly ? 'bg-[#FAF6F2] text-[#786D66]' : 'bg-white'}`}
+        className={`h-11 w-full rounded-xl border border-[#E8DED6] px-3 text-sm text-[#332B29] outline-none transition placeholder:text-[#B3AAA4] focus:border-[#1E5631] focus:ring-2 focus:ring-[#1E5631]/10 ${readOnly ? 'bg-[#FAF6F2] text-[#786D66]' : 'bg-white'}`}
       />
     </label>
   )
@@ -56,7 +56,7 @@ function SectionCard({ number, title, children, className = '' }) {
   return (
     <section className={`rounded-[20px] border border-[#EEE8E2] bg-white p-5 sm:p-6 ${className}`}>
       <div className="mb-5 flex items-center gap-2">
-        <span className="text-sm font-bold text-[#A14A32]">{number}</span>
+        <span className="text-sm font-bold text-[#1E5631]">{number}</span>
         <h3 className="text-base font-semibold text-[#332B29]">{title}</h3>
       </div>
       {children}
@@ -78,7 +78,7 @@ function EmptyState({ icon, title, description, action, onAction }) {
         <button
           type="button"
           onClick={onAction}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#332B29] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#1E5631]"
+          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#1E5631] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#174426]"
         >
           {action}
           <AccountIcon name="arrow" className="h-4 w-4" />
@@ -135,7 +135,7 @@ export function CandidateOverviewTab({
           <button
             type="button"
             onClick={() => navigate('/cv-analysis')}
-            className="rounded-full bg-[#FFF7E9] px-4 py-2.5 text-xs font-semibold text-[#514237] transition hover:bg-[#F7EBD5]"
+            className="rounded-full bg-[#E6FADD] px-4 py-2.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#D5F5C7]"
           >
             Phân tích CV mới
           </button>
@@ -212,7 +212,7 @@ export function CandidateSavedJobsTab({ navigate, savedJobs = [] }) {
                 <button
                   type="button"
                   onClick={() => navigate(`/jobs?jobId=${encodeURIComponent(job.job_post_id)}`)}
-                  className="rounded-full bg-[#332B29] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1E5631]"
+                  className="rounded-full bg-[#1E5631] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#174426]"
                 >
                   Xem việc làm
                 </button>
@@ -336,7 +336,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
             <select
               value={formData.education_level}
               onChange={updateField('education_level')}
-              className="h-11 w-full rounded-xl border border-[#E8DED6] bg-white px-3 text-sm text-[#332B29] outline-none transition focus:border-[#A66B50]"
+              className="h-11 w-full rounded-xl border border-[#E8DED6] bg-white px-3 text-sm text-[#332B29] outline-none transition focus:border-[#1E5631] focus:ring-2 focus:ring-[#1E5631]/10"
             >
               <option value="HIGH_SCHOOL">Trung học phổ thông</option>
               <option value="ASSOCIATE">Cao đẳng</option>
@@ -366,7 +366,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
             type="button"
             onClick={handleReset}
             disabled={saving}
-            className="rounded-full bg-[#FFF7E9] px-6 py-3 text-xs font-medium text-[#514237] transition hover:bg-[#F7EBD5]"
+            className="rounded-full bg-[#F2FAEF] px-6 py-3 text-xs font-medium text-[#1E5631] transition hover:bg-[#E2F5DC]"
           >
             Hủy thay đổi
           </button>
@@ -374,7 +374,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="rounded-full bg-[#332B29] px-7 py-3 text-xs font-semibold text-white transition hover:bg-[#1E5631] disabled:opacity-50"
+            className="rounded-full bg-[#1E5631] px-7 py-3 text-xs font-semibold text-white transition hover:bg-[#174426] disabled:opacity-50"
           >
             {saving ? 'Đang lưu...' : 'Lưu hồ sơ'}
           </button>
