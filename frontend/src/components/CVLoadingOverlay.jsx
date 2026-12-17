@@ -13,22 +13,11 @@ const STATUS_STEPS = {
   ],
 }
 
-export default function CVLoadingOverlay({
-  open = false,
-  mode = 'analyze',
-  fileName = '',
-  progress = null,
-}) {
+function CVLoadingOverlayContent({ mode, fileName, progress }) {
   const steps = STATUS_STEPS[mode] || STATUS_STEPS.analyze
   const [stepIndex, setStepIndex] = useState(0)
 
   useEffect(() => {
-    if (!open) {
-      setStepIndex(0)
-      return undefined
-    }
-
-    setStepIndex(0)
     if (steps.length <= 1) return undefined
 
     const timer = setInterval(() => {
@@ -36,9 +25,7 @@ export default function CVLoadingOverlay({
     }, 2600)
 
     return () => clearInterval(timer)
-  }, [open, mode, steps.length])
-
-  if (!open) return null
+  }, [steps.length])
 
   const title =
     mode === 'upload' ? 'Đang tải CV lên...' : 'Đang phân tích CV...'
@@ -116,5 +103,23 @@ export default function CVLoadingOverlay({
         </p>
       </div>
     </div>
+  )
+}
+
+export default function CVLoadingOverlay({
+  open = false,
+  mode = 'analyze',
+  fileName = '',
+  progress = null,
+}) {
+  if (!open) return null
+
+  return (
+    <CVLoadingOverlayContent
+      key={mode}
+      mode={mode}
+      fileName={fileName}
+      progress={progress}
+    />
   )
 }

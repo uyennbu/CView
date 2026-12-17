@@ -1,12 +1,5 @@
 import { useState } from 'react'
-
-export const DEFAULT_CV_FILTERS = {
-  industry: '',
-  location: '',
-  workplaceType: '',
-  employmentType: '',
-  experienceLevel: '',
-}
+import { DEFAULT_CV_FILTERS } from '../constants/cvFilters'
 
 const INDUSTRY_OPTIONS = [
   { value: '', label: 'Tất cả lĩnh vực' },
