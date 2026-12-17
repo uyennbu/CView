@@ -4,7 +4,7 @@ import { AuthProvider } from './context/AuthContext'
 import Navbar from './components/Navbar'
 import SessionExpiredAlert from './components/SessionExpiredAlert'
 import HomePage from './pages/HomePage'
-
+import ChatbotWidget from './components/chatbot/ChatbotWidget'
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const RegisterPage = lazy(() => import('./pages/RegisterPage'))
 const RecruiterLoginPage = lazy(() => import('./pages/RecruiterLoginPage'))
@@ -66,6 +66,8 @@ function App() {
               <Route path="/admin/recruiters" element={<AdminRecruitersPage />} />
             </Routes>
           </Suspense>
+
+          <ChatbotWidget />
         </div>
       </AuthProvider>
     </BrowserRouter>
