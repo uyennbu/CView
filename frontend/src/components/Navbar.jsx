@@ -14,7 +14,6 @@ const recruiterNavItems = [
   { label: 'Trang chủ', path: '/' },
   { label: 'Tổng quan', path: '/recruiter/dashboard' },
   { label: 'Đăng tuyển', path: '/recruiter/post-job' },
-  { label: 'Tài khoản', path: '/recruiter/account' },
 ]
 
 export default function Navbar() {
