@@ -1,11 +1,5 @@
 """Unit tests for Activity & System Error logging utilities and constraint checks."""
 
-import uuid
-
-from datetime import datetime, timedelta, timezone
-import pytest
-from sqlalchemy import select
-
 from app.middlewares import (
     VALID_ACTION_TYPES,
     VALID_SEVERITIES,
@@ -13,38 +7,7 @@ from app.middlewares import (
     log_activity,
     log_system_error,
 )
-from app.models.system import Account, ActivityLog, SessionRecord, SystemErrorLog
-
-
-@pytest.fixture
-def test_session_record(db_session):
-    """Đảm bảo có một session hợp lệ trong bảng `sessions` để liên kết FK sessions_id."""
-    session_record = db_session.scalar(select(SessionRecord).where(SessionRecord.is_revoked == False))
-    if not session_record:
-        account = db_session.scalar(select(Account))
-        if not account:
-            account = Account(
-                username=f"test_user_{uuid.uuid4().hex[:8]}",
-                email=f"test_{uuid.uuid4().hex[:8]}@example.com",
-                password_hash="mock_hash",
-                status="ACTIVE",
-            )
-            db_session.add(account)
-            db_session.flush()
-
-        session_record = SessionRecord(
-            account_id=account.account_id,
-            refresh_token_hash=uuid.uuid4().hex,
-            ip_address="127.0.0.1",
-            user_agent="pytest-client",
-            is_revoked=False,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-        )
-        db_session.add(session_record)
-        db_session.commit()
-        db_session.refresh(session_record)
-
-    return session_record
+from app.models.system import ActivityLog, SystemErrorLog
 
 
 def test_categories_match_database_check_constraints():

@@ -1,13 +1,19 @@
 """Pytest fixtures and configuration for backend testing with automated database rollback."""
 
+from datetime import datetime, timedelta, timezone
+import uuid
+from tempfile import TemporaryDirectory
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import engine, get_db
 import app.core.database as app_db
 from app.main import app
 import app.middlewares.logger_utils as app_logger_utils
+from app.models.system import Account, SessionRecord
 
 
 @pytest.fixture(scope="function", autouse=True)
@@ -39,14 +45,52 @@ def db_session_rollback(monkeypatch):
         finally:
             pass
 
-    app.dependency_overrides[get_db] = override_get_db
+    monkeypatch.setitem(app.dependency_overrides, get_db, override_get_db)
 
-    yield session
+    try:
+        yield session
+    finally:
+        try:
+            real_close()
+        finally:
+            try:
+                transaction.rollback()
+            finally:
+                connection.close()
 
-    real_close()
-    transaction.rollback()
-    connection.close()
-    app.dependency_overrides.pop(get_db, None)
+
+@pytest.fixture(scope="function")
+def test_session_record(db_session):
+    """Create an isolated account/session pair for audit-log tests."""
+    suffix = uuid.uuid4().hex
+    account = Account(
+        username=f"test_user_{suffix}",
+        email=f"test_{suffix}@example.com",
+        password_hash="not-a-login-credential",
+        status="ACTIVE",
+    )
+    db_session.add(account)
+    db_session.flush()
+
+    session_record = SessionRecord(
+        account_id=account.account_id,
+        refresh_token_hash=uuid.uuid4().hex,
+        ip_address="127.0.0.1",
+        user_agent="pytest-client",
+        is_revoked=False,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    )
+    db_session.add(session_record)
+    db_session.flush()
+    return session_record
+
+
+@pytest.fixture(scope="function")
+def isolated_upload_dir(monkeypatch):
+    """Keep uploaded test files outside the repository and remove them after each test."""
+    with TemporaryDirectory(prefix="cview-test-uploads-") as upload_dir:
+        monkeypatch.setattr(settings, "UPLOAD_DIR", upload_dir)
+        yield upload_dir
 
 
 @pytest.fixture(scope="function")

@@ -6,9 +6,10 @@ import uuid
 from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.security import create_access_token
+from app.core.config import settings
 from app.main import app
 from app.middlewares import record_activity
 from app.models.business import (
@@ -19,7 +20,7 @@ from app.models.business import (
     RecruiterProfile,
     Resume,
 )
-from app.models.system import Account, ActivityLog, SessionRecord, SystemErrorLog
+from app.models.system import ActivityLog, SystemErrorLog
 
 mock_router = APIRouter(prefix="/api/v1/test", tags=["Test Routes"])
 
@@ -44,37 +45,6 @@ def decorated_endpoint(item_id: str, request: Request):
 
 
 app.include_router(mock_router)
-
-
-@pytest.fixture
-def test_session_record(db_session):
-    """Đảm bảo có một session hợp lệ trong bảng `sessions` để liên kết FK sessions_id."""
-    session_record = db_session.scalar(select(SessionRecord).where(SessionRecord.is_revoked == False))
-    if not session_record:
-        account = db_session.scalar(select(Account))
-        if not account:
-            account = Account(
-                username=f"test_user_{uuid.uuid4().hex[:8]}",
-                email=f"test_{uuid.uuid4().hex[:8]}@example.com",
-                password_hash="mock_hash",
-                status="ACTIVE",
-            )
-            db_session.add(account)
-            db_session.flush()
-
-        session_record = SessionRecord(
-            account_id=account.account_id,
-            refresh_token_hash=uuid.uuid4().hex,
-            ip_address="127.0.0.1",
-            user_agent="pytest-client",
-            is_revoked=False,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-        )
-        db_session.add(session_record)
-        db_session.commit()
-        db_session.refresh(session_record)
-
-    return session_record
 
 
 @pytest.fixture
@@ -347,10 +317,14 @@ def test_middleware_auto_activity_logging_moderation_reject_and_approve(
     assert log_approve.target_entity == "JOB_POST"
 
 
-def test_middleware_auto_activity_logging_resumes(client, auth_headers, db_session, test_session_record):
+def test_middleware_auto_activity_logging_resumes(
+    client, auth_headers, db_session, test_session_record, isolated_upload_dir
+):
     """Kiểm thử Middleware tự động ghi log UPLOAD_RESUME và ANALYZE_CV."""
     import pymupdf
     from app.models.business import CandidateProfile
+
+    assert settings.UPLOAD_DIR == isolated_upload_dir
 
     if not db_session.scalar(
         select(CandidateProfile).where(CandidateProfile.account_id == test_session_record.account_id)
@@ -410,13 +384,22 @@ def test_middleware_auto_activity_logging_resumes(client, auth_headers, db_sessi
 
 def test_middleware_unauthenticated_requests_do_not_violate_fk(client, db_session):
     """Kiểm thử: Request không có phiên xác thực (khách vãng lai) không làm sập ứng dụng và không vi phạm ràng buộc FK sessions_id."""
-    count_before = db_session.scalar(select(ActivityLog).where(ActivityLog.action_type == "SEARCH_JOB"))
+    count_before = db_session.scalar(
+        select(func.count(ActivityLog.activity_id)).where(
+            ActivityLog.action_type == "SEARCH_JOB"
+        )
+    ) or 0
 
     res = client.get("/api/v1/jobs/search?keyword=guest")
     assert res.status_code == 200
 
-    count_after = db_session.scalar(select(ActivityLog).where(ActivityLog.action_type == "SEARCH_JOB"))
     assert res.json()["keyword"] == "guest"
+    count_after = db_session.scalar(
+        select(func.count(ActivityLog.activity_id)).where(
+            ActivityLog.action_type == "SEARCH_JOB"
+        )
+    ) or 0
+    assert count_after == count_before
 
 
 def test_middleware_captures_unhandled_exception(client, db_session):

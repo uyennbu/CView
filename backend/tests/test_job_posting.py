@@ -16,18 +16,44 @@ from app.models.business import (
     RecruiterProfile,
     Skill,
 )
-from app.models.system import Account
+from app.models.system import Account, AccountRole, Role
 
 
 @pytest.fixture
 def test_catalogs(db_session):
-    """Lấy danh mục kỹ năng, chứng chỉ và lĩnh vực từ database."""
-    skill1 = db_session.scalar(select(Skill).order_by(Skill.skill_id.asc()))
-    skill2 = db_session.scalar(select(Skill).order_by(Skill.skill_id.desc()))
+    """Get seeded catalogs or create only the minimum missing test records."""
+    skills = db_session.scalars(select(Skill).order_by(Skill.skill_id.asc())).all()
+    skill1 = skills[0] if skills else None
+    skill2 = skills[-1] if len(skills) > 1 else None
+    if skill1 is None:
+        skill1 = Skill(
+            skill_name=f"Test Skill {uuid.uuid4().hex}",
+            category="HARD_SKILL",
+        )
+        db_session.add(skill1)
+        db_session.flush()
+    if skill2 is None:
+        skill2 = Skill(
+            skill_name=f"Test Skill {uuid.uuid4().hex}",
+            category="HARD_SKILL",
+        )
+        db_session.add(skill2)
+        db_session.flush()
+
     cert1 = db_session.scalar(select(Certificate).order_by(Certificate.certificate_id.asc()))
     domain1 = db_session.scalar(select(Domain).order_by(Domain.domain_id.asc()))
-
-    assert skill1 and skill2 and cert1 and domain1, "Cần có seed data cho skills, certs, domains"
+    if cert1 is None:
+        cert1 = Certificate(
+            certificate_name=f"Test Certificate {uuid.uuid4().hex}",
+            issuer="CView Tests",
+            category="TECH_DATA",
+        )
+        db_session.add(cert1)
+        db_session.flush()
+    if domain1 is None:
+        domain1 = Domain(domain_name=f"Test Domain {uuid.uuid4().hex}")
+        db_session.add(domain1)
+        db_session.flush()
     return {
         "skill1": skill1,
         "skill2": skill2,
@@ -96,15 +122,32 @@ def recruiter_auth_headers(db_session):
 @pytest.fixture
 def candidate_auth_headers(db_session):
     """Token của tài khoản Candidate để kiểm thử phân quyền 403 Forbidden."""
-    account = db_session.scalar(select(Account).where(Account.username == "candidate01"))
+    suffix = uuid.uuid4().hex[:12]
+    account = Account(
+        username=f"candidate_forbidden_{suffix}",
+        email=f"candidate_forbidden_{suffix}@example.com",
+        password_hash="test-only-hash",
+        status="ACTIVE",
+    )
+    role = db_session.scalar(select(Role).where(Role.role_name == "CANDIDATE"))
+    if role is None:
+        role = Role(role_name="CANDIDATE", description="Test candidate role")
+        db_session.add(role)
+        db_session.flush()
+
+    db_session.add(account)
+    db_session.flush()
+    db_session.add(AccountRole(account_id=account.account_id, role_id=role.role_id))
+    db_session.flush()
+
     token = create_access_token(
-        subject=str(account.account_id) if account else str(uuid.uuid4()),
+        subject=str(account.account_id),
         roles=["CANDIDATE"],
     )
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_get_job_catalogs(client):
+def test_get_job_catalogs(client, test_catalogs):
     """Kiểm thử API lấy danh mục chuẩn hóa kỹ năng, chứng chỉ và lĩnh vực."""
     res_skills = client.get("/api/v1/jobs/catalogs/skills")
     assert res_skills.status_code == 200
@@ -198,6 +241,22 @@ def test_create_job_post_success(client, recruiter_auth_headers, test_catalogs):
 def test_get_my_job_posts_and_filtering(client, recruiter_auth_headers):
     """Kiểm thử xem danh sách tin tuyển dụng đã đăng và lọc theo trạng thái duyệt ('PENDING', 'APPROVED', 'REJECTED')."""
     headers, _ = recruiter_auth_headers
+    title = f"Recruiter listing test {uuid.uuid4().hex[:8]}"
+    create_response = client.post(
+        "/api/v1/jobs",
+        headers=headers,
+        json={
+            "title": title,
+            "position": "Backend Developer",
+            "job_description": "Build and maintain backend services for the test.",
+            "requirements": "At least two years of backend development experience.",
+            "job_type": "FULL_TIME",
+            "workplace_type": "HYBRID",
+            "deadline": (datetime.now(timezone.utc) + timedelta(days=20)).isoformat(),
+        },
+    )
+    assert create_response.status_code == 201
+    created_job_id = create_response.json()["job_id"]
 
     # Lấy toàn bộ tin của recruiter
     res = client.get("/api/v1/jobs/my-jobs", headers=headers)
@@ -206,11 +265,13 @@ def test_get_my_job_posts_and_filtering(client, recruiter_auth_headers):
     assert "items" in data
     assert "total" in data
     assert data["total"] >= 1
+    assert created_job_id in [item["job_id"] for item in data["items"]]
 
     # Lọc trạng thái PENDING
     res_pending = client.get("/api/v1/jobs/my-jobs?approval_status=PENDING", headers=headers)
     assert res_pending.status_code == 200
     pending_data = res_pending.json()
+    assert created_job_id in [item["job_id"] for item in pending_data["items"]]
     for item in pending_data["items"]:
         assert item["approval_status"] == "PENDING"
 
