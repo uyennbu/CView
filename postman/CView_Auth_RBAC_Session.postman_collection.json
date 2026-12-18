@@ -44,8 +44,9 @@
                   "    var json = pm.response.json();",
                   "    pm.expect(json).to.have.property(\"account_id\");",
                   "    pm.expect(json).to.have.property(\"candidate_id\");",
-                  "    pm.expect(json.roles).to.include(\"CANDIDATE\");",
+                  "    pm.expect(json.roles).to.eql([\"CANDIDATE\"]);",
                   "    pm.expect(json.status).to.eql(\"ACTIVE\");",
+                  "    pm.environment.set(\"candidate_account_id\", json.account_id);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -75,6 +76,15 @@
           "name": "1.2 Đăng ký Ứng viên trùng Email (Kỳ vọng 409 Conflict)",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.environment.set(\"candidate_duplicate_user\", \"dup_\" + Date.now());"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
@@ -100,7 +110,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"candidate01\",\n  \"email\": \"candidate01@gmail.com\",\n  \"password\": \"Password@123\",\n  \"full_name\": \"Nguyễn Trùng Lặp\"\n}"
+              "raw": "{\n  \"username\": \"{{candidate_duplicate_user}}\",\n  \"email\": \"{{candidate_dynamic_email}}\",\n  \"password\": \"Password@123\",\n  \"full_name\": \"Nguyễn Trùng Lặp\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/auth/candidate/register",
@@ -110,7 +120,56 @@
           }
         },
         {
-          "name": "1.3 Đăng nhập Ứng viên (Cổng Navbar)",
+          "name": "1.3 Từ chối đăng ký Ứng viên với email và mật khẩu không hợp lệ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.environment.set(\"candidate_invalid_user\", \"invalid_\" + Date.now());"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code là 422 Unprocessable Entity\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test(\"Validation xác định cả email và password không hợp lệ\", function () {",
+                  "    var errors = pm.response.json().detail;",
+                  "    pm.expect(errors).to.be.an(\"array\");",
+                  "    pm.expect(errors.some(function (error) { return error.loc && error.loc.indexOf(\"email\") !== -1; })).to.eql(true);",
+                  "    pm.expect(errors.some(function (error) { return error.loc && error.loc.indexOf(\"password\") !== -1; })).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{candidate_invalid_user}}\",\n  \"email\": \"not-an-email\",\n  \"password\": \"123\",\n  \"full_name\": \"Invalid Candidate\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/candidate/register",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "candidate", "register"]
+            }
+          }
+        },
+        {
+          "name": "1.4 Đăng nhập Ứng viên (Cổng Navbar)",
           "event": [
             {
               "listen": "test",
@@ -143,7 +202,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username_or_email\": \"candidate01@gmail.com\",\n  \"password\": \"Password@123\"\n}"
+              "raw": "{\n  \"username_or_email\": \"{{candidate_dynamic_email}}\",\n  \"password\": \"Password@123\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/auth/candidate/login",
@@ -153,7 +212,7 @@
           }
         },
         {
-          "name": "1.4 Lấy thông tin tài khoản hiện tại (Get Me)",
+          "name": "1.5 Lấy thông tin tài khoản hiện tại (Get Me)",
           "event": [
             {
               "listen": "test",
@@ -166,7 +225,11 @@
                   "    var json = pm.response.json();",
                   "    pm.expect(json.roles).to.include(\"CANDIDATE\");",
                   "    pm.expect(json.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(json.account_id).to.eql(pm.environment.get(\"candidate_account_id\"));",
                   "    pm.expect(json).to.have.property(\"candidate_id\");",
+                  "    [\"password_hash\", \"refresh_token_hash\", \"secret_key\", \"access_token\", \"refresh_token\"].forEach(function (field) {",
+                  "        pm.expect(json).not.to.have.property(field);",
+                  "    });",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -280,7 +343,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username_or_email\": \"recruiter01@techcorp.vn\",\n  \"password\": \"Password@123\"\n}"
+              "raw": "{\n  \"username_or_email\": \"{{recruiter_dynamic_email}}\",\n  \"password\": \"Password@123\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/auth/recruiter/login",
@@ -401,6 +464,48 @@
               "path": ["jobs"]
             }
           }
+        },
+        {
+          "name": "2.5 Tin PENDING không xuất hiện trong tìm kiếm công khai",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code là 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Tin vừa tạo đang PENDING không được trả về cho tìm kiếm\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.total).to.eql(0);",
+                  "    pm.expect(json.items).to.be.an(\"array\");",
+                  "    pm.expect(json.items.length).to.eql(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{candidate_access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/jobs/search?keyword={{job_dynamic_title}}",
+              "host": ["{{base_url}}"],
+              "path": ["jobs", "search"],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "{{job_dynamic_title}}"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -439,7 +544,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username_or_email\": \"admin.root@cview.vn\",\n  \"password\": \"Password@123\"\n}"
+              "raw": "{\n  \"username_or_email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/auth/admin/login",
@@ -661,6 +766,11 @@
                   "    pm.expect(json.items).to.be.an(\"array\");",
                   "    pm.expect(json.total).to.be.a(\"number\");",
                   "    pm.expect(json.total).to.be.at.least(json.items.length);",
+                  "    pm.expect(json.page).to.eql(1);",
+                  "    pm.expect(json.limit).to.eql(10);",
+                  "    pm.expect(json.job_type).to.eql(\"FULL_TIME\");",
+                  "    pm.expect(json.workplace_type).to.eql(\"REMOTE\");",
+                  "    pm.expect(json.salary_min).to.eql(15000000);",
                   "    pm.expect(json.items.length).to.be.at.most(10);",
                   "});",
                   "pm.test(\"Tất cả bài đăng trả về đều ở trạng thái APPROVED\", function () {",
@@ -719,6 +829,115 @@
                 {
                   "key": "limit",
                   "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4.4 Từ chối bộ lọc tìm kiếm không hợp lệ (Kỳ vọng 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code là 422 Unprocessable Entity\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test(\"Lỗi validation xác định đúng tham số job_type\", function () {",
+                  "    var errors = pm.response.json().detail;",
+                  "    pm.expect(errors).to.be.an(\"array\");",
+                  "    pm.expect(errors.length).to.be.above(0);",
+                  "    pm.expect(errors.some(function (error) {",
+                  "        return error.loc && error.loc.indexOf(\"job_type\") !== -1;",
+                  "    })).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/jobs/search?job_type=INVALID_TYPE",
+              "host": ["{{base_url}}"],
+              "path": ["jobs", "search"],
+              "query": [
+                {
+                  "key": "job_type",
+                  "value": "INVALID_TYPE"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4.5 Từ chối limit vượt mức tối đa (Kỳ vọng 422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code là 422 Unprocessable Entity\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test(\"Validation xác định đúng tham số limit\", function () {",
+                  "    var errors = pm.response.json().detail;",
+                  "    pm.expect(errors).to.be.an(\"array\");",
+                  "    pm.expect(errors.some(function (error) { return error.loc && error.loc.indexOf(\"limit\") !== -1; })).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/jobs/search?limit=1000000",
+              "host": ["{{base_url}}"],
+              "path": ["jobs", "search"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1000000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "4.6 Xử lý chuỗi SQL injection như dữ liệu tìm kiếm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Chuỗi tìm kiếm được xử lý thành request hợp lệ\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chuỗi SQL không làm thay đổi điều kiện truy vấn\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.total).to.eql(0);",
+                  "    pm.expect(json.items).to.be.an(\"array\");",
+                  "    pm.expect(json.items.length).to.eql(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/jobs/search?keyword=%27%20OR%20%271%27%3D%271%27%20--",
+              "host": ["{{base_url}}"],
+              "path": ["jobs", "search"],
+              "query": [
+                {
+                  "key": "keyword",
+                  "value": "' OR '1'='1 --"
                 }
               ]
             }
@@ -823,6 +1042,7 @@
                   "pm.test(\"Không tiết lộ lỗi chi tiết (bảo mật login)\", function () {",
                   "    var json = pm.response.json();",
                   "    pm.expect(json.detail).to.include(\"không chính xác\");",
+                  "    pm.environment.set(\"generic_login_error\", json.detail);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -839,7 +1059,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username_or_email\": \"candidate01@gmail.com\",\n  \"password\": \"WrongPass@999\"\n}"
+              "raw": "{\n  \"username_or_email\": \"{{candidate_dynamic_email}}\",\n  \"password\": \"WrongPass@999\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/auth/candidate/login",
@@ -877,7 +1097,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username_or_email\": \"candidate05@proton.me\",\n  \"password\": \"Password@123\"\n}"
+              "raw": "{\n  \"username_or_email\": \"{{pending_candidate_email}}\",\n  \"password\": \"{{pending_candidate_password}}\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/auth/candidate/login",
@@ -909,6 +1129,281 @@
               "path": ["auth", "me"]
             }
           }
+        },
+        {
+          "name": "5.6 Không tiết lộ user tồn tại khi đăng nhập thất bại",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.environment.set(\"unknown_login_email\", \"missing_\" + Date.now() + \"@example.invalid\");"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Tài khoản không tồn tại bị từ chối\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test(\"Thông báo giống trường hợp sai mật khẩu\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.detail).to.eql(pm.environment.get(\"generic_login_error\"));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username_or_email\": \"{{unknown_login_email}}\",\n  \"password\": \"WrongPass@999\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/candidate/login",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "candidate", "login"]
+            }
+          }
+        },
+        {
+          "name": "5.7 Từ chối Recruiter đăng ký trùng mã số thuế",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const suffix = Date.now();",
+                  "pm.environment.set(\"duplicate_recruiter_user\", \"dup_rec_\" + suffix);",
+                  "pm.environment.set(\"duplicate_recruiter_email\", \"dup_rec_\" + suffix + \"@cviewtech.vn\");",
+                  "pm.environment.set(\"duplicate_recruiter_work_email\", \"dup_work_\" + suffix + \"@cviewtech.vn\");",
+                  "pm.environment.set(\"duplicate_company_name\", \"Duplicate Company \" + suffix);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code là 409 Conflict\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Lỗi chỉ rõ mã số thuế đã được đăng ký\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.detail).to.include(\"đã được đăng ký\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{duplicate_recruiter_user}}\",\n  \"email\": \"{{duplicate_recruiter_email}}\",\n  \"password\": \"Password@123\",\n  \"full_name\": \"Duplicate Recruiter\",\n  \"job_title\": \"Talent Acquisition Lead\",\n  \"work_email\": \"{{duplicate_recruiter_work_email}}\",\n  \"company_name\": \"{{duplicate_company_name}}\",\n  \"tax_code\": \"{{dynamic_tax_code}}\",\n  \"industry\": \"Information Technology\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/recruiter/register",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "recruiter", "register"]
+            }
+          }
+        },
+        {
+          "name": "5.8 Candidate không được xem danh sách tin Recruiter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code là 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Lỗi yêu cầu đúng nhóm quyền\", function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.detail).to.include(\"RECRUITER\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{candidate_access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/jobs/my-jobs",
+              "host": ["{{base_url}}"],
+              "path": ["jobs", "my-jobs"]
+            }
+          }
+        },
+        {
+          "name": "5.9 Từ chối JWT đã bị sửa chữ ký",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const parts = pm.environment.get(\"candidate_access_token\").split(\".\");",
+                  "const signature = parts[2];",
+                  "parts[2] = (signature[0] === \"a\" ? \"b\" : \"a\") + signature.slice(1);",
+                  "pm.request.headers.upsert({ key: \"Authorization\", value: \"Bearer \" + parts.join(\".\") });"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"JWT bị sửa chữ ký trả về 401\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/auth/me",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "5.10 Chặn mass assignment khi đăng ký Candidate",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const suffix = Date.now();",
+                  "pm.environment.set(\"mass_assignment_candidate_user\", \"mass_candidate_\" + suffix);",
+                  "pm.environment.set(\"mass_assignment_candidate_email\", \"mass_candidate_\" + suffix + \"@example.com\");"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Request bị từ chối hoặc chỉ tạo đúng quyền Candidate\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([201, 422]);",
+                  "    if (pm.response.code === 201) {",
+                  "        pm.expect(pm.response.json().roles).to.eql([\"CANDIDATE\"]);",
+                  "    } else {",
+                  "        var errors = pm.response.json().detail;",
+                  "        pm.expect(errors.some(function (error) { return error.loc && error.loc.indexOf(\"roles\") !== -1; })).to.eql(true);",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{mass_assignment_candidate_user}}\",\n  \"email\": \"{{mass_assignment_candidate_email}}\",\n  \"password\": \"Password@123\",\n  \"full_name\": \"Mass Assignment Candidate\",\n  \"roles\": [\"ADMIN\"]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/candidate/register",
+              "host": ["{{base_url}}"],
+              "path": ["auth", "candidate", "register"]
+            }
+          }
+        },
+        {
+          "name": "5.11 Chặn mass assignment khi tạo tin tuyển dụng",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.environment.set(\"mass_assignment_job_title\", \"Postman mass assignment \" + Date.now());",
+                  "pm.environment.set(\"mass_assignment_job_deadline\", new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString());"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Request bị từ chối hoặc bài đăng vẫn PENDING\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([201, 422]);",
+                  "    if (pm.response.code === 201) {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json.approval_status).to.eql(\"PENDING\");",
+                  "        pm.expect(json.approved_by).to.eql(null);",
+                  "    } else {",
+                  "        var errors = pm.response.json().detail;",
+                  "        pm.expect(errors.some(function (error) { return error.loc && error.loc.indexOf(\"approval_status\") !== -1; })).to.eql(true);",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recruiter_access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{mass_assignment_job_title}}\",\n  \"position\": \"Backend Developer\",\n  \"job_description\": \"Build backend services for CView.\",\n  \"requirements\": \"At least two years of backend development experience.\",\n  \"job_type\": \"FULL_TIME\",\n  \"workplace_type\": \"HYBRID\",\n  \"deadline\": \"{{mass_assignment_job_deadline}}\",\n  \"approval_status\": \"APPROVED\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/jobs",
+              "host": ["{{base_url}}"],
+              "path": ["jobs"]
+            }
+          }
         }
       ]
     },
@@ -928,9 +1423,11 @@
                   "});",
                   "pm.test(\"Cấp mới thành công và xoay vòng Refresh Token\", function () {",
                   "    var json = pm.response.json();",
+                  "    var oldRefreshToken = pm.environment.get(\"candidate_refresh_token\");",
                   "    pm.expect(json).to.have.property(\"access_token\");",
                   "    pm.expect(json).to.have.property(\"refresh_token\");",
-                  "    pm.environment.set(\"old_candidate_refresh_token\", pm.environment.get(\"candidate_refresh_token\"));",
+                  "    pm.expect(json.refresh_token).to.not.eql(oldRefreshToken);",
+                  "    pm.environment.set(\"old_candidate_refresh_token\", oldRefreshToken);",
                   "    pm.environment.set(\"candidate_access_token\", json.access_token);",
                   "    pm.environment.set(\"candidate_refresh_token\", json.refresh_token);",
                   "});"
