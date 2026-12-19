@@ -32,25 +32,27 @@ Tài liệu này hướng dẫn thiết lập và thực thi bộ kiểm thử t
 1. Backend CView đang chạy và có thể truy cập được qua `http://localhost:8000/api/v1` hoặc địa chỉ API đã cấu hình. `base_url` luôn phải có hậu tố `/api/v1` và không được có dấu `/` cuối.
 2. PostgreSQL đang hoạt động, dữ liệu seed cho tài khoản Admin và Candidate `PENDING` đã được nạp.
 3. Tài khoản test cần có sẵn trong DB local/test:
-   - **Admin:** `admin@cview.vn`
+   - **Admin:** `admin@cview.vn` (username: `admin_system`)
    - **Candidate (`PENDING`):** `candidate046@gmail.com`
 
-   Vì chuỗi `password_hash` trong `02_seed_data_demo.py` (bcrypt 60 ký tự hợp lệ) không khớp `Password@123`, hãy liên hệ người phụ trách **Backend/CSDL** (Bích Uyên / Thương) để lấy mật khẩu test gốc (hoặc nhờ khởi tạo/đặt lại mật khẩu cho hai tài khoản trên ở môi trường local/test qua cơ chế riêng của Backend). Sau đó điền vào `admin_password` và `pending_candidate_password` bằng Postman **Current Value** (hoặc truyền qua `--env-var` khi chạy Newman). Không lưu mật khẩu thật vào file JSON hay commit lên Git.
+    Vì `02_seed_data_demo.py` lưu sẵn chuỗi `password_hash` (bcrypt 60 ký tự hợp lệ) nhưng chưa ghi nhận mật khẩu plaintext gốc (và không khớp `Password@123`), hãy liên hệ người phụ trách **Backend/CSDL** (Bích Uyên / Thương) để nhận mật khẩu đã thống nhất hoặc nhờ đặt lại mật khẩu cho hai tài khoản trên ở môi trường local/test. Sau đó điền vào `admin_password` và `pending_candidate_password` bằng Postman **Current Value** (hoặc truyền qua `--env-var` khi chạy Newman). Không lưu mật khẩu thật vào file JSON hay commit lên Git.
+
 4. Khi kiểm thử trên hạ tầng 3 VM, dùng `base_url` có hậu tố `/api/v1` và không có dấu `/` cuối:
    - Local: `http://localhost:8000/api/v1`
    - Qua Nginx VM1: `http://<IP_VM1>/api/v1`
    - Trực tiếp VM2: `http://<IP_VM2>:8000/api/v1`
 5. Chỉ chạy trên môi trường local/staging cô lập; không chạy trên production.
 
-> **Lưu ý khi gặp lỗi do dữ liệu seed:** README này không yêu cầu người chạy Postman sửa database. Nếu gặp một trong các lỗi sau trên DB local/test, dừng các request bị ảnh hưởng (ghi nhận trạng thái **Blocked** trong báo cáo kiểm thử nếu thiếu điều kiện dữ liệu) và báo người phụ trách Backend/CSDL xử lý:
-> - `UniqueViolation` ở cột ID tự tăng sau khi nạp seed -> cần đồng bộ lại sequence.
-> - `401 Unauthorized` ở `3.1` (kéo theo `3.2`, `3.3` fail) hoặc `5.4` do mật khẩu chưa khớp `password_hash` trong seed -> cần cung cấp mật khẩu gốc hoặc cập nhật mật khẩu test cho hai tài khoản trên.
+> **Lưu ý khi gặp lỗi do dữ liệu seed hoặc thiếu biến:** README này không yêu cầu người chạy Postman sửa database. Nếu gặp một trong các lỗi sau trên DB local/test, dừng các request bị ảnh hưởng (ghi nhận trạng thái **Blocked** trong báo cáo kiểm thử nếu thiếu điều kiện dữ liệu) và báo người phụ trách Backend/CSDL xử lý:
+> - `UniqueViolation` ở cột ID tự tăng sau khi nạp seed → cần đồng bộ lại sequence.
+> - `422 Unprocessable Content` (`string_too_short`) ở `3.1` hoặc `5.4` → kiểm tra lại đã điền `admin_password` / `pending_candidate_password` chưa.
+> - `401 Unauthorized` ở `3.1` (kéo theo `3.2`, `3.3` fail) hoặc `5.4` do mật khẩu chưa khớp `password_hash` trong seed → nhờ Backend/CSDL chốt hoặc đặt lại mật khẩu test cho hai tài khoản trên.
 
 **Quy trình chạy:**
-1. Mở Postman $\rightarrow$ Chọn nút **Import** ở góc trên bên trái.
+1. Mở Postman → Chọn nút **Import** ở góc trên bên trái.
 2. Kéo thả 2 file `CView_Auth_RBAC_Session.postman_collection.json` và `CView_Local_Environment.postman_environment.json` vào Postman.
-3. Ở góc trên bên phải, chọn môi trường active là **"CView - Local / VM2 Environment"**.
-4. Chọn collection **"CView - Auth, RBAC, Session & Sprint 2 Jobs"** $\rightarrow$ Bấm nút **Run Collection** (hoặc Runner).
+3. Ở góc trên bên phải, chọn môi trường active là **"CView - Local / VM2 Environment"**, mở môi trường đó và điền `admin_password`, `pending_candidate_password` vào cột **Current Value** rồi lưu lại (`Ctrl + S`).
+4. Chọn collection **"CView - Auth, RBAC, Session & Sprint 2 Jobs"** → Bấm nút **Run Collection** (hoặc Runner).
 5. Chạy tuần tự các thư mục từ **1 đến 6** để các token và mã bài đăng được lưu, dùng ở các request tiếp theo.
 
 **Lưu ý thứ tự phụ thuộc:**
@@ -78,6 +80,10 @@ Tài liệu này hướng dẫn thiết lập và thực thi bộ kiểm thử t
 Chạy bằng dòng lệnh nếu muốn chạy tự động trên terminal hoặc tích hợp vào pipeline kiểm thử hạ tầng 3 VMs.
 
 Trước khi chạy Newman, backend và dữ liệu seed phải đáp ứng các điều kiện đã nêu ở mục 2.
+
+> **Thư mục chạy lệnh:** Toàn bộ lệnh dưới đây dùng đường dẫn tương đối `postman/...`, vì vậy hãy đứng ở **thư mục gốc repository (`CView/`)** khi chạy. Nếu đang đứng sẵn trong thư mục `postman/`, bỏ tiền tố `postman/` ở các đường dẫn file.
+>
+> **Lưu ý về `pending_candidate_email`:** Nếu trong `CView_Local_Environment.postman_environment.json` đã điền sẵn email tài khoản `PENDING` thì giữ nguyên lệnh bên dưới. Chỉ thêm `--env-var "pending_candidate_email=<email-pending>"` khi biến đó đang để trống trong file JSON (tránh truyền chuỗi rỗng làm ghi đè giá trị có sẵn và gây lỗi `422`/`401` ở `5.4`).
 
 Nạp `QA_ADMIN_PASSWORD` và `QA_PENDING_CANDIDATE_PASSWORD` trong shell trước khi chạy. Các lệnh tham chiếu biến shell, không ghi mật khẩu trực tiếp vào lệnh hoặc file JSON. Sau khi chạy, xóa biến khỏi shell nếu cần (`unset QA_ADMIN_PASSWORD QA_PENDING_CANDIDATE_PASSWORD` trên Bash; `Remove-Item Env:QA_ADMIN_PASSWORD, Env:QA_PENDING_CANDIDATE_PASSWORD` trên PowerShell).
 
