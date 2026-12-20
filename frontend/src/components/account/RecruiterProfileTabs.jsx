@@ -163,11 +163,15 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
   const [formData, setFormData] = useState(() => buildFormState(profile, user))
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState({ type: '', text: '' })
-  const [settings, setSettings] = useState({
-    email: true,
-    job: true,
-    candidate: false,
-    marketing: false,
+  const settingsStorageKey = `cview_recruiter_notif_prefs_${user?.account_id || profile?.recruiter_id || 'default'}`
+  const [settings, setSettings] = useState(() => {
+    const defaults = { email: true, job: true, candidate: false, marketing: false }
+    try {
+      const saved = localStorage.getItem(settingsStorageKey)
+      return saved ? { ...defaults, ...JSON.parse(saved) } : defaults
+    } catch {
+      return defaults
+    }
   })
 
   const updateField = (field) => (event) => {
@@ -179,7 +183,18 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
     setSaving(true)
     setSaveMsg({ type: '', text: '' })
     try {
-      const hasAddress = formData.street_address.trim() && formData.city.trim()
+      const hasStreet = Boolean(formData.street_address.trim())
+      const hasCity = Boolean(formData.city.trim())
+      const hasWard = Boolean(formData.ward.trim())
+      if ((hasStreet || hasCity || hasWard) && !(hasStreet && hasCity)) {
+        setSaveMsg({
+          type: 'error',
+          text: 'Vui lòng nhập đầy đủ Địa chỉ trụ sở (số nhà, đường) và Tỉnh/Thành phố để cập nhật địa chỉ.',
+        })
+        setSaving(false)
+        return
+      }
+      const hasAddress = hasStreet && hasCity
       const payload = {
         full_name: formData.full_name.trim() || undefined,
         job_title: formData.job_title.trim() || undefined,
@@ -336,9 +351,18 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
             <input
               type="checkbox"
               checked={settings[item.id]}
-              onChange={(event) =>
-                setSettings((prev) => ({ ...prev, [item.id]: event.target.checked }))
-              }
+              onChange={(event) => {
+                const checked = event.target.checked
+                setSettings((prev) => {
+                  const next = { ...prev, [item.id]: checked }
+                  try {
+                    localStorage.setItem(settingsStorageKey, JSON.stringify(next))
+                  } catch {
+                    // Ignore storage quota errors
+                  }
+                  return next
+                })
+              }}
               className="h-4 w-4 accent-[#1E5631]"
             />
           </label>

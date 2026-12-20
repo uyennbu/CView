@@ -350,7 +350,12 @@ def run_cv_analysis(
     try:
         jobs = fetch_approved_jobs(db, analysis)
         engine = get_matching_engine()
-        cv_summary, top_jobs = engine.rank_jobs(cv_text, cv_profile, jobs, top_k=top_k)
+        cv_profile_for_rank = dict(cv_profile)
+        if analysis.target_position_title and not cv_profile_for_rank.get("target_position"):
+            cv_profile_for_rank["target_position"] = analysis.target_position_title
+        if analysis.target_experience_years is not None and float(cv_profile_for_rank.get("years_experience") or 0) == 0:
+            cv_profile_for_rank["years_experience"] = float(analysis.target_experience_years)
+        cv_summary, top_jobs = engine.rank_jobs(cv_text, cv_profile_for_rank, jobs, top_k=top_k)
         evaluation = generate_cv_evaluation_with_llm(cv_text, cv_summary, top_jobs)
 
         saved_results: list[MatchedResult] = []
@@ -407,6 +412,8 @@ def explain_matched_job(
     job_info = {
         "job_title": jp.title,
         "company_name": jp.company.name if jp.company else "",
+        "job_description": jp.job_description or "",
+        "requirements": jp.requirements or "",
         "overall_score": float(matched.overall_score),
         "skill_score": float(matched.skill_score),
         "experience_score": float(matched.experience_score),
