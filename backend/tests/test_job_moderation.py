@@ -96,10 +96,18 @@ def recruiter_info(db_session):
 
 
 @pytest.fixture
-def candidate_headers():
-    """Bearer token cho vai trò CANDIDATE để kiểm thử 403 Forbidden."""
+def candidate_headers(db_session):
+    """Bearer token cho vai trò CANDIDATE (tài khoản ACTIVE trong DB) để kiểm thử 403 Forbidden."""
+    acc = Account(
+        username=f"cand_mod_{uuid.uuid4().hex[:8]}",
+        email=f"cand_mod_{uuid.uuid4().hex[:8]}@example.com",
+        password_hash="mock_hash",
+        status="ACTIVE",
+    )
+    db_session.add(acc)
+    db_session.commit()
     token = create_access_token(
-        subject=str(uuid.uuid4()),
+        subject=str(acc.account_id),
         roles=["CANDIDATE"],
     )
     return {"Authorization": f"Bearer {token}"}

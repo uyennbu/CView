@@ -1,10 +1,11 @@
 """Tests for Job Search API and search_history recording (GET /api/v1/jobs/search)."""
+from datetime import datetime, timedelta, timezone
 import uuid
 import pytest
 from sqlalchemy import func, select
 
 from app.core.security import create_access_token
-from app.models.business import CandidateProfile, Domain, JobPost, SearchHistory
+from app.models.business import CandidateProfile, Domain, JobPost, RecruiterProfile, SearchHistory
 from app.models.system import Account
 
 
@@ -65,8 +66,26 @@ def test_search_jobs_guest_no_filter(client, db_session):
     assert history_count_after == history_count_before
 
 
-def test_search_jobs_by_keyword(client):
-    """Tìm kiếm theo từ khóa 'Python': Trả về công việc liên quan đến Python."""
+def test_search_jobs_by_keyword(client, db_session):
+    """Tìm kiếm theo từ khóa 'Python': Trả về công việc liên quan đến Python (còn hạn)."""
+    recruiter = db_session.scalar(select(RecruiterProfile))
+    if recruiter:
+        python_job = JobPost(
+            recruiter_id=recruiter.recruiter_id,
+            company_id=recruiter.company_id,
+            position="Python Backend Developer",
+            title="Senior Python FastAPI Engineer",
+            job_description="Phát triển hệ thống backend bằng Python và PostgreSQL.",
+            requirements="Kinh nghiệm Python >= 2 năm.",
+            benefits="Bảo hiểm đầy đủ.",
+            job_type="FULL_TIME",
+            workplace_type="HYBRID",
+            approval_status="APPROVED",
+            deadline=datetime.now(timezone.utc) + timedelta(days=30),
+        )
+        db_session.add(python_job)
+        db_session.commit()
+
     res = client.get("/api/v1/jobs/search?keyword=Python")
     assert res.status_code == 200
 

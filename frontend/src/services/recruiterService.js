@@ -16,5 +16,5 @@ export async function getMyRecruiterJobs({ page = 1, limit = 100 } = {}) {
 }
 
 export async function getRecruiterStatistics() {
-  return apiRequest('/statistics/recruiter');
+  return apiRequest('/recruiter/statistics');
 }

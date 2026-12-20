@@ -112,8 +112,22 @@ export default function AdminModerationPage() {
     ])
 
     if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value?.items)) {
-      const items = queueRes.value.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      let items = queueRes.value.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
       const total = queueRes.value.total == null ? Number.NaN : Number(queueRes.value.total)
+      if (Number.isFinite(total) && total > 100) {
+        const extraPages = Math.ceil(total / 100)
+        const moreResults = await Promise.allSettled(
+          Array.from({ length: extraPages - 1 }, (_, i) =>
+            apiRequest(`/jobs/moderation/pending?page=${i + 2}&limit=100`)
+          )
+        )
+        const moreItems = moreResults.flatMap((r) =>
+          r.status === 'fulfilled' && Array.isArray(r.value?.items)
+            ? r.value.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+            : []
+        )
+        items = [...items, ...moreItems]
+      }
       setJobsList(items)
       setTotalPending(Number.isFinite(total) && total >= 0 ? total : items.length)
       setLastUpdated(new Date())
