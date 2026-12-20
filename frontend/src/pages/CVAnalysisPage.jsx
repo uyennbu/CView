@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { analyzeResume, uploadResume } from '../services/resumeService'
 
 export default function CVAnalysisPage() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const navigate = useNavigate()
 
   const [isLoading, setIsLoading] = useState(false)
@@ -18,6 +18,10 @@ export default function CVAnalysisPage() {
     if (!file || isLoading) return
     if (!isAuthenticated) {
       navigate('/login', { state: { from: '/cv-analysis' } })
+      return
+    }
+    if (!user?.roles?.includes('CANDIDATE')) {
+      setError('Chỉ tài khoản Ứng viên mới có thể sử dụng tính năng phân tích CV.')
       return
     }
 

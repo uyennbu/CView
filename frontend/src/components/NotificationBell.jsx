@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import {
   deleteNotification,
@@ -64,17 +64,25 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const [notifications, setNotifications] = useState([])
+  const [totalUnread, setTotalUnread] = useState(0)
   const [loading, setLoading] = useState(false)
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) {
       setNotifications([])
+      setTotalUnread(0)
       return
     }
     setLoading(true)
     try {
       const res = await listNotifications({ page: 1, limit: 20 })
-      setNotifications(normalizeNotifications(res))
+      const normalized = normalizeNotifications(res)
+      setNotifications(normalized)
+      setTotalUnread(
+        typeof res?.total_unread === 'number'
+          ? res.total_unread
+          : normalized.filter((item) => !item.read).length,
+      )
     } catch {
       // Giữ trạng thái hiện tại nếu tạm mất kết nối
     } finally {
@@ -89,10 +97,7 @@ export default function NotificationBell() {
     return () => clearTimeout(timer)
   }, [fetchNotifications])
 
-  const unreadCount = useMemo(
-    () => notifications.filter((item) => !item.read).length,
-    [notifications],
-  )
+  const unreadCount = totalUnread
 
   const markRead = async (target) => {
     if (!target || target.read) return
@@ -101,6 +106,7 @@ export default function NotificationBell() {
         item.id === target.id ? { ...item, read: true } : item,
       ),
     )
+    setTotalUnread((c) => Math.max(0, c - 1))
     try {
       await markNotificationRead(target.rawId, target.apiType)
     } catch {
@@ -111,6 +117,7 @@ export default function NotificationBell() {
   const handleMarkAllRead = async () => {
     if (!unreadCount) return
     setNotifications((items) => items.map((item) => ({ ...item, read: true })))
+    setTotalUnread(0)
     try {
       await markAllNotificationsRead()
     } catch {
@@ -128,11 +135,14 @@ export default function NotificationBell() {
     setNotifications((items) =>
       items.filter((item) => item.id !== target.id),
     )
+    if (!target.read) {
+      setTotalUnread((c) => Math.max(0, c - 1))
+    }
     if (selected?.id === target.id) {
       setSelected(null)
     }
     try {
-      await deleteNotification(target.rawId)
+      await deleteNotification(target.rawId, target.apiType)
     } catch {
       fetchNotifications()
     }

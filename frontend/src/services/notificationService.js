@@ -17,8 +17,9 @@ export async function markAllNotificationsRead() {
   });
 }
 
-export async function deleteNotification(notificationId) {
-  return apiRequest(`/notifications/${notificationId}`, {
+export async function deleteNotification(notificationId, type) {
+  const qs = type ? `?type=${encodeURIComponent(type)}` : '';
+  return apiRequest(`/notifications/${notificationId}${qs}`, {
     method: 'DELETE',
   });
 }

@@ -1,10 +1,22 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import auth, jobs, notifications, resumes, statistics
+from app.middlewares import ActivityAndSystemErrorLoggingMiddleware
+from app.routers import auth, candidate, jobs, notifications, recruiter, resumes, statistics
+from app.services.matching_engine import get_matching_engine
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Khởi tạo singleton SkillKnowledgeGraphEngine 1 lần khi app start."""
+    if settings.APP_ENV != "testing":
+        get_matching_engine()
+    yield
+
 
 app = FastAPI(
     title=settings.APP_NAME,

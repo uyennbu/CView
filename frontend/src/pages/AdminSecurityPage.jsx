@@ -593,7 +593,7 @@ export default function AdminSecurityPage() {
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
               <div className="mb-4 flex items-center justify-between">
                 <h3 className="text-lg font-extrabold text-cview-dark">Đăng nhập bất thường</h3>
-                <span className="text-[11px] font-semibold text-cview-dark/50">≥ 20 lần thất bại / IP</span>
+                <span className="text-[11px] font-semibold text-cview-dark/50">≥ 3 lần thất bại / IP</span>
               </div>
 
               <div className="space-y-3">
