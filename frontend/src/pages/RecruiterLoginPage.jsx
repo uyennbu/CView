@@ -1,6 +1,6 @@
 
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 
@@ -12,6 +12,7 @@ export default function RecruiterLoginPage() {
 
   const { login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -28,8 +29,12 @@ export default function RecruiterLoginPage() {
       })
 
       await login(data)
-      alert('Đăng nhập Nhà tuyển dụng thành công!')
-      navigate('/recruiter/dashboard')
+      const rawFrom = location.state?.from
+      const safeFrom =
+        typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//') && rawFrom !== '/recruiter/login'
+          ? rawFrom
+          : null
+      navigate(safeFrom || '/recruiter/dashboard', { replace: true })
     } catch (err) {
       setError(
         err.message ||
@@ -124,20 +129,22 @@ export default function RecruiterLoginPage() {
           </button>
         </form>
 
-        {/* Tài khoản mẫu */}
-        <div className="mt-5 rounded-xl border border-gray-100 bg-gray-50 p-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
-          <p className="font-semibold text-[#1A241E]">
-            Tài khoản mẫu
-          </p>
+        {/* Tài khoản mẫu (chỉ hiển thị ở môi trường phát triển) */}
+        {import.meta.env.DEV && (
+          <div className="mt-5 rounded-xl border border-gray-100 bg-gray-50 p-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
+            <p className="font-semibold text-[#1A241E]">
+              Tài khoản mẫu
+            </p>
 
-          <p className="mt-1 break-all">
-            Email: recruiter01@techcorp.vn
-          </p>
+            <p className="mt-1 break-all">
+              Email: recruiter01@techcorp.vn
+            </p>
 
-          <p className="break-all">
-            Mật khẩu: Password@123
-          </p>
-        </div>
+            <p className="break-all">
+              Mật khẩu: Password@123
+            </p>
+          </div>
+        )}
 
         {/* Điều hướng */}
         <div className="mt-6 space-y-4 text-center text-sm text-gray-600">

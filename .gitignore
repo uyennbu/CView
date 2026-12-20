@@ -42,3 +42,4 @@ note.md
 database/02_seed_data.sql
 backend/.env
 
+*.md

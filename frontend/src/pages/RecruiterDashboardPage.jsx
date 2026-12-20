@@ -6,9 +6,26 @@ import logoCView from '../assets/logo-cview.png'
 import NotificationBell from '../components/NotificationBell'
 import RecruiterReachChart from '../components/RecruiterReachChart'
 
+function formatJobSalary(job) {
+  if (!job || job.isSalaryNegotiable) return 'Thỏa thuận'
+  const min = Number(job.salaryMin)
+  const max = Number(job.salaryMax)
+  if (min > 0 && max > 0) {
+    return `${(min / 1000000).toLocaleString('vi-VN')} - ${(max / 1000000).toLocaleString('vi-VN')} triệu VNĐ`
+  }
+  if (min > 0) {
+    return `Từ ${(min / 1000000).toLocaleString('vi-VN')} triệu VNĐ`
+  }
+  if (max > 0) {
+    return `Đến ${(max / 1000000).toLocaleString('vi-VN')} triệu VNĐ`
+  }
+  return 'Thỏa thuận'
+}
+
 export default function RecruiterDashboardPage() {
-  const { user, isAuthenticated, logout } = useAuth()
+  const { user, isAuthenticated, loading: authLoading, logout } = useAuth()
   const navigate = useNavigate()
+  const isRecruiter = isAuthenticated && (user?.roles?.includes('RECRUITER') || user?.roles?.includes('ADMIN'))
 
   // Trạng thái kết nối CSDL thực tế
   const [isDbConnected, setIsDbConnected] = useState(false)
@@ -30,6 +47,7 @@ export default function RecruiterDashboardPage() {
 
   // 2. Hàm gọi API lấy danh sách tin tuyển dụng thực tế của Nhà tuyển dụng từ CSDL
   const fetchMyJobsFromDb = useCallback(async () => {
+    if (!isRecruiter) return
     setLoadingJobs(true)
     setErrorMessage('')
 
@@ -64,8 +82,9 @@ export default function RecruiterDashboardPage() {
                 : 'Chờ duyệt',
           rejectionReason: item.rejection_reason || null,
           domain: (item.domains && item.domains[0]?.domain_name) || 'Chưa phân loại',
-          salaryMin: item.salary_min || 0,
-          salaryMax: item.salary_max || 0,
+          isSalaryNegotiable: Boolean(item.is_salary_negotiable),
+          salaryMin: item.salary_min ?? null,
+          salaryMax: item.salary_max ?? null,
           city: (item.address && item.address.city) || 'Toàn quốc',
           skills: (item.skills && item.skills.map((s) => s.skill_name)) || [],
           description: item.job_description || '',
@@ -81,11 +100,15 @@ export default function RecruiterDashboardPage() {
     } finally {
       setLoadingJobs(false)
     }
-  }, [currentPage, statusFilter])
+  }, [currentPage, statusFilter, isRecruiter])
 
   const fetchMyJobStats = useCallback(async () => {
+    if (!isRecruiter) return
     try {
-      const firstPage = await apiRequest('/jobs/my-jobs?page=1&limit=100')
+      const [firstPage, reachStats] = await Promise.all([
+        apiRequest('/jobs/my-jobs?page=1&limit=100'),
+        apiRequest('/recruiter/statistics').catch(() => null),
+      ])
       const pageCount = Math.ceil((firstPage.total || 0) / 100)
       const remainingPages = await Promise.all(
         Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
@@ -93,21 +116,19 @@ export default function RecruiterDashboardPage() {
         )
       )
       const allJobs = [firstPage, ...remainingPages].flatMap((page) => page.items || [])
-      const totalViews = allJobs.reduce(
-        (total, job) => total + (job.view_count || job.views || 0),
-        0
-      )
+      const totalReach = Number(reachStats?.summary?.reach?.['Tháng']?.total ?? 0)
+      const totalCount = firstPage.total || allJobs.length
 
       setDbStats({
-        total: firstPage.total || 0,
+        total: totalCount,
         pending: allJobs.filter((job) => job.approval_status === 'PENDING').length,
-        avgViews: allJobs.length ? Math.round(totalViews / allJobs.length) : 0,
+        avgViews: totalCount > 0 ? Math.round(totalReach / totalCount) : 0,
       })
     } catch (err) {
       setDbStats(null)
       console.warn('Lỗi tải thống kê tin tuyển dụng:', err)
     }
-  }, [])
+  }, [isRecruiter])
 
   // Kích hoạt nạp dữ liệu khi đổi trang hoặc đổi bộ lọc trạng thái
   useEffect(() => {
@@ -156,6 +177,39 @@ export default function RecruiterDashboardPage() {
 
   const recruiterName = user?.full_name || user?.username || 'Nhà tuyển dụng'
   const currentMonthLabel = new Date().toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })
+
+  if (authLoading) {
+    return (
+      <main className="mx-auto max-w-[1160px] px-6 py-16 text-center text-sm text-[#1A241E]/60">
+        Đang kiểm tra quyền truy cập...
+      </main>
+    )
+  }
+
+  if (!isRecruiter) {
+    return (
+      <main className="mx-auto max-w-[720px] px-6 py-12">
+        <div className="rounded-3xl border border-[#1A241E]/10 bg-white p-8 text-center shadow-sm">
+          <h1 className="text-2xl font-extrabold text-[#1A241E]">Khu vực Nhà tuyển dụng</h1>
+          <p className="mt-2 text-sm text-[#1A241E]/65">
+            {isAuthenticated
+              ? 'Tài khoản hiện tại không có quyền truy cập trang quản lý nhà tuyển dụng.'
+              : 'Vui lòng đăng nhập bằng tài khoản Nhà tuyển dụng (RECRUITER) để tiếp tục.'}
+          </p>
+          {!isAuthenticated && (
+            <div className="mt-6 flex justify-center">
+              <Link
+                to="/recruiter/login"
+                className="rounded-xl bg-[#1E5631] px-5 py-2.5 text-sm font-bold !text-white transition hover:bg-[#1E5631]/90"
+              >
+                Đi tới trang Đăng nhập Nhà tuyển dụng
+              </Link>
+            </div>
+          )}
+        </div>
+      </main>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-transparent text-[#1A241E] font-['Manrope',sans-serif]">
@@ -208,7 +262,7 @@ export default function RecruiterDashboardPage() {
               <NotificationBell />
               {/* Thông tin tài khoản */}
             <Link
-              to="/recruiter/dashboard"
+              to="/recruiter/account"
               className="flex items-center gap-2 rounded-full bg-[#E6FADD] px-3.5 py-1.5 border border-[#4CAF50]/30 shadow-sm transition hover:bg-[#d8f5cb]"
             >
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E5631] text-xs font-bold text-white uppercase">
@@ -229,7 +283,7 @@ export default function RecruiterDashboardPage() {
                 type="button"
                 onClick={() => {
                   logout()
-                  navigate('/login')
+                  navigate('/recruiter/login')
                 }}
                 className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
               >
@@ -554,7 +608,7 @@ export default function RecruiterDashboardPage() {
               <div className="flex items-center justify-between">
                 <span className="text-gray-500 text-xs">Mức lương:</span>
                 <span className="font-semibold text-[#059669]">
-                  {(selectedJob.salaryMin / 1000000).toLocaleString('vi-VN')} - {(selectedJob.salaryMax / 1000000).toLocaleString('vi-VN')} triệu VNĐ
+                  {formatJobSalary(selectedJob)}
                 </span>
               </div>
 

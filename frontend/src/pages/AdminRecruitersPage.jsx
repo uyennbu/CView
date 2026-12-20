@@ -97,11 +97,14 @@ export default function AdminRecruitersPage() {
   const [toastMessage, setToastMessage] = useState('')
   const [submittingId, setSubmittingId] = useState(null)
 
-  // Bộ lọc
+  // Bộ lọc & phân trang
   const [searchQuery, setSearchQuery] = useState('')
   const [mstFilter, setMstFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [sortOrder, setSortOrder] = useState('PENDING_FIRST')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [totalItems, setTotalItems] = useState(0)
+  const pageSize = 20
 
   // Modals
   const [selectedRecruiterId, setSelectedRecruiterId] = useState(null)
@@ -113,24 +116,36 @@ export default function AdminRecruitersPage() {
     setLoadingData(true)
     setErrorMessage('')
     try {
-      const res = await apiRequest('/statistics/admin/recruiters?limit=100')
+      const params = new URLSearchParams()
+      params.set('limit', String(pageSize))
+      params.set('offset', String((currentPage - 1) * pageSize))
+      if (searchQuery.trim()) params.set('search', searchQuery.trim())
+      if (mstFilter !== 'ALL') params.set('verification_status', mstFilter)
+      if (statusFilter !== 'ALL') params.set('account_status', statusFilter)
+      params.set('sort_by', sortOrder === 'PENDING_FIRST' ? 'pending_verification_first' : 'newest')
+
+      const res = await apiRequest(`/statistics/admin/recruiters?${params.toString()}`)
       if (Array.isArray(res)) {
         setRecruiters(res.map(normalizeRecruiter).filter(Boolean))
+        setTotalItems(res.length)
         setKpis(null)
       } else if (Array.isArray(res?.items)) {
-        setRecruiters(res.items.map(normalizeRecruiter).filter(Boolean))
+        const normalized = res.items.map(normalizeRecruiter).filter(Boolean)
+        setRecruiters(normalized)
+        setTotalItems(Number(res.pagination?.total ?? res.total ?? normalized.length))
         setKpis(res.kpis ?? null)
       } else {
         throw new Error('Dữ liệu nhà tuyển dụng không hợp lệ.')
       }
     } catch (err) {
       setRecruiters([])
+      setTotalItems(0)
       setKpis(null)
       setErrorMessage(err?.message || 'Không thể tải danh sách nhà tuyển dụng từ máy chủ.')
     } finally {
       setLoadingData(false)
     }
-  }, [isAdmin])
+  }, [isAdmin, currentPage, pageSize, searchQuery, mstFilter, statusFilter, sortOrder])
 
   const handleOpenRecruiterDetail = async (recruiterId) => {
     setSelectedRecruiterId(recruiterId)
@@ -294,30 +309,16 @@ export default function AdminRecruitersPage() {
   }, [recruiters, kpis])
 
   const filteredRecruiters = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const list = recruiters.filter((item) => {
-      const matchSearch =
-        !q ||
-        item.companyName.toLowerCase().includes(q) ||
-        item.taxCode.toLowerCase().includes(q) ||
-        item.contactName.toLowerCase().includes(q) ||
-        item.email.toLowerCase().includes(q) ||
-        item.id.toLowerCase().includes(q)
-      const matchMst = mstFilter === 'ALL' || item.mstStatus === mstFilter
-      const matchStatus = statusFilter === 'ALL' || item.status === statusFilter
-      return matchSearch && matchMst && matchStatus
-    })
-
     if (sortOrder === 'PENDING_FIRST') {
-      return [...list].sort((a, b) => (a.mstStatus === 'PENDING' ? -1 : 1) - (b.mstStatus === 'PENDING' ? -1 : 1))
+      return [...recruiters].sort((a, b) => (a.mstStatus === 'PENDING' ? -1 : 1) - (b.mstStatus === 'PENDING' ? -1 : 1))
     }
 
-    return [...list].sort(
+    return [...recruiters].sort(
       (a, b) =>
         getDateTimestamp(b.joinedAtRaw || b.joinedAt)
         - getDateTimestamp(a.joinedAtRaw || a.joinedAt)
     )
-  }, [recruiters, searchQuery, mstFilter, statusFilter, sortOrder])
+  }, [recruiters, sortOrder])
 
   if (loading) {
     return (
@@ -484,7 +485,10 @@ export default function AdminRecruitersPage() {
                 type="text"
                 aria-label="Tìm doanh nghiệp hoặc MST"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Tìm công ty, MST, người đại diện..."
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
@@ -492,7 +496,10 @@ export default function AdminRecruitersPage() {
               <select
                 aria-label="Lọc theo trạng thái MST"
                 value={mstFilter}
-                onChange={(e) => setMstFilter(e.target.value)}
+                onChange={(e) => {
+                  setMstFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Xác thực MST: Tất cả</option>
@@ -504,7 +511,10 @@ export default function AdminRecruitersPage() {
               <select
                 aria-label="Lọc theo trạng thái tài khoản"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Trạng thái TK: Tất cả</option>
@@ -515,7 +525,10 @@ export default function AdminRecruitersPage() {
               <select
                 aria-label="Sắp xếp nhà tuyển dụng"
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
+                onChange={(e) => {
+                  setSortOrder(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="PENDING_FIRST">Ưu tiên chờ duyệt MST</option>
@@ -621,6 +634,31 @@ export default function AdminRecruitersPage() {
                 </tbody>
               </table>
             </div>
+            {totalItems > pageSize && (
+              <div className="mt-4 flex items-center justify-between border-t border-cview-dark/10 pt-4 text-xs">
+                <span className="text-cview-dark/60">
+                  Trang {currentPage} / {Math.max(1, Math.ceil(totalItems / pageSize))} · Tổng {totalItems} nhà tuyển dụng
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1 || loadingData}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold text-cview-dark disabled:opacity-40"
+                  >
+                    ← Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= Math.ceil(totalItems / pageSize) || loadingData}
+                    onClick={() => setCurrentPage((p) => p + 1)}
+                    className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold text-cview-dark disabled:opacity-40"
+                  >
+                    Sau →
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </main>

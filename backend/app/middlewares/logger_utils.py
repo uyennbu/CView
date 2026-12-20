@@ -6,6 +6,7 @@ Tuân thủ thiết kế Database tại docs/DESIGN.md:
 """
 
 from functools import wraps
+import ipaddress
 import logging
 import re
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -61,14 +62,19 @@ EXCLUDED_ACTIVITY_PATHS = {
 
 
 def extract_client_info(request: Request) -> Tuple[str, Optional[str]]:
-    """Trích xuất địa chỉ IP và User-Agent của client từ Request."""
+    """Trích xuất địa chỉ IP (chỉ tin X-Forwarded-For khi đi qua reverse proxy nội bộ) và User-Agent."""
+    peer_ip = request.client.host if (request.client and request.client.host) else "127.0.0.1"
+    client_ip = peer_ip
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        client_ip = forwarded.split(",")[0].strip()
-    elif request.client and request.client.host:
-        client_ip = request.client.host
-    else:
-        client_ip = "127.0.0.1"
+        try:
+            peer_addr = ipaddress.ip_address(peer_ip)
+            if peer_addr.is_private or peer_addr.is_loopback:
+                candidate_ip = forwarded.split(",")[0].strip()
+                ipaddress.ip_address(candidate_ip)
+                client_ip = candidate_ip
+        except ValueError:
+            client_ip = peer_ip
     user_agent = request.headers.get("user-agent")
     return client_ip, user_agent
 

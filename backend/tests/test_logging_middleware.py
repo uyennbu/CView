@@ -11,6 +11,14 @@ from sqlalchemy import select
 from app.core.security import create_access_token
 from app.main import app
 from app.middlewares import record_activity
+from app.models.business import (
+    Address,
+    CandidateProfile,
+    Company,
+    JobPost,
+    RecruiterProfile,
+    Resume,
+)
 from app.models.system import Account, ActivityLog, SessionRecord, SystemErrorLog
 
 mock_router = APIRouter(prefix="/api/v1/test", tags=["Test Routes"])
@@ -105,9 +113,119 @@ def test_middleware_auto_activity_logging_jobs_search(client, auth_headers, db_s
     assert "duration_ms" in log.details
 
 
-def test_middleware_auto_activity_logging_create_job(client, auth_headers, db_session, test_session_record):
+@pytest.fixture
+def sample_job_setup(db_session, test_session_record):
+    """Đảm bảo account của test_session_record có đủ hồ sơ Recruiter, Candidate, Resume và JobPost thật."""
+    account_id = test_session_record.account_id
+
+    address = Address(
+        street_address="123 Nguyen Hue",
+        ward="Ben Nghe",
+        city="TP. Hồ Chí Minh",
+    )
+    db_session.add(address)
+    db_session.flush()
+
+    company = Company(
+        name=f"Middleware Test Co {uuid.uuid4().hex[:6]}",
+        address_id=address.address_id,
+        tax_code=f"{uuid.uuid4().int % 10**10:010d}",
+        industry="Information Technology",
+        verification_status="VERIFIED",
+    )
+    db_session.add(company)
+    db_session.flush()
+
+    recruiter = db_session.scalar(
+        select(RecruiterProfile).where(RecruiterProfile.account_id == account_id)
+    )
+    if not recruiter:
+        recruiter = RecruiterProfile(
+            account_id=account_id,
+            company_id=company.company_id,
+            full_name="Middleware Recruiter",
+            job_title="HR Manager",
+            work_email=f"hr_{uuid.uuid4().hex[:8]}@example.com",
+        )
+        db_session.add(recruiter)
+        db_session.flush()
+
+    candidate = db_session.scalar(
+        select(CandidateProfile).where(CandidateProfile.account_id == account_id)
+    )
+    if not candidate:
+        candidate = CandidateProfile(
+            account_id=account_id,
+            full_name="Middleware Candidate",
+        )
+        db_session.add(candidate)
+        db_session.flush()
+
+    resume = db_session.scalar(
+        select(Resume).where(Resume.candidate_id == candidate.candidate_id)
+    )
+    if not resume:
+        resume = Resume(
+            candidate_id=candidate.candidate_id,
+            title="Middleware Test CV",
+            file_name="middleware_cv.pdf",
+            file_url="uploads/resumes/middleware_cv.pdf",
+            file_size_bytes=12000,
+        )
+        db_session.add(resume)
+        db_session.flush()
+
+    approved_job = JobPost(
+        recruiter_id=recruiter.recruiter_id,
+        company_id=recruiter.company_id,
+        position="Backend Engineer",
+        title=f"Middleware Approved Job {uuid.uuid4().hex[:6]}",
+        job_description="Xây dựng API với FastAPI và PostgreSQL.",
+        requirements="Kinh nghiệm Python >= 1 năm.",
+        benefits="Bảo hiểm đầy đủ.",
+        job_type="FULL_TIME",
+        workplace_type="HYBRID",
+        approval_status="APPROVED",
+        deadline=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    pending_job = JobPost(
+        recruiter_id=recruiter.recruiter_id,
+        company_id=recruiter.company_id,
+        position="Frontend Engineer",
+        title=f"Middleware Pending Job {uuid.uuid4().hex[:6]}",
+        job_description="Phát triển giao diện ReactJS.",
+        requirements="Kinh nghiệm React >= 1 năm.",
+        benefits="Thưởng KPI.",
+        job_type="FULL_TIME",
+        workplace_type="ON_SITE",
+        approval_status="PENDING",
+        deadline=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db_session.add_all([approved_job, pending_job])
+    db_session.commit()
+    return {
+        "approved_job": approved_job,
+        "pending_job": pending_job,
+        "resume": resume,
+    }
+
+
+def test_middleware_auto_activity_logging_create_job(client, auth_headers, db_session, test_session_record, sample_job_setup):
     """Kiểm thử Middleware tự động ghi log CREATE_JOB_POST."""
-    res = client.post("/api/v1/jobs", headers=auth_headers)
+    res = client.post(
+        "/api/v1/jobs",
+        headers=auth_headers,
+        json={
+            "position": "Data Engineer",
+            "title": f"Middleware Create Job {uuid.uuid4().hex[:6]}",
+            "job_description": "Thiết kế pipeline dữ liệu với Python và Spark.",
+            "requirements": "Biết SQL và Python.",
+            "benefits": "Thưởng cuối năm.",
+            "job_type": "FULL_TIME",
+            "workplace_type": "ON_SITE",
+            "deadline": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        },
+    )
     assert res.status_code == 201
 
     log = db_session.scalar(
@@ -123,9 +241,9 @@ def test_middleware_auto_activity_logging_create_job(client, auth_headers, db_se
     assert log.details["status_code"] == 201
 
 
-def test_middleware_auto_activity_logging_view_job(client, auth_headers, db_session, test_session_record):
+def test_middleware_auto_activity_logging_view_job(client, auth_headers, db_session, test_session_record, sample_job_setup):
     """Kiểm thử Middleware tự động ghi log VIEW_JOB và trích xuất target_id."""
-    job_id = f"job-{uuid.uuid4().hex[:6]}"
+    job_id = str(sample_job_setup["approved_job"].job_post_id)
     res = client.get(f"/api/v1/jobs/{job_id}", headers=auth_headers)
     assert res.status_code == 200
 
@@ -143,9 +261,9 @@ def test_middleware_auto_activity_logging_view_job(client, auth_headers, db_sess
     assert log.target_id == job_id
 
 
-def test_middleware_auto_activity_logging_save_job(client, auth_headers, db_session, test_session_record):
+def test_middleware_auto_activity_logging_save_job(client, auth_headers, db_session, test_session_record, sample_job_setup):
     """Kiểm thử Middleware tự động ghi log SAVE_JOB."""
-    job_id = f"job-{uuid.uuid4().hex[:6]}"
+    job_id = str(sample_job_setup["approved_job"].job_post_id)
     res = client.post(f"/api/v1/jobs/{job_id}/save", headers=auth_headers)
     assert res.status_code == 200
 
@@ -162,9 +280,9 @@ def test_middleware_auto_activity_logging_save_job(client, auth_headers, db_sess
     assert log.target_entity == "JOB_POST"
 
 
-def test_middleware_auto_activity_logging_apply_job(client, auth_headers, db_session, test_session_record):
+def test_middleware_auto_activity_logging_apply_job(client, auth_headers, db_session, test_session_record, sample_job_setup):
     """Kiểm thử Middleware tự động ghi log APPLY_JOB vào target_entity APPLICATION."""
-    job_id = f"job-{uuid.uuid4().hex[:6]}"
+    job_id = str(sample_job_setup["approved_job"].job_post_id)
     res = client.post(f"/api/v1/jobs/{job_id}/apply", headers=auth_headers)
     assert res.status_code == 201
 
@@ -182,10 +300,10 @@ def test_middleware_auto_activity_logging_apply_job(client, auth_headers, db_ses
 
 
 def test_middleware_auto_activity_logging_moderation_reject_and_approve(
-    client, auth_headers, db_session, test_session_record
+    client, auth_headers, db_session, test_session_record, sample_job_setup
 ):
     """Kiểm thử Middleware ghi log APPROVE_JOB_POST và REJECT_JOB_POST."""
-    job_id = f"job-{uuid.uuid4().hex[:6]}"
+    job_id = str(sample_job_setup["pending_job"].job_post_id)
 
     # 1. Từ chối kiểm duyệt -> REJECT_JOB_POST
     res_reject = client.patch(
