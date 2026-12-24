@@ -1,4 +1,5 @@
-"""Integration tests for authentication, registration, RBAC, and sessions."""
+"""Các bài kiểm thử tích hợp cho xác thực (authentication), đăng ký tài khoản, 
+phân quyền theo vai trò (RBAC) và quản lý phiên đăng nhập"""
 
 import uuid
 
@@ -8,7 +9,7 @@ from app.core.security import hash_refresh_token, verify_password
 from app.models.business import CandidateProfile, Company, RecruiterProfile
 from app.models.system import Account, AccountRole, AuthLog, Role, SessionRecord
 
-
+# hàm sinh dữ liệu ứng viên
 def _candidate_payload():
     suffix = uuid.uuid4().hex
     return {
@@ -18,7 +19,7 @@ def _candidate_payload():
         "full_name": "Test Candidate",
     }
 
-
+# hàm sinh dữ liệu NTD
 def _recruiter_payload():
     suffix = uuid.uuid4().hex
     return {
@@ -172,7 +173,8 @@ def test_recruiter_registration_rejects_duplicate_tax_code_without_partial_accou
         == 1
     )
 
-
+# Kiểm tra trọn vòng đời token: lưu hash token, xem /me bằng Bearer token, xoay vòng refresh token, 
+# chặn dùng lại token cũ, logout thu hồi phiên và ghi đủ 3 loại AuthLog
 def test_candidate_login_refresh_rotation_and_logout_are_audited(
     client, db_session
 ):
@@ -248,7 +250,7 @@ def test_candidate_login_refresh_rotation_and_logout_are_audited(
     )
     assert {"LOGIN_SUCCESS", "TOKEN_REFRESH", "LOGOUT"} <= event_types
 
-
+# Sai mật khẩu và không tồn tại tài khoản phải trả cùng 1 thông báo lỗi
 def test_login_failures_use_generic_error_and_record_known_account_failure(
     client, db_session
 ):

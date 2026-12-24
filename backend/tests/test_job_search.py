@@ -1,4 +1,5 @@
 """Tests for Job Search API and search_history recording (GET /api/v1/jobs/search)."""
+
 from datetime import datetime, timedelta, timezone
 import uuid
 import pytest
@@ -20,7 +21,7 @@ from app.models.system import Account
 
 @pytest.fixture
 def search_dataset(db_session):
-    """Create predictable approved and non-approved jobs for search tests."""
+    """CTạo bộ dữ liệu dự đoán được kèm 5 JobPost."""
     suffix = uuid.uuid4().hex
     address = Address(
         street_address="1 Search Test Road",

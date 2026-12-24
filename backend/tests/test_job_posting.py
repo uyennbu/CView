@@ -21,7 +21,8 @@ from app.models.system import Account, AccountRole, Role
 
 @pytest.fixture
 def test_catalogs(db_session):
-    """Get seeded catalogs or create only the minimum missing test records."""
+    """Get seeded catalogs or create only the minimum missing test records.
+    (Lấy danh mục seed sẵn hoặc chỉ tạo tối thiểu bản ghi còn thiếu — gồm skill1, skill2, cert1, domain1)"""
     skills = db_session.scalars(select(Skill).order_by(Skill.skill_id.asc())).all()
     skill1 = skills[0] if skills else None
     skill2 = skills[-1] if len(skills) > 1 else None

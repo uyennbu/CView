@@ -1,4 +1,4 @@
-"""Pytest fixtures and configuration for backend testing with automated database rollback."""
+"""Các fixture của pytest và cấu hình dùng để kiểm thử backend với cơ chế tự động hoàn tác (rollback) cơ sở dữ liệu."""
 
 from datetime import datetime, timedelta, timezone
 import uuid
@@ -24,7 +24,7 @@ def db_session_rollback(monkeypatch):
     không bị lưu lại gây rác cơ sở dữ liệu.
     """
     connection = engine.connect()
-    transaction = connection.begin()
+    transaction = connection.begin() # Bọc transaction ngoài + savepoint trong 
     session = Session(
         bind=connection,
         join_transaction_mode="create_savepoint",
@@ -47,21 +47,22 @@ def db_session_rollback(monkeypatch):
 
     monkeypatch.setitem(app.dependency_overrides, get_db, override_get_db)
 
+    # dọn dẹp 
     try:
         yield session
     finally:
         try:
-            real_close()
+            real_close() # đóng session thật
         finally:
             try:
-                transaction.rollback()
+                transaction.rollback() # hoàn tác toàn bộ
             finally:
-                connection.close()
+                connection.close() # trả connection về pool
 
 
 @pytest.fixture(scope="function")
 def test_session_record(db_session):
-    """Create an isolated account/session pair for audit-log tests."""
+    """Tạo một cặp tài khoản / phiên đăng nhập cô lập phục vụ cho các bài test audit-log (nhật ký hoạt động)"""
     suffix = uuid.uuid4().hex
     account = Account(
         username=f"test_user_{suffix}",
@@ -87,7 +88,7 @@ def test_session_record(db_session):
 
 @pytest.fixture(scope="function")
 def isolated_upload_dir(monkeypatch):
-    """Keep uploaded test files outside the repository and remove them after each test."""
+    """Giữ các file được tải lên khi chạy test ở ngoài kho mã nguồn (repo) và tự động xóa chúng sau mỗi bài test"""
     with TemporaryDirectory(prefix="cview-test-uploads-") as upload_dir:
         monkeypatch.setattr(settings, "UPLOAD_DIR", upload_dir)
         yield upload_dir
@@ -95,11 +96,11 @@ def isolated_upload_dir(monkeypatch):
 
 @pytest.fixture(scope="function")
 def db_session(db_session_rollback):
-    """Cung cấp database session có rollback tự động cho các bài test."""
+    """Trả lại đúng session từ db_session_rollback"""
     return db_session_rollback
 
 
 @pytest.fixture(scope="function")
 def client(db_session):
-    """FastAPI TestClient kết nối cùng session có rollback tự động."""
+    """Tạo TestClient(app) để giả lập gọi API (GET, POST...) trực tiếp vào app FastAPI"""
     return TestClient(app)

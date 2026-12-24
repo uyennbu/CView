@@ -12,6 +12,7 @@ from app.models.system import Account
 
 @pytest.fixture
 def admin_headers(db_session):
+    """Tìm admin_root (nếu thiếu thì tạo mới)"""
     account = db_session.scalar(select(Account).where(Account.username == "admin_root"))
     if not account:
         account = Account(
@@ -29,6 +30,7 @@ def admin_headers(db_session):
 
 @pytest.fixture
 def candidate_user(db_session):
+    """Tạo Account + CandidateProfile + token CANDIDATE"""
     account = Account(
         username=f"cand_stat_{uuid.uuid4().hex[:6]}",
         email=f"cand_stat_{uuid.uuid4().hex[:6]}@example.com",
@@ -51,6 +53,7 @@ def candidate_user(db_session):
 
 @pytest.fixture
 def recruiter_user(db_session):
+    """Tạo Account + Address + Company (PENDING) + RecruiterProfile + token RECRUITER"""
     account = Account(
         username=f"rec_stat_{uuid.uuid4().hex[:6]}",
         email=f"rec_stat_{uuid.uuid4().hex[:6]}@example.com",
@@ -109,17 +112,25 @@ def test_candidate_saved_jobs(client, candidate_user):
     assert res_saved.status_code == 200
     body_saved = res_saved.json()
     assert set(["items", "total", "page", "limit", "total_pages"]).issubset(body_saved.keys())
+    assert body_saved["items"] == []
+    assert body_saved["total"] == 0
+    assert body_saved["page"] == 1
+    assert body_saved["limit"] == 10
 
 
 def test_recruiter_statistics_shape(client, recruiter_user):
+    """Kiểm tra cấu trúc summary.reach có đủ "Ngày", "Tuần", "Tháng" và các field thống kê con."""
     rec_headers, _, _, _ = recruiter_user
     res = client.get("/api/v1/recruiter/statistics", headers=rec_headers)
     assert res.status_code == 200
     reach = res.json()["summary"]["reach"]
     for key in ("Ngày", "Tuần", "Tháng"):
         assert key in reach
-        assert set(["total", "growth_pct", "range_label", "dates", "values"]).issubset(reach[key].keys())
-
+        bucket = reach[key]
+        assert set(["total", "growth_pct", "range_label", "dates", "values"]).issubset(bucket.keys())
+        assert bucket["total"] == 0
+        assert len(bucket["dates"]) == len(bucket["values"])
+        assert all(v == 0 for v in bucket["values"])
 
 def test_admin_overview_moderation_and_security(client, admin_headers):
     res_admin = client.get("/api/v1/statistics/admin", headers=admin_headers)

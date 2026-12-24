@@ -1,4 +1,5 @@
-"""Unit tests for Activity & System Error logging utilities and constraint checks."""
+"""Các bài kiểm thử đơn vị cho các hàm tiện ích ghi nhật ký hoạt động & lỗi hệ thống, 
+cùng việc kiểm tra các ràng buộc dữ liệu"""
 
 from app.middlewares import (
     VALID_ACTION_TYPES,

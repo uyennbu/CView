@@ -1,4 +1,4 @@
-"""Integration tests for Activity & System Error Logging Middleware."""
+"""Các bài kiểm thử tích hợp cho Middleware ghi nhật ký hoạt động & lỗi hệ thống"""
 
 from datetime import datetime, timedelta, timezone
 import uuid
@@ -44,7 +44,17 @@ def decorated_endpoint(item_id: str, request: Request):
     return {"item_id": item_id, "status": "ok"}
 
 
-app.include_router(mock_router)
+@pytest.fixture(scope="module", autouse=True)
+def register_mock_routes():
+    """Chỉ gắn mock_router trong phạm vi module này và gỡ bỏ khi chạy xong."""
+    original_routes = list(app.router.routes)
+    app.include_router(mock_router)
+    app.openapi_schema = None
+    try:
+        yield
+    finally:
+        app.router.routes[:] = original_routes
+        app.openapi_schema = None
 
 
 @pytest.fixture
@@ -52,7 +62,7 @@ def auth_headers(test_session_record):
     """Tạo Bearer token hợp lệ mang session_id."""
     token = create_access_token(
         subject=str(test_session_record.account_id),
-        roles=["ADMIN", "CANDIDATE", "RECRUITER"],
+        roles=["ADMIN", "CANDIDATE", "RECRUITER"], # đúc 1 JWT mang cùng lúc cả 3 quyền
         extra_claims={"session_id": str(test_session_record.session_id)},
     )
     return {"Authorization": f"Bearer {token}"}
@@ -88,28 +98,28 @@ def sample_job_setup(db_session, test_session_record):
     """Đảm bảo account của test_session_record có đủ hồ sơ Recruiter, Candidate, Resume và JobPost thật."""
     account_id = test_session_record.account_id
 
-    address = Address(
-        street_address="123 Nguyen Hue",
-        ward="Ben Nghe",
-        city="TP. Hồ Chí Minh",
-    )
-    db_session.add(address)
-    db_session.flush()
-
-    company = Company(
-        name=f"Middleware Test Co {uuid.uuid4().hex[:6]}",
-        address_id=address.address_id,
-        tax_code=f"{uuid.uuid4().int % 10**10:010d}",
-        industry="Information Technology",
-        verification_status="VERIFIED",
-    )
-    db_session.add(company)
-    db_session.flush()
-
     recruiter = db_session.scalar(
         select(RecruiterProfile).where(RecruiterProfile.account_id == account_id)
     )
     if not recruiter:
+        address = Address(
+            street_address="123 Nguyen Hue",
+            ward="Ben Nghe",
+            city="TP. Hồ Chí Minh",
+        )
+        db_session.add(address)
+        db_session.flush()
+
+        company = Company(
+            name=f"Middleware Test Co {uuid.uuid4().hex[:6]}",
+            address_id=address.address_id,
+            tax_code=f"{uuid.uuid4().int % 10**10:010d}",
+            industry="Information Technology",
+            verification_status="VERIFIED",
+        )
+        db_session.add(company)
+        db_session.flush()
+
         recruiter = RecruiterProfile(
             account_id=account_id,
             company_id=company.company_id,
@@ -172,7 +182,7 @@ def sample_job_setup(db_session, test_session_record):
         deadline=datetime.now(timezone.utc) + timedelta(days=30),
     )
     db_session.add_all([approved_job, pending_job])
-    db_session.commit()
+    db_session.flush()
     return {
         "approved_job": approved_job,
         "pending_job": pending_job,
@@ -335,12 +345,14 @@ def test_middleware_auto_activity_logging_resumes(
                 full_name="Test Candidate",
             )
         )
-        db_session.commit()
+        db_session.flush()
 
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 72), "Python FastAPI PostgreSQL Developer\n2 years experience")
-    pdf_bytes = doc.tobytes()
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text(
+            (72, 72), "Python FastAPI PostgreSQL Developer\n2 years experience"
+        )
+        pdf_bytes = doc.tobytes()
 
     # 1. Tải CV lên -> UPLOAD_RESUME
     res_upload = client.post(
