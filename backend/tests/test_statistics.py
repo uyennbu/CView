@@ -138,6 +138,34 @@ def test_admin_overview_moderation_and_security(client, admin_headers):
     assert set(["topCards", "sessionAndLogin", "apiLatency", "suspiciousIps", "endpointLatencies", "serviceErrors", "incidentLogs"]).issubset(sec.keys())
 
 
+def test_admin_growth_weekly_statistics(client, admin_headers):
+    response = client.get(
+        "/api/v1/statistics/admin/growth?start_date=2026-12-01&end_date=2026-12-31",
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200
+    weekly_production = response.json()["weekly_production"]
+    assert weekly_production["weeks"]
+    assert set(weekly_production["totals_30d"]) == {
+        "new_candidates",
+        "new_recruiters",
+        "resumes_uploaded",
+        "new_job_posts",
+    }
+    assert all(
+        {
+            "week_start",
+            "label",
+            "new_candidates",
+            "new_recruiters",
+            "resumes_uploaded",
+            "new_job_posts",
+        }.issubset(week)
+        for week in weekly_production["weeks"]
+    )
+
+
 def test_admin_candidates_list_detail_lock_unlock(client, admin_headers, candidate_user):
     _, _, profile = candidate_user
     cid = str(profile.candidate_id)
