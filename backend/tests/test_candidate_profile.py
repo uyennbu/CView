@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.core.security import create_access_token
 from app.models.business import Address, CandidateProfile
-from app.models.system import Account, Role
+from app.models.system import Account, AccountRole, Role
 
 
 @pytest.fixture
@@ -51,9 +51,26 @@ def candidate_auth_headers(db_session):
 @pytest.fixture
 def recruiter_auth_headers(db_session):
     """Token của tài khoản Recruiter để kiểm thử phân quyền 403 Forbidden."""
-    account = db_session.scalar(select(Account).where(Account.username == "recruiter01"))
+    suffix = uuid.uuid4().hex[:12]
+    account = Account(
+        username=f"recruiter_forbidden_{suffix}",
+        email=f"recruiter_forbidden_{suffix}@example.com",
+        password_hash="test-only-hash",
+        status="ACTIVE",
+    )
+    role = db_session.scalar(select(Role).where(Role.role_name == "RECRUITER"))
+    if role is None:
+        role = Role(role_name="RECRUITER", description="Test recruiter role")
+        db_session.add(role)
+        db_session.flush()
+
+    db_session.add(account)
+    db_session.flush()
+    db_session.add(AccountRole(account_id=account.account_id, role_id=role.role_id))
+    db_session.flush()
+
     token = create_access_token(
-        subject=str(account.account_id) if account else str(uuid.uuid4()),
+        subject=str(account.account_id),
         roles=["RECRUITER"],
     )
     return {"Authorization": f"Bearer {token}"}
@@ -191,21 +208,24 @@ def test_update_candidate_profile_duplicate_phone_fails(client, candidate_auth_h
     """Kiểm thử cập nhật số điện thoại bị trùng với tài khoản khác -> HTTP 409 Conflict."""
     headers, account = candidate_auth_headers
 
-    # Lấy số điện thoại của một tài khoản khác
-    other_acc = db_session.scalar(
-        select(Account).where(
-            Account.account_id != account.account_id,
-            Account.phone_number.isnot(None),
-        )
+    duplicate_phone = f"09{uuid.uuid4().int % 100000000:08d}"
+    other_acc = Account(
+        username=f"phone_owner_{uuid.uuid4().hex}",
+        email=f"phone_owner_{uuid.uuid4().hex}@example.com",
+        password_hash="not-a-login-credential",
+        phone_number=duplicate_phone,
+        status="ACTIVE",
     )
-    if other_acc and other_acc.phone_number:
-        res = client.put(
-            "/api/v1/candidate/profile",
-            headers=headers,
-            json={"phone_number": other_acc.phone_number},
-        )
-        assert res.status_code == 409
-        assert "Số điện thoại" in res.json()["detail"]
+    db_session.add(other_acc)
+    db_session.flush()
+
+    res = client.put(
+        "/api/v1/candidate/profile",
+        headers=headers,
+        json={"phone_number": duplicate_phone},
+    )
+    assert res.status_code == 409
+    assert "Số điện thoại" in res.json()["detail"]
 
 
 def test_candidate_profile_unauthorized(client):

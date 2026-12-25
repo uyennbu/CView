@@ -22,17 +22,15 @@ from app.models.system import Account, OtherNotification
 @pytest.fixture
 def admin_user(db_session):
     """Fixture tạo tài khoản Admin và token xác thực."""
-    account = db_session.scalar(select(Account).where(Account.username == "admin_notif_test"))
-    if not account:
-        account = Account(
-            username=f"admin_notif_{uuid.uuid4().hex[:6]}",
-            email=f"admin_{uuid.uuid4().hex[:6]}@cview.vn",
-            password_hash="mock_hash",
-            status="ACTIVE",
-        )
-        db_session.add(account)
-        db_session.commit()
-        db_session.refresh(account)
+    suffix = uuid.uuid4().hex[:6]
+    account = Account(
+        username=f"admin_notif_{suffix}",
+        email=f"admin_{suffix}@cview.vn",
+        password_hash="mock_hash",
+        status="ACTIVE",
+    )
+    db_session.add(account)
+    db_session.flush()
 
     token = create_access_token(subject=str(account.account_id), roles=["ADMIN"])
     return {"Authorization": f"Bearer {token}"}, account
@@ -173,7 +171,7 @@ def test_admin_create_job_notification(client, admin_user, candidate_user, sampl
 
 
 def test_candidate_receives_and_reads_notifications(
-    client, db_session, admin_user, candidate_user, sample_job_post
+    client, db_session, candidate_user, sample_job_post
 ):
     """Kiểm thử luồng Ứng viên nhận danh sách, kiểm tra unread count, và đánh dấu đọc."""
     cand_headers, cand_account, candidate = candidate_user
