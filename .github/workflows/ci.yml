@@ -122,7 +122,9 @@ jobs:
           pytest tests -v
 
       - name: Audit Python dependencies (pip-audit)
-        run: pip-audit -r backend/requirements.txt
+        # Temporary ignore for CVE-2026-137940 (pillow 13.0.0): no fix version on PyPI yet.
+        # Remove --ignore-vuln once Pillow > 13.1.0 is released and upgraded.
+        run: pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
 
   docker-build-check:
     name: Docker Build Verification
