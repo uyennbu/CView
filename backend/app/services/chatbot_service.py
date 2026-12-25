@@ -183,7 +183,7 @@ def _load_user_context(db: Session, account_id: Optional[uuid.UUID]) -> dict[str
     )
     ctx: dict[str, Any] = {
         "is_authenticated": True,
-        "personalized": True,
+        "personalized": False,
         "username": account.username,
         "roles": roles,
         "skills": [],
@@ -213,6 +213,7 @@ def _load_user_context(db: Session, account_id: Optional[uuid.UUID]) -> dict[str
                 ).all()
             )
             ctx["skills"] = skill_rows
+            ctx["personalized"] = True
 
             latest_analysis = db.scalar(
                 select(CVAnalysis)

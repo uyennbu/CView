@@ -210,7 +210,17 @@ def test_chatbot_authenticated_personalization_history_and_idor(client, chatbot_
     assert client.get(f"/api/v1/chatbot/conversations/{conv_id}", headers=other_headers).status_code == 404
     assert client.delete(f"/api/v1/chatbot/conversations/{conv_id}", headers=other_headers).status_code == 404
 
-    # 5. Chủ sở hữu xóa cuộc hội thoại thành công
+    # 5. Tài khoản đã đăng nhập nhưng chưa có hồ sơ ứng viên/CV -> personalized phải là False
+    res_other = client.post(
+        "/api/v1/chatbot/ask",
+        headers=other_headers,
+        json={"message": "Làm sao cải thiện CV của tôi?"},
+    )
+    assert res_other.status_code == 200
+    assert res_other.json()["is_authenticated"] is True
+    assert res_other.json()["personalized"] is False
+
+    # 6. Chủ sở hữu xóa cuộc hội thoại thành công
     res_del = client.delete(f"/api/v1/chatbot/conversations/{conv_id}", headers=cand_headers)
     assert res_del.status_code == 200
     assert client.get(f"/api/v1/chatbot/conversations/{conv_id}", headers=cand_headers).status_code == 404
