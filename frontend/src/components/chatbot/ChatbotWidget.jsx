@@ -229,11 +229,13 @@ export default function ChatbotWidget() {
   const shouldHide = isHiddenPath || isAdmin
 
   // Tự đóng khung chat khi chuyển sang trang bị ẩn (như /login, /admin...)
-  useEffect(() => {
+  const [prevShouldHide, setPrevShouldHide] = useState(shouldHide)
+  if (shouldHide !== prevShouldHide) {
+    setPrevShouldHide(shouldHide)
     if (shouldHide && isOpen) {
       setIsOpen(false)
     }
-  }, [shouldHide, isOpen])
+  }
 
   // Chỉ gắn event listener phím Escape khi widget đang hiển thị và đang mở
   useEffect(() => {
