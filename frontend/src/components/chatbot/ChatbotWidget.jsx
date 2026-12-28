@@ -10,12 +10,12 @@ import {
 import ChatComposer from './ChatComposer'
 import ChatMessageList from './ChatMessageList'
 
-const HIDDEN_PATHS = ['/login', '/register', '/recruiter/login']
+const HIDDEN_PATHS = ['/login', '/register', '/recruiter/login', '/admin']
 const STORAGE_PREFIX = 'cview_chatbot_history_'
 
-function loadStoredMessages(roleKey, displayName) {
+function loadStoredMessages(storageKey, roleKey, displayName) {
   try {
-    const raw = sessionStorage.getItem(`${STORAGE_PREFIX}${roleKey}`)
+    const raw = sessionStorage.getItem(storageKey)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -28,9 +28,9 @@ function loadStoredMessages(roleKey, displayName) {
   return [getWelcomeMessage(roleKey, displayName)]
 }
 
-function ChatbotPanel({ roleKey, displayName, onClose }) {
+function ChatbotPanel({ storageKey, roleKey, displayName, onClose }) {
   const [messages, setMessages] = useState(() =>
-    loadStoredMessages(roleKey, displayName)
+    loadStoredMessages(storageKey, roleKey, displayName)
   )
   const [inputValue, setInputValue] = useState('')
   const [isSending, setIsSending] = useState(false)
@@ -46,14 +46,11 @@ function ChatbotPanel({ roleKey, displayName, onClose }) {
   useEffect(() => {
     try {
       const persistable = messages.filter((msg) => !msg.isError)
-      sessionStorage.setItem(
-        `${STORAGE_PREFIX}${roleKey}`,
-        JSON.stringify(persistable)
-      )
+      sessionStorage.setItem(storageKey, JSON.stringify(persistable))
     } catch {
       // Bỏ qua lỗi lưu trữ cục bộ
     }
-  }, [messages, roleKey])
+  }, [messages, storageKey])
 
   const sendText = async (rawText) => {
     const text = rawText.trim()
@@ -102,7 +99,7 @@ function ChatbotPanel({ roleKey, displayName, onClose }) {
 
   const handleReset = () => {
     try {
-      sessionStorage.removeItem(`${STORAGE_PREFIX}${roleKey}`)
+      sessionStorage.removeItem(storageKey)
     } catch {
       // Bỏ qua
     }
@@ -224,29 +221,44 @@ export default function ChatbotWidget() {
   const location = useLocation()
   const [isOpen, setIsOpen] = useState(false)
 
-  const isHidden = HIDDEN_PATHS.some(
+  const isAdmin = Boolean(isAuthenticated && user?.roles?.includes('ADMIN'))
+  const isRecruiter = Boolean(isAuthenticated && user?.roles?.includes('RECRUITER'))
+  const isHiddenPath = HIDDEN_PATHS.some(
     (path) => location.pathname === path || location.pathname.startsWith(`${path}/`)
   )
+  const shouldHide = isHiddenPath || isAdmin
 
+  // Tự đóng khung chat khi chuyển sang trang bị ẩn (như /login, /admin...)
   useEffect(() => {
-    if (!isOpen) return undefined
+    if (shouldHide && isOpen) {
+      setIsOpen(false)
+    }
+  }, [shouldHide, isOpen])
+
+  // Chỉ gắn event listener phím Escape khi widget đang hiển thị và đang mở
+  useEffect(() => {
+    if (shouldHide || !isOpen) return undefined
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') setIsOpen(false)
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen])
+  }, [shouldHide, isOpen])
 
-  if (isHidden) return null
+  if (shouldHide) return null
 
-  const isRecruiter = Boolean(isAuthenticated && user?.roles?.includes('RECRUITER'))
   const roleKey = isRecruiter ? 'RECRUITER' : 'CANDIDATE'
+  const userScope = isAuthenticated
+    ? user?.id ?? user?.user_id ?? user?.username ?? user?.email ?? 'auth'
+    : 'guest'
+  const storageKey = `${STORAGE_PREFIX}${roleKey}_${userScope}`
   const displayName = isAuthenticated ? user?.full_name || user?.username || '' : ''
 
   if (isOpen) {
     return (
       <ChatbotPanel
-        key={roleKey}
+        key={storageKey}
+        storageKey={storageKey}
         roleKey={roleKey}
         displayName={displayName}
         onClose={() => setIsOpen(false)}
