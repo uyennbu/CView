@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -48,9 +48,19 @@ def register_candidate_account(
 ) -> CurrentAccountResponse:
     """Đăng ký Ứng viên, gán role CANDIDATE và tạo candidate_profiles trong 1 transaction."""
     email_lower = payload.email.lower()
-    if db.scalar(select(Account).where(or_(Account.username == payload.username, Account.email == email_lower))):
+    account_conflict, phone_conflict = db.execute(
+        select(
+            exists().where(
+                or_(Account.username == payload.username, Account.email == email_lower)
+            ),
+            exists().where(Account.phone_number == payload.phone_number)
+            if payload.phone_number
+            else false(),
+        )
+    ).one()
+    if account_conflict:
         raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc Email đã tồn tại trên hệ thống.")
-    if payload.phone_number and db.scalar(select(Account).where(Account.phone_number == payload.phone_number)):
+    if phone_conflict:
         raise HTTPException(status.HTTP_409_CONFLICT, "Số điện thoại đã được sử dụng.")
 
     try:
@@ -102,13 +112,27 @@ def register_recruiter_account(
     email_lower = payload.email.lower()
     work_email_lower = payload.work_email.lower()
 
-    if db.scalar(select(Account).where(or_(Account.username == payload.username, Account.email == email_lower))):
+    account_conflict, phone_conflict, company_conflict, work_email_conflict = db.execute(
+        select(
+            exists().where(
+                or_(Account.username == payload.username, Account.email == email_lower)
+            ),
+            exists().where(Account.phone_number == payload.phone_number)
+            if payload.phone_number
+            else false(),
+            exists().where(
+                or_(Company.name == payload.company_name, Company.tax_code == payload.tax_code)
+            ),
+            exists().where(RecruiterProfile.work_email == work_email_lower),
+        )
+    ).one()
+    if account_conflict:
         raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc Email tài khoản đã tồn tại.")
-    if payload.phone_number and db.scalar(select(Account).where(Account.phone_number == payload.phone_number)):
+    if phone_conflict:
         raise HTTPException(status.HTTP_409_CONFLICT, "Số điện thoại đã được sử dụng.")
-    if db.scalar(select(Company).where(or_(Company.name == payload.company_name, Company.tax_code == payload.tax_code))):
+    if company_conflict:
         raise HTTPException(status.HTTP_409_CONFLICT, "Tên doanh nghiệp hoặc Mã số thuế đã được đăng ký.")
-    if db.scalar(select(RecruiterProfile).where(RecruiterProfile.work_email == work_email_lower)):
+    if work_email_conflict:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email công vụ (work_email) đã được sử dụng.")
 
     try:
@@ -191,28 +215,25 @@ def authenticate_and_login(
     )
 
     window_start = datetime.now(timezone.utc) - timedelta(minutes=15)
-    ip_failures = (
-        db.scalar(
-            select(func.count(AuthLog.log_id)).where(
-                AuthLog.event_type == "LOGIN_FAILED",
-                AuthLog.ip_address == ip_address,
-                AuthLog.created_at >= window_start,
-            )
-        )
-        or 0
+    account_filter = (
+        AuthLog.account_id == account.account_id if account else false()
     )
-    account_failures = 0
-    if account:
-        account_failures = (
-            db.scalar(
-                select(func.count(AuthLog.log_id)).where(
-                    AuthLog.account_id == account.account_id,
-                    AuthLog.event_type == "LOGIN_FAILED",
-                    AuthLog.created_at >= window_start,
-                )
-            )
-            or 0
+    ip_failures, account_failures = db.execute(
+        select(
+            func.count(AuthLog.log_id)
+            .filter(AuthLog.ip_address == ip_address)
+            .label("ip_failures"),
+            func.count(AuthLog.log_id)
+            .filter(account_filter)
+            .label("account_failures"),
+        ).where(
+            AuthLog.event_type == "LOGIN_FAILED",
+            AuthLog.created_at >= window_start,
+            or_(AuthLog.ip_address == ip_address, account_filter),
         )
+    ).one()
+    ip_failures = ip_failures or 0
+    account_failures = account_failures or 0
     if ip_failures >= 10 or account_failures >= 5:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -266,7 +287,13 @@ def refresh_session_token(
 ) -> TokenResponse:
     """Làm mới Access Token và Refresh Token dựa trên bảng sessions, ghi TOKEN_REFRESH vào auth_logs."""
     token_hash = hash_refresh_token(refresh_token)
-    session_record = db.scalar(select(SessionRecord).where(SessionRecord.refresh_token_hash == token_hash))
+    session_row = db.execute(
+        select(SessionRecord, Account)
+        .join(Account, Account.account_id == SessionRecord.account_id)
+        .where(SessionRecord.refresh_token_hash == token_hash)
+    ).first()
+    session_record = session_row[0] if session_row else None
+    account = session_row[1] if session_row else None
     now = datetime.now(timezone.utc)
 
     if not session_record or session_record.is_revoked or session_record.expires_at <= now:
@@ -276,7 +303,6 @@ def refresh_session_token(
             db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Refresh Token không hợp lệ hoặc đã hết hạn.")
 
-    account = db.get(Account, session_record.account_id)
     if not account or account.status != "ACTIVE":
         session_record.is_revoked = True
         db.add(AuthLog(account_id=session_record.account_id, event_type="TOKEN_REFRESH", ip_address=ip_address, user_agent=user_agent, failure_reason="ACCOUNT_LOCKED"))
@@ -323,13 +349,31 @@ def get_current_account_info(db: Session, account_id_str: str) -> CurrentAccount
     except ValueError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Định dạng account_id không hợp lệ.") from exc
 
-    account = db.get(Account, account_uuid)
+    account_row = db.execute(
+        select(
+            Account,
+            CandidateProfile.candidate_id,
+            CandidateProfile.full_name,
+            RecruiterProfile.recruiter_id,
+            RecruiterProfile.full_name,
+            RecruiterProfile.company_id,
+        )
+        .select_from(Account)
+        .outerjoin(CandidateProfile, CandidateProfile.account_id == Account.account_id)
+        .outerjoin(RecruiterProfile, RecruiterProfile.account_id == Account.account_id)
+        .where(Account.account_id == account_uuid)
+    ).first()
+    account = account_row[0] if account_row else None
     if not account:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy tài khoản người dùng.")
 
     roles = _get_account_roles(db, account.account_id)
-    candidate = db.scalar(select(CandidateProfile).where(CandidateProfile.account_id == account.account_id))
-    recruiter = db.scalar(select(RecruiterProfile).where(RecruiterProfile.account_id == account.account_id))
+    candidate_id = account_row[1]
+    candidate_full_name = account_row[2]
+    recruiter_id = account_row[3]
+    recruiter_full_name = account_row[4]
+    company_id = account_row[5]
+    full_name = candidate_full_name or recruiter_full_name
 
     return CurrentAccountResponse(
         account_id=account.account_id,
@@ -338,9 +382,9 @@ def get_current_account_info(db: Session, account_id_str: str) -> CurrentAccount
         phone_number=account.phone_number,
         status=account.status,
         roles=roles,
-        full_name=candidate.full_name if candidate else (recruiter.full_name if recruiter else None),
-        candidate_id=candidate.candidate_id if candidate else None,
-        recruiter_id=recruiter.recruiter_id if recruiter else None,
-        company_id=recruiter.company_id if recruiter else None,
+        full_name=full_name,
+        candidate_id=candidate_id,
+        recruiter_id=recruiter_id,
+        company_id=company_id,
         created_at=account.created_at,
     )
