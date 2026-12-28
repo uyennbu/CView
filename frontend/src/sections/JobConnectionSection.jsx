@@ -244,7 +244,7 @@ function JobConnectionSection() {
   return (
     <section
       id="tim-viec"
-      className="relative isolate mt-8 w-full overflow-hidden bg-transparent px-4 py-6 sm:mt-10 sm:px-6 sm:py-8 md:px-10 lg:mt-16 lg:px-[5%] lg:py-10"
+     className="relative isolate mt-8 w-full overflow-x-clip bg-transparent px-4 py-6 sm:mt-10 sm:px-6 sm:py-8 md:px-10 lg:mt-16 lg:px-[5%] lg:py-10"
     >
       <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-10 px-2 sm:gap-12 sm:px-6 lg:gap-16">
         {/* =================================================================

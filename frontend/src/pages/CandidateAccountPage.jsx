@@ -7,7 +7,6 @@ import {
 } from '../services/candidateService'
 import { listMyAnalyses } from '../services/resumeService'
 import {
-  AccountIcon,
   CandidateOverviewTab,
   CandidateSavedJobsTab,
   CandidateSettingsTab,
@@ -29,7 +28,7 @@ const tabs = [
   { id: 'settings', label: 'Cài đặt' },
 ]
 
-function AccountSidebar({ profile, user, displayName, avatar, navigate, onEdit }) {
+function AccountSidebar({ profile, user, displayName, avatar, onEdit }) {
   const email = profile?.email || user?.email || ''
   const phone = profile?.phone_number || user?.phone_number || ''
   const city = profile?.address?.city || ''
@@ -96,28 +95,9 @@ function AccountSidebar({ profile, user, displayName, avatar, navigate, onEdit }
         <button
           type="button"
           onClick={onEdit}
-          className="mt-5 w-full rounded-full bg-[#332B29] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#1E5631]"
+          className="mt-5 w-full rounded-full bg-[#1E5631] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#174426]"
         >
           Chỉnh sửa hồ sơ
-        </button>
-      </section>
-
-      <section className="rounded-[20px] bg-[#D7F0E6] p-5">
-        <h3 className="font-serif text-xl font-bold leading-snug text-[#332B29]">
-          Small steps.
-          <br />
-          Big possibilities.
-        </h3>
-        <p className="mt-3 text-xs leading-5 text-[#53685D]">
-          Mỗi lần cập nhật CV là một bước gần hơn tới công việc phù hợp.
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate('/cv-analysis')}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[#332B29] px-4 py-3 text-xs font-medium text-white transition hover:bg-[#1E5631]"
-        >
-          Phân tích CV mới
-          <AccountIcon name="arrow" className="h-3.5 w-3.5" />
         </button>
       </section>
     </aside>
@@ -205,7 +185,7 @@ export default function CandidateAccountPage() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="mt-6 rounded-full bg-[#332B29] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#1E5631]"
+            className="mt-6 rounded-full bg-[#1E5631] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#174426]"
           >
             Quay về trang chủ
           </button>
@@ -227,10 +207,16 @@ export default function CandidateAccountPage() {
   return (
     <main className="min-h-screen bg-transparent">
       <div className="bg-transparent">
-        <div className="mx-auto max-w-[1440px] px-5 pb-5 pt-7 sm:px-8 lg:px-14">
-          <h1 className="font-serif text-3xl font-bold text-[#332B29] sm:text-4xl">
+        <div className="mx-auto max-w-[1440px] px-5 pb-2 pt-7 sm:px-8 lg:px-14">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#4CAF50]">
+            Tài khoản ứng viên
+          </p>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#1A241E]">
             Trang cá nhân
           </h1>
+          <p className="mt-2 text-sm text-gray-500">
+            Quản lý hồ sơ cá nhân, lịch sử phân tích CV và tùy chọn tài khoản.
+          </p>
         </div>
       </div>
 
@@ -240,7 +226,6 @@ export default function CandidateAccountPage() {
           user={user}
           displayName={displayName}
           avatar={avatar}
-          navigate={navigate}
           onEdit={() => setActiveTab('settings')}
         />
 
@@ -255,8 +240,8 @@ export default function CandidateAccountPage() {
                 className={`
                   min-w-[110px] flex-1 whitespace-nowrap rounded-full px-4 py-3 text-xs font-semibold transition sm:text-sm
                   ${activeTab === tab.id
-                    ? 'bg-[#332B29] text-white shadow-sm'
-                    : 'text-[#786D66] hover:bg-[#FFF7E9] hover:text-[#332B29]'
+                    ? 'bg-[#1E5631] text-white shadow-sm'
+                    : 'text-[#786D66] hover:bg-[#F2FAEF] hover:text-[#1E5631]'
                   }
                 `}
               >

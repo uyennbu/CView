@@ -29,6 +29,9 @@ const testimonials = [
     quote:
       'CView đã giúp mình tìm được công việc đầu tiên!',
     frame: testimonialFrameMascot,
+    avatarClass: 'object-[68%_15%]',
+    frameClass: 'left-0 top-[-11%] h-[106%] w-[106%] max-w-none',
+    sparkleClass: '-right-2 -top-4 w-6 sm:w-7',
   },
   {
     name: 'NGUYỄN ĐỨC ANH',
@@ -53,19 +56,19 @@ function TestimonialCard({ testimonial, index, active, onSelect }) {
           onSelect(index)
         }
       }}
-      className={`relative flex h-full cursor-pointer flex-col items-center rounded-[22px] border bg-[#FFFFF8]/90 px-3.5 pb-3.5 pt-3.5 shadow-[0_8px_24px_rgba(77,139,54,0.06)] transition-all duration-300 ease-out sm:px-4 sm:pb-4 sm:pt-4 ${
+      className={`relative flex h-full cursor-pointer flex-col items-center rounded-[22px] border bg-[#FFFFF8]/95 px-3.5 pb-3.5 pt-7 shadow-[0_8px_24px_rgba(77,139,54,0.06)] transition-all duration-300 ease-out sm:px-4 sm:pb-4 sm:pt-8 ${
         active
-          ? 'z-10 scale-[1.01] border-[#4CAF50] shadow-[0_14px_30px_rgba(77,139,54,0.16)]'
-          : 'z-0 scale-[0.98] border-[#A8D987] opacity-95 hover:opacity-100'
+          ? 'z-10 border-[#4CAF50] shadow-[0_14px_30px_rgba(77,139,54,0.16)]'
+          : 'z-0 border-[#A8D987] opacity-95 hover:border-[#78C264] hover:opacity-100'
       }`}
     >
       {/* Avatar and decorative frame */}
-      <div className="relative mb-2 aspect-square w-[108px] max-w-full sm:w-[118px] lg:w-[125px]">
+      <div className="relative mb-2.5 aspect-square w-[108px] max-w-full shrink-0 sm:w-[118px] lg:w-[125px]">
         <img
           src={testimonial.avatar}
           alt={`Ảnh đại diện ${testimonial.name}`}
           className={`absolute inset-[13%] h-[74%] w-[74%] rounded-[14px] object-cover ${
-            index === 1 ? 'object-[68%_15%]' : 'object-center'
+            testimonial.avatarClass || 'object-center'
           }`}
         />
 
@@ -73,7 +76,9 @@ function TestimonialCard({ testimonial, index, active, onSelect }) {
           src={testimonial.frame}
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+          className={`pointer-events-none absolute object-contain ${
+            testimonial.frameClass || 'inset-0 h-full w-full'
+          }`}
         />
 
         {index === 1 && (
@@ -81,7 +86,9 @@ function TestimonialCard({ testimonial, index, active, onSelect }) {
             src={sparkleSmall}
             alt=""
             aria-hidden="true"
-            className="absolute -right-1.5 -top-1.5 w-6 sm:w-7"
+            className={`pointer-events-none absolute ${
+              testimonial.sparkleClass || '-right-1.5 -top-1.5 w-6 sm:w-7'
+            }`}
           />
         )}
       </div>
@@ -108,7 +115,7 @@ function TestimonialCard({ testimonial, index, active, onSelect }) {
       </div>
 
       {/* Review content */}
-      <div className="relative mt-2 flex-1 w-full rounded-xl bg-[#F5F9E9] px-3 py-2.5">
+      <div className="relative mt-2 flex w-full flex-1 items-center rounded-xl bg-[#F5F9E9] px-3 py-2.5">
         <span className="absolute left-1.5 -top-1.5 text-xl font-black text-[#A8DE8D]">
           “
         </span>
@@ -139,14 +146,32 @@ function TestimonialsSection() {
   return (
     <section
       id="danh-gia"
-      className="relative isolate w-full overflow-hidden bg-transparent px-4 py-6 sm:px-6 sm:py-8 md:px-10 lg:px-[6%] lg:py-10"
+      className="relative isolate w-full overflow-x-clip bg-transparent px-4 py-6 sm:px-6 sm:py-8 md:px-10 lg:px-[6%] lg:py-10"
     >
       {/* Background decorations */}
-      <div className="pointer-events-none absolute -left-24 -top-24 -z-10 h-64 w-64 rounded-full bg-[#D9F6D2]/70 blur-3xl" />
+      <div
+        className="pointer-events-none absolute left-0 top-0 -z-10 h-72 w-72 -translate-x-1/4 rounded-full opacity-75"
+        style={{
+          background:
+            'radial-gradient(circle closest-side, #D9F6D2 0%, rgba(217, 246, 210, 0) 100%)',
+        }}
+      />
 
-      <div className="pointer-events-none absolute -right-24 top-20 -z-10 h-72 w-72 rounded-full bg-[#E8F8C8]/70 blur-3xl" />
+      <div
+        className="pointer-events-none absolute right-0 top-16 -z-10 h-80 w-80 translate-x-1/4 rounded-full opacity-75"
+        style={{
+          background:
+            'radial-gradient(circle closest-side, #E8F8C8 0%, rgba(232, 248, 200, 0) 100%)',
+        }}
+      />
 
-      <div className="pointer-events-none absolute -bottom-28 left-1/4 -z-10 h-64 w-96 rounded-full bg-[#E4F8D8]/70 blur-3xl" />
+      <div
+        className="pointer-events-none absolute bottom-0 left-1/4 -z-10 h-64 w-96 rounded-full opacity-75"
+        style={{
+          background:
+            'radial-gradient(ellipse closest-side, #E4F8D8 0%, rgba(228, 248, 216, 0) 100%)',
+        }}
+      />
 
       <div className="relative mx-auto w-full max-w-[1040px] px-2 sm:px-6">
         {/* Section heading */}
@@ -220,8 +245,8 @@ function TestimonialsSection() {
               key={testimonial.name}
               className={
                 index === activeIndex
-                  ? 'block'
-                  : 'hidden sm:block'
+                  ? 'block h-full'
+                  : 'hidden h-full sm:block'
               }
             >
               <ScrollReveal
