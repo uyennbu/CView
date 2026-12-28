@@ -552,19 +552,31 @@ def admin_growth_statistics(
     order_col = "new_job_posts_count" if company_sort_by == "job_posts" else "applications_count"
     top_company_rows = db.execute(
         text(f"""
+            WITH period_job_posts AS (
+                SELECT job_post_id, company_id
+                FROM job_posts
+                WHERE created_at BETWEEN :start_dt AND :end_dt
+            ),
+            job_post_counts AS (
+                SELECT company_id, COUNT(*) AS new_job_posts_count
+                FROM period_job_posts
+                GROUP BY company_id
+            ),
+            application_counts AS (
+                SELECT p.company_id, COUNT(*) AS applications_count
+                FROM period_job_posts p
+                JOIN job_applications ja ON ja.job_post_id = p.job_post_id
+                WHERE ja.applied_at BETWEEN :start_dt AND :end_dt
+                GROUP BY p.company_id
+            )
             SELECT
                 c.company_id,
                 c.name AS company_name,
-                COUNT(DISTINCT jp.job_post_id) AS new_job_posts_count,
-                COUNT(DISTINCT ja.application_id) AS applications_count
+                COALESCE(jpc.new_job_posts_count, 0) AS new_job_posts_count,
+                COALESCE(ac.applications_count, 0) AS applications_count
             FROM companies c
-            LEFT JOIN job_posts jp
-                ON jp.company_id = c.company_id
-               AND jp.created_at BETWEEN :start_dt AND :end_dt
-            LEFT JOIN job_applications ja
-                ON ja.job_post_id = jp.job_post_id
-               AND ja.applied_at BETWEEN :start_dt AND :end_dt
-            GROUP BY c.company_id, c.name
+            LEFT JOIN job_post_counts jpc ON jpc.company_id = c.company_id
+            LEFT JOIN application_counts ac ON ac.company_id = c.company_id
             ORDER BY {order_col} DESC
             LIMIT :limit
         """),
@@ -580,35 +592,56 @@ def admin_growth_statistics(
                     DATE_TRUNC('week', :end_dt AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE,
                     INTERVAL '1 week'
                 )::DATE AS week_start
+            ),
+            week_bounds AS (
+                SELECT MIN(week_start) AS first_week, MAX(week_start) AS last_week
+                FROM weeks
+            ),
+            weekly_accounts AS (
+                SELECT
+                    DATE_TRUNC('week', a.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE AS week_start,
+                    COUNT(DISTINCT a.account_id) FILTER (WHERE r.role_name = 'CANDIDATE') AS new_candidates,
+                    COUNT(DISTINCT a.account_id) FILTER (WHERE r.role_name = 'RECRUITER') AS new_recruiters
+                FROM accounts a
+                JOIN account_roles ar ON ar.account_id = a.account_id
+                JOIN roles r ON r.role_id = ar.role_id
+                CROSS JOIN week_bounds b
+                WHERE r.role_name IN ('CANDIDATE', 'RECRUITER')
+                  AND a.created_at >= (b.first_week::TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                  AND a.created_at < ((b.last_week + INTERVAL '1 week') AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                GROUP BY week_start
+            ),
+            weekly_resumes AS (
+                SELECT
+                    DATE_TRUNC('week', res.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE AS week_start,
+                    COUNT(*) AS resumes_uploaded
+                FROM resumes res
+                CROSS JOIN week_bounds b
+                WHERE res.created_at >= (b.first_week::TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                  AND res.created_at < ((b.last_week + INTERVAL '1 week') AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                GROUP BY week_start
+            ),
+            weekly_job_posts AS (
+                SELECT
+                    DATE_TRUNC('week', jp.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE AS week_start,
+                    COUNT(*) AS new_job_posts
+                FROM job_posts jp
+                CROSS JOIN week_bounds b
+                WHERE jp.created_at >= (b.first_week::TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                  AND jp.created_at < ((b.last_week + INTERVAL '1 week') AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                GROUP BY week_start
             )
             SELECT
                 w.week_start,
                 TO_CHAR(w.week_start, 'DD/MM') AS label,
-                (
-                    SELECT COUNT(DISTINCT a.account_id)
-                    FROM accounts a
-                    JOIN account_roles ar ON ar.account_id = a.account_id
-                    JOIN roles r ON r.role_id = ar.role_id
-                    WHERE r.role_name = 'CANDIDATE'
-                      AND DATE_TRUNC('week', a.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE = w.week_start
-                ) AS new_candidates,
-                (
-                    SELECT COUNT(DISTINCT a.account_id)
-                    FROM accounts a
-                    JOIN account_roles ar ON ar.account_id = a.account_id
-                    JOIN roles r ON r.role_id = ar.role_id
-                    WHERE r.role_name = 'RECRUITER'
-                      AND DATE_TRUNC('week', a.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE = w.week_start
-                ) AS new_recruiters,
-                (
-                    SELECT COUNT(*) FROM resumes res
-                    WHERE DATE_TRUNC('week', res.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE = w.week_start
-                ) AS resumes_uploaded,
-                (
-                    SELECT COUNT(*) FROM job_posts jp
-                    WHERE DATE_TRUNC('week', jp.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::DATE = w.week_start
-                ) AS new_job_posts
+                COALESCE(wa.new_candidates, 0) AS new_candidates,
+                COALESCE(wa.new_recruiters, 0) AS new_recruiters,
+                COALESCE(wr.resumes_uploaded, 0) AS resumes_uploaded,
+                COALESCE(wjp.new_job_posts, 0) AS new_job_posts
             FROM weeks w
+            LEFT JOIN weekly_accounts wa ON wa.week_start = w.week_start
+            LEFT JOIN weekly_resumes wr ON wr.week_start = w.week_start
+            LEFT JOIN weekly_job_posts wjp ON wjp.week_start = w.week_start
             ORDER BY w.week_start ASC
         """),
         {"start_dt": start_dt, "end_dt": end_dt},
