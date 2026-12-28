@@ -198,3 +198,50 @@ class OtherNotification(Base):
     )
 
 
+class ChatbotConversation(Base):
+    """Bảng chatbot_conversations: Lưu phiên hội thoại chatbot cho người dùng đăng nhập."""
+
+    __tablename__ = "chatbot_conversations"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("accounts.account_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    title: Mapped[str] = mapped_column(
+        String(150), nullable=False, default="Cuộc trò chuyện mới"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class ChatbotMessage(Base):
+    """Bảng chatbot_messages: Lưu từng tin nhắn hỏi/đáp trong phiên chatbot."""
+
+    __tablename__ = "chatbot_messages"
+
+    message_id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, autoincrement=True
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chatbot_conversations.conversation_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    sender: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    suggested_actions: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    suggested_jobs: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
