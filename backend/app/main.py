@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.middlewares import ActivityAndSystemErrorLoggingMiddleware
-from app.routers import auth, candidate, jobs, notifications, recruiter, resumes, statistics
+from app.routers import auth, candidate, chatbot, jobs, notifications, recruiter, resumes, statistics
 from app.services.matching_engine import get_matching_engine
 
 
@@ -60,6 +60,7 @@ app.include_router(jobs.router, prefix=settings.API_V1_PREFIX)
 app.include_router(resumes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
 app.include_router(statistics.router, prefix=settings.API_V1_PREFIX)
+app.include_router(chatbot.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/", tags=["Root"])
