@@ -3,15 +3,17 @@
 # Private IP: 172.16.2.4 | Azure Virtual Network (VNet)
 # =============================================================================
 
+# Lưu ý: File tham khảo tái lập VM 3 (PostgreSQL); không commit file .env thật.
+# Khi chạy file này: docker compose -f docker-compose.db.yml --env-file .env up -d
 services:
   postgres:
     container_name: cview-postgres-vm3
     image: postgres:15-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: cview_user
-      POSTGRES_PASSWORD: cview_password
-      POSTGRES_DB: cview_db
+      POSTGRES_USER: ${POSTGRES_USER:?Thiếu POSTGRES_USER trong .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Thiếu POSTGRES_DB trong .env}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
       # Lắng nghe trên 0.0.0.0:5432 để VM2 (172.16.1.4) kết nối qua mạng nội bộ Azure VNet
@@ -22,7 +24,7 @@ services:
       # Tự động nạp DDL khởi tạo 29 bảng schema khi container khởi chạy lần đầu
       - ./database/01_init_schema.sql:/docker-entrypoint-initdb.d/01_init_schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cview_user -d cview_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5

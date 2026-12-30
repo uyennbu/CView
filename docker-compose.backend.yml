@@ -3,6 +3,8 @@
 # Private IP: 172.16.1.4 | Azure Virtual Network (VNet)
 # =============================================================================
 
+# Lưu ý: File tham khảo tái lập kiến trúc VM 2; Azure VM hiện chạy docker run + backend/.env.
+# Khi chạy file này: docker compose -f docker-compose.backend.yml --env-file ./backend/.env up -d
 services:
   backend:
     container_name: cview-backend-vm2
@@ -20,21 +22,21 @@ services:
       API_V1_PREFIX: "/api/v1"
       
       # Kết nối trực tiếp vào Private IP thực tế của VM3 (Database) trong Azure VNet
-      POSTGRES_USER: cview_user
-      POSTGRES_PASSWORD: cview_password
-      POSTGRES_HOST: 172.16.2.4
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: cview_db
-      DATABASE_URL: "postgresql+psycopg2://cview_user:cview_password@172.16.2.4:5432/cview_db"
-      
+      POSTGRES_USER: ${POSTGRES_USER:?Thiếu POSTGRES_USER trong .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}
+      POSTGRES_HOST: ${POSTGRES_HOST:-172.16.2.4}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:?Thiếu POSTGRES_DB trong .env}
+      DATABASE_URL: ${DATABASE_URL:?Thiếu DATABASE_URL trong .env}
+
       # Bảo mật JWT
-      SECRET_KEY: "cview-production-super-secret-key-azure-vm2-change-in-prod"
+      SECRET_KEY: ${SECRET_KEY:?Thiếu SECRET_KEY trong .env}
       ALGORITHM: "HS256"
       ACCESS_TOKEN_EXPIRE_MINUTES: 60
       REFRESH_TOKEN_EXPIRE_DAYS: 7
       
       # CORS: Cho phép VM1 (Frontend: 172.16.0.4) và các domain được chỉ định
-      CORS_ORIGINS: "http://172.16.0.4,http://localhost"
+      CORS_ORIGINS: "${CORS_ORIGINS:-https://cview.app,https://www.cview.app}"
       
       # Thư mục lưu trữ CV PDF tải lên
       UPLOAD_DIR: "uploads/resumes"
