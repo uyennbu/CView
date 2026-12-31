@@ -3,13 +3,25 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
+const PASSWORD_RULE_MESSAGE =
+  'Mật khẩu phải có ít nhất 8 ký tự, gồm chữ in hoa, chữ in thường, số và ký tự đặc biệt.'
+
+function isStrongPassword(val) {
+  return (
+    val.length >= 8 &&
+    /[A-Z]/.test(val) &&
+    /[a-z]/.test(val) &&
+    /[0-9]/.test(val) &&
+    /[^A-Za-z0-9\s]/.test(val)
+  )
+}
+
 export default function RegisterPage() {
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
@@ -23,7 +35,7 @@ export default function RegisterPage() {
         .split('@')[0]
         .replace(/[^a-zA-Z0-9_]/g, '')
 
-      if (suggested.length >= 3) {
+      if (suggested.length >= 6) {
         setUsername(suggested)
       }
     }
@@ -32,12 +44,22 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    setSuccess('')
-    setLoading(true)
 
     const finalUsername =
       username.trim() ||
       email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')
+
+    if (finalUsername.length < 6) {
+      setError('Tên đăng nhập phải có ít nhất 6 ký tự.')
+      return
+    }
+
+    if (!isStrongPassword(password)) {
+      setError(PASSWORD_RULE_MESSAGE)
+      return
+    }
+
+    setLoading(true)
 
     try {
       await apiRequest('/auth/candidate/register', {
@@ -50,8 +72,9 @@ export default function RegisterPage() {
         }),
       })
 
-      alert('Đăng ký thành công!')
-      navigate('/login')
+      navigate('/login', {
+        state: { successMessage: 'Đăng ký tài khoản thành công!' },
+      })
     } catch (err) {
       setError(
         err.message ||
@@ -77,10 +100,6 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-extrabold leading-tight text-[#1E5631] sm:text-3xl">
             Đăng ký Ứng viên
           </h1>
-
-          <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-gray-600 sm:max-w-none">
-            Tạo tài khoản để bắt đầu chấm điểm CV và nhận gợi ý việc làm
-          </p>
         </div>
 
         {/* Thông báo lỗi */}
@@ -90,16 +109,6 @@ export default function RegisterPage() {
             className="mb-5 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700"
           >
             {error}
-          </div>
-        )}
-
-        {/* Thông báo thành công */}
-        {success && (
-          <div
-            role="status"
-            className="mb-5 break-words rounded-xl border border-green-200 bg-green-50 p-3 text-sm leading-relaxed text-green-700"
-          >
-            {success}
           </div>
         )}
 
@@ -147,7 +156,7 @@ export default function RegisterPage() {
             <label htmlFor="username" className={labelClass}>
               Tên đăng nhập{' '}
               <span className="text-xs font-normal text-gray-400">
-                (từ 3 ký tự)
+                (từ 6 ký tự)
               </span>
             </label>
 
@@ -155,7 +164,7 @@ export default function RegisterPage() {
               id="username"
               type="text"
               required
-              minLength={3}
+              minLength={6}
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -169,7 +178,7 @@ export default function RegisterPage() {
             <label htmlFor="password" className={labelClass}>
               Mật khẩu{' '}
               <span className="text-xs font-normal text-gray-400">
-                (tối thiểu 6 ký tự)
+                (tối thiểu 8 ký tự)
               </span>
             </label>
 
@@ -177,13 +186,17 @@ export default function RegisterPage() {
               id="password"
               type="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               className={inputClass}
             />
+
+            <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+              Yêu cầu mật khẩu: tối thiểu 8 ký tự, bao gồm chữ in hoa (A–Z), chữ in thường (a–z), chữ số (0–9) và ký tự đặc biệt (VD: @, #, $, !).
+            </p>
           </div>
 
           {/* Nút đăng ký */}
