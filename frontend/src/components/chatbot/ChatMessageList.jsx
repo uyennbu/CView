@@ -2,6 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ChatQuickReplies from './ChatQuickReplies'
 
+function formatChatContent(text) {
+  if (!text) return ''
+  return text
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/(^|[^\w*])\*([^*\n]+)\*(?!\w)/g, '$1$2')
+    .replace(/`/g, '')
+    .trim()
+}
+
 function formatTime(isoString) {
   if (!isoString) return ''
   const date = new Date(isoString)
@@ -151,7 +163,21 @@ export default function ChatMessageList({
                         : 'rounded-2xl rounded-bl-sm border border-[#1E5631]/15 bg-white text-[#1A241E] shadow-sm'
                     }`}
                   >
-                    {msg.content}
+                    {isUser ? msg.content : formatChatContent(msg.content)}
+                  </div>
+                )}
+
+                {Array.isArray(msg.actions) && msg.actions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {msg.actions.map((action) => (
+                      <Link
+                        key={`${action.path}-${action.label}`}
+                        to={action.path}
+                        className="inline-flex items-center rounded-full border border-[#1E5631]/25 bg-[#E6FADD] px-3 py-1 text-[11px] font-semibold text-[#1E5631] transition hover:bg-[#d5f5c6]"
+                      >
+                        {action.label} →
+                      </Link>
+                    ))}
                   </div>
                 )}
 
