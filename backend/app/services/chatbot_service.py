@@ -253,6 +253,17 @@ def _load_user_context(db: Session, account_id: Optional[uuid.UUID]) -> dict[str
     return ctx
 
 
+def _clean_plain_text(text: str) -> str:
+    """Loại bỏ ký tự Markdown (#, **, *, `) để hiển thị văn bản thuần gọn đẹp."""
+    cleaned = re.sub(r"^\s*#{1,6}\s+", "", text, flags=re.MULTILINE)
+    cleaned = re.sub(r"^\s*[-*]\s+", "• ", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"\*\*(.+?)\*\*", r"\1", cleaned)
+    cleaned = re.sub(r"__(.+?)__", r"\1", cleaned)
+    cleaned = re.sub(r"(?<!\w)\*([^*\n]+)\*(?!\w)", r"\1", cleaned)
+    cleaned = cleaned.replace("`", "")
+    return cleaned.strip()
+
+
 def _build_fallback_reply(
     message: str,
     intent: str,
@@ -273,10 +284,10 @@ def _build_fallback_reply(
     if intent == "NAVIGATION":
         return (
             f"{greeting}Bạn có thể truy cập nhanh các mục chính trên CView như sau:\n"
-            "• Phân tích CV: Vào mục **Phân tích CV** trên thanh điều hướng (`/cv-analysis`), tải lên file `.pdf` (tối đa 10MB) và bấm phân tích.\n"
-            "• Tìm việc làm: Vào mục **Việc làm** (`/jobs`) để lọc theo từ khóa, địa điểm, lĩnh vực, hình thức và mức lương.\n"
-            "• Hồ sơ & Lịch sử: Đăng nhập và bấm vào biểu tượng tài khoản để xem lịch sử phân tích CV hoặc việc làm đã lưu (`/candidate/account`).\n"
-            "• Nhà tuyển dụng: Truy cập cổng Tuyển dụng (`/recruiter/login`) để đăng bài và theo dõi lượt tiếp cận."
+            "• Phân tích CV: Vào mục Phân tích CV trên thanh điều hướng (/cv-analysis), tải lên file .pdf (tối đa 10MB) và bấm phân tích.\n"
+            "• Tìm việc làm: Vào mục Việc làm (/jobs) để lọc theo từ khóa, địa điểm, lĩnh vực, hình thức và mức lương.\n"
+            "• Hồ sơ & Lịch sử: Đăng nhập và bấm vào biểu tượng tài khoản để xem lịch sử phân tích CV hoặc việc làm đã lưu (/candidate/account).\n"
+            "• Nhà tuyển dụng: Truy cập cổng Tuyển dụng (/recruiter/login) để đăng bài và theo dõi lượt tiếp cận."
         )
 
     if intent == "CV_ADVICE":
@@ -296,11 +307,11 @@ def _build_fallback_reply(
             return (
                 f"{greeting}Dựa trên CV gần nhất của bạn ({user_context.get('latest_resume_title', 'CV đã tải lên')}), "
                 f"hệ thống ghi nhận các kỹ năng: {skills_str}.{missing_text} "
-                "Bạn nên bổ sung số liệu định lượng (KPI, kết quả dự án) và đối chiếu lại ở mục **Phân tích CV** (`/cv-analysis`)."
+                "Bạn nên bổ sung số liệu định lượng (KPI, kết quả dự án) và đối chiếu lại ở mục Phân tích CV (/cv-analysis)."
             )
         return (
             f"{greeting}Để cải thiện CV hiệu quả trên CView:\n"
-            "1. Vào mục **Phân tích CV** (`/cv-analysis`) và tải lên file CV định dạng `.pdf`.\n"
+            "1. Vào mục Phân tích CV (/cv-analysis) và tải lên file CV định dạng .pdf.\n"
             "2. Xem phần điểm mạnh, điểm yếu và danh sách kỹ năng còn thiếu so với từng công việc.\n"
             "3. Đăng nhập tài khoản Ứng viên để lưu lịch sử các lần phân tích và theo dõi tiến độ cải thiện CV."
         )
@@ -319,15 +330,15 @@ def _build_fallback_reply(
             return (
                 f"{greeting}Hiện trên CView có các việc làm phù hợp{personal_note}:\n"
                 f"{job_lines}\n"
-                "Bạn có thể nhấn vào từng công việc bên dưới hoặc vào trang **Việc làm** (`/jobs`) để lọc chi tiết và ứng tuyển."
+                "Bạn có thể nhấn vào từng công việc bên dưới hoặc vào trang Việc làm (/jobs) để lọc chi tiết và ứng tuyển."
             )
         return (
-            f"{greeting}Bạn có thể vào mục **Việc làm** (`/jobs`) để tìm kiếm theo từ khóa, thành phố, lĩnh vực và mức lương mong muốn."
+            f"{greeting}Bạn có thể vào mục Việc làm (/jobs) để tìm kiếm theo từ khóa, thành phố, lĩnh vực và mức lương mong muốn."
         )
 
     return (
         f"{greeting}Tôi là trợ lý AI của CView. Tôi có thể giúp bạn:\n"
-        "• Hướng dẫn sử dụng các mục trên trang web (Phân tích CV `/cv-analysis`, Tìm việc `/jobs`, Tài khoản).\n"
+        "• Hướng dẫn sử dụng các mục trên trang web (Phân tích CV /cv-analysis, Tìm việc /jobs, Tài khoản).\n"
         "• Giới thiệu các tính năng của CView.\n"
         "• Gợi ý việc làm phù hợp và tư vấn cải thiện CV.\n"
         + (
@@ -371,6 +382,7 @@ def _generate_reply_with_llm(
         f"Việc làm phù hợp đang mở trên hệ thống: {jobs_context}\n\n"
         "Quy tắc trả lời:\n"
         "- Trả lời bằng tiếng Việt rõ ràng, thân thiện, súc tích (tối đa ~180 từ).\n"
+        "- Chỉ dùng văn bản thuần (plain text), TUYỆT ĐỐI KHÔNG dùng ký tự Markdown như #, **, *, __ hoặc dấu backtick (`); dùng dấu • hoặc 1., 2., 3. khi liệt kê.\n"
         "- Nếu người dùng đã đăng nhập và có kỹ năng/CV/kết quả phân tích, hãy cá nhân hóa lời khuyên hoặc gợi ý việc làm dựa trên hồ sơ đó.\n"
         "- Nếu người dùng chưa đăng nhập, vẫn trả lời đầy đủ và có thể gợi ý nhẹ việc đăng nhập nếu muốn lưu lịch sử & cá nhân hóa.\n"
         "- Chỉ nêu các đường dẫn và tin tuyển dụng có thật ở trên, không bịa đặt."
@@ -390,7 +402,7 @@ def _generate_reply_with_llm(
             max_tokens=500,
             timeout=20.0,
         )
-        content = (resp.choices[0].message.content or "").strip()
+        content = _clean_plain_text(resp.choices[0].message.content or "")
         if content:
             return content
     except Exception as exc:
