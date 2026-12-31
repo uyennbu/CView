@@ -119,7 +119,13 @@ function InsightList({ items, type }) {
   )
 }
 
-export default function JobMatchCard({ job, analysisId }) {
+export default function JobMatchCard({
+  job,
+  analysisId,
+  isSaved = false,
+  isSaving = false,
+  onToggleSave,
+}) {
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
   const [loadingExplain, setLoadingExplain] = useState(false)
   const [explainError, setExplainError] = useState('')
@@ -171,7 +177,7 @@ export default function JobMatchCard({ job, analysisId }) {
       {/* Tên công việc và điểm matching */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="break-words text-sm font-extrabold leading-snug text-[#1A241E] sm:text-base">
+          <h3 className="break-words text-base font-extrabold leading-snug text-[#1A241E] sm:text-lg">
             #{job.rank || 1}. {job.title || 'Chưa cập nhật tên công việc'}
           </h3>
 
@@ -231,7 +237,7 @@ export default function JobMatchCard({ job, analysisId }) {
               {matchedList.map((label, index) => (
                 <span
                   key={getItemKey(label, index, 'matched')}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusStyle.match}`}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${statusStyle.match}`}
                 >
                   ✓ {label}
                 </span>
@@ -239,7 +245,7 @@ export default function JobMatchCard({ job, analysisId }) {
               {missingList.map((label, index) => (
                 <span
                   key={getItemKey(label, index, 'missing')}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusStyle.missing}`}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${statusStyle.missing}`}
                 >
                   × {label}
                 </span>
@@ -262,23 +268,41 @@ export default function JobMatchCard({ job, analysisId }) {
             : 'Xem giải thích chi tiết'}
         </button>
 
-        {job?.jobId || job?.id ? (
-          <Link
-            to={`/jobs?jobId=${encodeURIComponent(job.jobId || job.id)}`}
-            style={{ color: '#FFFFFF' }}
-            className="inline-flex min-h-9 items-center justify-center rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold !text-white transition hover:bg-[#174426]"
-          >
-            Xem chi tiết công việc →
-          </Link>
-        ) : (
-          <button
-            type="button"
-            disabled
-            className="inline-flex min-h-9 items-center justify-center rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white opacity-50"
-          >
-            Xem chi tiết công việc
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {(job?.jobId || job?.id) && typeof onToggleSave === 'function' && (
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={onToggleSave}
+              aria-pressed={isSaved}
+              className={`inline-flex min-h-9 items-center justify-center rounded-full border px-4 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                isSaved
+                  ? 'border-[#1E5631] bg-[#E6FADD] text-[#1E5631]'
+                  : 'border-[#1E5631]/25 bg-white text-[#1E5631] hover:bg-[#F2FAEF]'
+              }`}
+            >
+              {isSaving ? 'Đang xử lý...' : isSaved ? 'Đã lưu' : 'Lưu việc làm'}
+            </button>
+          )}
+
+          {job?.jobId || job?.id ? (
+            <Link
+              to={`/jobs?jobId=${encodeURIComponent(job.jobId || job.id)}`}
+              style={{ color: '#FFFFFF' }}
+              className="inline-flex min-h-9 items-center justify-center rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold !text-white transition hover:bg-[#174426]"
+            >
+              Xem chi tiết công việc →
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="inline-flex min-h-9 items-center justify-center rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white opacity-50"
+            >
+              Xem chi tiết công việc
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Khu vực giải thích chi tiết */}
