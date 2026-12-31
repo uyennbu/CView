@@ -2,6 +2,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../services/api'
+import {
+  CITY_OPTIONS,
+  EMPLOYMENT_OPTIONS,
+  WORKPLACE_OPTIONS,
+} from '../constants/cvFilters'
 
 function splitLines(text) {
   if (typeof text === 'string') {
@@ -273,12 +278,11 @@ export default function JobsPage() {
             onChange={(e) => updateFilter('city', e.target.value)}
           >
             <option value="">Tất cả địa điểm</option>
-            <option value="Hà Nội">Hà Nội</option>
-            <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-            <option value="Đà Nẵng">Đà Nẵng</option>
-            <option value="Cần Thơ">Cần Thơ</option>
-            <option value="Hải Phòng">Hải Phòng</option>
-            <option value="Bình Dương">Bình Dương</option>
+            {CITY_OPTIONS.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
           </select>
 
           {/* Lĩnh vực */}
@@ -306,11 +310,11 @@ export default function JobsPage() {
             onChange={(e) => updateFilter('employmentType', e.target.value)}
           >
             <option value="">Loại hình công việc</option>
-            <option value="FULL_TIME">Toàn thời gian (FULL_TIME)</option>
-            <option value="PART_TIME">Bán thời gian (PART_TIME)</option>
-            <option value="INTERNSHIP">Thực tập (INTERNSHIP)</option>
-            <option value="CONTRACT">Hợp đồng (CONTRACT)</option>
-            <option value="FREELANCE">Freelance</option>
+            {EMPLOYMENT_OPTIONS.filter((opt) => opt.value).map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
 
           {/* Hình thức làm việc */}
@@ -320,9 +324,11 @@ export default function JobsPage() {
             onChange={(e) => updateFilter('workMode', e.target.value)}
           >
             <option value="">Hình thức làm việc</option>
-            <option value="ON_SITE">Tại văn phòng (ON_SITE)</option>
-            <option value="REMOTE">Từ xa (REMOTE)</option>
-            <option value="HYBRID">Linh hoạt (HYBRID)</option>
+            {WORKPLACE_OPTIONS.filter((opt) => opt.value).map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
 
           {/* Mức lương */}
@@ -378,7 +384,7 @@ export default function JobsPage() {
             }
             className={quickChip(filters.workMode === 'REMOTE')}
           >
-            Remote
+            Từ xa
           </button>
 
           <button
