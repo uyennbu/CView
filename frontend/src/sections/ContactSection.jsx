@@ -80,7 +80,7 @@ function ContactSection() {
   return (
     <section
       id="lien-he"
-      className="relative isolate w-full overflow-hidden bg-transparent px-4 py-12 sm:px-6 sm:py-16 md:px-10 lg:px-[6%] lg:py-20"
+      className="relative isolate mt-10 w-full overflow-hidden bg-transparent px-4 py-12 sm:mt-16 sm:px-6 sm:py-16 md:px-10 lg:mt-24 lg:px-[6%] lg:py-20"
     >
       {/* Decorative background */}
       <div

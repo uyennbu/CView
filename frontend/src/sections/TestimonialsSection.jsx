@@ -29,8 +29,10 @@ const testimonials = [
     quote:
       'CView đã giúp mình tìm được công việc đầu tiên!',
     frame: testimonialFrameMascot,
+    avatarBoxClass: 'left-[14%] right-[10%] top-[15%] bottom-[15%]',
     avatarClass: 'object-[68%_15%]',
-    frameClass: 'left-0 top-[-11%] h-[106%] w-[106%] max-w-none',
+    frameClass: 'left-[-2%] top-[-14%] max-w-none',
+    frameStyle: { width: '108%', height: '108%' },
     sparkleClass: '-right-2 -top-4 w-6 sm:w-7',
   },
   {
@@ -64,20 +66,26 @@ function TestimonialCard({ testimonial, index, active, onSelect }) {
     >
       {/* Avatar and decorative frame */}
       <div className="relative mb-2.5 aspect-square w-[108px] max-w-full shrink-0 sm:w-[118px] lg:w-[125px]">
-        <img
-          src={testimonial.avatar}
-          alt={`Ảnh đại diện ${testimonial.name}`}
-          className={`absolute inset-[13%] h-[74%] w-[74%] rounded-[14px] object-cover ${
-            testimonial.avatarClass || 'object-center'
+        <div
+          className={`absolute overflow-hidden rounded-[14px] ${
+            testimonial.avatarBoxClass || 'inset-[13%]'
           }`}
-        />
+        >
+          <img
+            src={testimonial.avatar}
+            alt={`Ảnh đại diện ${testimonial.name}`}
+            style={{ width: '100%', height: '100%' }}
+            className={`object-cover ${testimonial.avatarClass || 'object-center'}`}
+          />
+        </div>
 
         <img
           src={testimonial.frame}
           alt=""
           aria-hidden="true"
+          style={testimonial.frameStyle || { width: '100%', height: '100%' }}
           className={`pointer-events-none absolute object-contain ${
-            testimonial.frameClass || 'inset-0 h-full w-full'
+            testimonial.frameClass || 'inset-0'
           }`}
         />
 
@@ -146,7 +154,7 @@ function TestimonialsSection() {
   return (
     <section
       id="danh-gia"
-      className="relative isolate w-full overflow-x-clip bg-transparent px-4 py-6 sm:px-6 sm:py-8 md:px-10 lg:px-[6%] lg:py-10"
+      className="relative isolate mt-10 w-full overflow-x-clip bg-transparent px-4 py-8 sm:mt-16 sm:px-6 sm:py-10 md:px-10 lg:mt-24 lg:px-[6%] lg:py-12"
     >
       {/* Background decorations */}
       <div
