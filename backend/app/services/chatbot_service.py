@@ -1,6 +1,7 @@
 """Service layer for CView AI Chatbot (anonymous & personalized authenticated Q&A)."""
 
 from datetime import datetime, timezone
+import json
 import logging
 import re
 from typing import Any, Optional
@@ -73,11 +74,45 @@ def _detect_intent(message: str) -> str:
         return "NAVIGATION"
     if any(k in q for k in ("giới thiệu", "cview là gì", "trang web này", "hệ thống gì", "tính năng gì", "hoạt động như thế nào")):
         return "ABOUT"
-    if any(k in q for k in ("tìm việc", "việc làm", "job", "tuyển dụng", "lương", "vị trí", "gợi ý việc", "python", "react", "java", "backend", "frontend", "data", "marketing")):
+    if any(k in q for k in (
+        "tìm việc", "việc làm", "job", "tuyển dụng", "lương", "vị trí", "gợi ý việc",
+        "công việc nào", "công việc đang", "việc nào", "đang còn hạn", "đang mở",
+        "python", "react", "java", "backend", "frontend", "data", "marketing",
+    )):
         return "JOB_SEARCH"
-    if any(k in q for k in ("cv", "hồ sơ", "kỹ năng", "kinh nghiệm", "cải thiện", "phân tích")):
+    if any(k in q for k in ("cv", "hồ sơ", "kỹ năng", "kinh nghiệm", "cải thiện", "phân tích", "ats")):
         return "CV_ADVICE"
     return "GENERAL"
+
+
+def _wants_job_list(message: str, intent: str) -> bool:
+    """Chỉ truy vấn và trả về danh sách việc làm khi người dùng thực sự yêu cầu tìm/gợi ý việc."""
+    if intent != "JOB_SEARCH":
+        return False
+    q = message.lower()
+    explicit_phrases = (
+        "tìm việc",
+        "gợi ý việc",
+        "gợi ý top",
+        "gợi ý công việc",
+        "việc làm phù hợp",
+        "việc làm phổ biến",
+        "top việc làm",
+        "danh sách việc",
+        "list việc",
+        "các việc làm",
+        "công việc phù hợp",
+        "công việc nào",
+        "công việc đang",
+        "việc nào",
+        "tin tuyển dụng",
+        "đang còn hạn",
+        "đang mở",
+        "tìm job",
+        "gợi ý job",
+        "tìm công việc",
+    )
+    return any(phrase in q for phrase in explicit_phrases)
 
 
 def _collect_suggested_actions(message: str, intent: str) -> list[ChatbotSuggestedAction]:
@@ -104,6 +139,129 @@ def _collect_suggested_actions(message: str, intent: str) -> list[ChatbotSuggest
 def _extract_search_tokens(message: str) -> list[str]:
     tokens = re.findall(r"[a-zA-Z0-9À-ỹ+#.]{2,}", message.lower())
     return [t for t in tokens if t not in _STOPWORDS_VI][:6]
+
+
+_CHATBOT_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "search_jobs",
+            "description": (
+                "Tìm kiếm danh sách việc làm đã kiểm duyệt và còn hạn trên hệ thống CView. "
+                "CHỈ gọi tool này khi người dùng yêu cầu tìm việc, gợi ý việc làm, hỏi có công việc nào đang mở/còn hạn, "
+                "hoặc hỏi danh sách việc làm phổ biến. KHÔNG gọi khi người dùng chỉ hỏi về chuẩn ATS, cách viết CV, hay hướng dẫn sử dụng web."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "keyword": {
+                        "type": "string",
+                        "description": (
+                            "Từ khóa vị trí, kỹ năng hoặc lĩnh vực người dùng muốn tìm (ví dụ: 'Data Scientist', 'Python', 'Backend'). "
+                            "Để chuỗi rỗng nếu người dùng hỏi chung như 'top việc làm phổ biến' hoặc 'gợi ý việc làm phù hợp'."
+                        ),
+                    },
+                    "city": {
+                        "type": "string",
+                        "description": "Tên thành phố nếu người dùng có đề cập (ví dụ: 'Hà Nội', 'Hồ Chí Minh', 'Đà Nẵng').",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Số lượng việc làm tối đa cần trả về (mặc định 4, tối đa 6).",
+                    },
+                },
+            },
+        },
+    }
+]
+
+
+def _execute_search_jobs_tool(
+    db: Session,
+    user_context: dict[str, Any],
+    keyword: Optional[str] = None,
+    city: Optional[str] = None,
+    limit: int = 4,
+) -> list[ChatbotSuggestedJob]:
+    """Thực thi tìm kiếm việc làm APPROVED & còn hạn cho LLM tool call."""
+    safe_limit = max(1, min(int(limit or 4), 6))
+    now_utc = datetime.now(timezone.utc)
+    base_query = (
+        select(JobPost)
+        .options(joinedload(JobPost.company), joinedload(JobPost.address))
+        .where(
+            JobPost.approval_status == "APPROVED",
+            or_(JobPost.deadline.is_(None), JobPost.deadline > now_utc),
+        )
+    )
+
+    clean_city = (city or "").strip()
+    for prefix in ("tp. ", "tp.", "thành phố "):
+        if clean_city.lower().startswith(prefix):
+            clean_city = clean_city[len(prefix):].strip()
+            break
+    if clean_city:
+        base_query = base_query.join(Address, JobPost.address_id == Address.address_id).where(
+            Address.city.ilike(f"%{clean_city}%")
+        )
+
+    clean_kw = (keyword or "").strip()
+    candidate_skills: list[str] = user_context.get("skills", [])
+    posts: list[JobPost] = []
+
+    if clean_kw:
+        tokens = _extract_search_tokens(clean_kw) or [clean_kw.lower()]
+        conds = []
+        for term in tokens[:4]:
+            like_val = f"%{term}%"
+            conds.append(JobPost.title.ilike(like_val))
+            conds.append(JobPost.position.ilike(like_val))
+            conds.append(JobPost.requirements.ilike(like_val))
+            conds.append(JobPost.job_description.ilike(like_val))
+        posts = list(
+            db.scalars(
+                base_query.where(or_(*conds))
+                .order_by(JobPost.created_at.desc())
+                .limit(safe_limit)
+            )
+            .unique()
+            .all()
+        )
+    elif candidate_skills:
+        conds = []
+        for skill in candidate_skills[:3]:
+            like_val = f"%{skill.lower()}%"
+            conds.append(JobPost.title.ilike(like_val))
+            conds.append(JobPost.position.ilike(like_val))
+            conds.append(JobPost.requirements.ilike(like_val))
+        posts = list(
+            db.scalars(
+                base_query.where(or_(*conds))
+                .order_by(JobPost.created_at.desc())
+                .limit(safe_limit)
+            )
+            .unique()
+            .all()
+        )
+
+    if not posts and not clean_kw and not clean_city:
+        posts = list(
+            db.scalars(base_query.order_by(JobPost.created_at.desc()).limit(safe_limit))
+            .unique()
+            .all()
+        )
+
+    return [
+        ChatbotSuggestedJob(
+            job_post_id=jp.job_post_id,
+            title=jp.title,
+            company_name=jp.company.name if jp.company else "Doanh nghiệp CView",
+            city=jp.address.city if jp.address else None,
+            workplace_type=jp.workplace_type,
+            salary_text=_format_salary_text(jp),
+        )
+        for jp in posts
+    ]
 
 
 def _search_relevant_jobs(
@@ -224,7 +382,10 @@ def _load_user_context(db: Session, account_id: Optional[uuid.UUID]) -> dict[str
                 .order_by(CVAnalysis.created_at.desc())
             )
             if latest_analysis:
-                ctx["latest_analysis_summary"] = latest_analysis.ai_summary
+                ctx["latest_analysis_summary"] = (
+                    f"Đã phân tích {latest_analysis.total_jobs_scanned} việc làm, "
+                    f"tìm thấy {latest_analysis.matched_jobs_count} việc phù hợp."
+                )
                 top_matches = list(
                     db.scalars(
                         select(MatchedResult)
@@ -284,10 +445,10 @@ def _build_fallback_reply(
     if intent == "NAVIGATION":
         return (
             f"{greeting}Bạn có thể truy cập nhanh các mục chính trên CView như sau:\n"
-            "• Phân tích CV: Vào mục Phân tích CV trên thanh điều hướng (/cv-analysis), tải lên file .pdf (tối đa 10MB) và bấm phân tích.\n"
-            "• Tìm việc làm: Vào mục Việc làm (/jobs) để lọc theo từ khóa, địa điểm, lĩnh vực, hình thức và mức lương.\n"
-            "• Hồ sơ & Lịch sử: Đăng nhập và bấm vào biểu tượng tài khoản để xem lịch sử phân tích CV hoặc việc làm đã lưu (/candidate/account).\n"
-            "• Nhà tuyển dụng: Truy cập cổng Tuyển dụng (/recruiter/login) để đăng bài và theo dõi lượt tiếp cận."
+            "• Phân tích CV: Vào mục Phân tích CV trên thanh điều hướng, tải lên tệp PDF (tối đa 10MB) và bấm phân tích.\n"
+            "• Tìm việc làm: Vào mục Việc làm để lọc theo từ khóa, địa điểm, lĩnh vực, hình thức và mức lương.\n"
+            "• Hồ sơ & Lịch sử: Đăng nhập và bấm vào biểu tượng tài khoản để xem lịch sử phân tích CV hoặc việc làm đã lưu.\n"
+            "• Nhà tuyển dụng: Truy cập mục Tuyển dụng để đăng tin và theo dõi lượt tiếp cận."
         )
 
     if intent == "CV_ADVICE":
@@ -307,11 +468,11 @@ def _build_fallback_reply(
             return (
                 f"{greeting}Dựa trên CV gần nhất của bạn ({user_context.get('latest_resume_title', 'CV đã tải lên')}), "
                 f"hệ thống ghi nhận các kỹ năng: {skills_str}.{missing_text} "
-                "Bạn nên bổ sung số liệu định lượng (KPI, kết quả dự án) và đối chiếu lại ở mục Phân tích CV (/cv-analysis)."
+                "Bạn nên bổ sung số liệu định lượng (KPI, kết quả dự án) và đối chiếu lại ở mục Phân tích CV."
             )
         return (
             f"{greeting}Để cải thiện CV hiệu quả trên CView:\n"
-            "1. Vào mục Phân tích CV (/cv-analysis) và tải lên file CV định dạng .pdf.\n"
+            "1. Vào mục Phân tích CV và tải lên tệp CV định dạng PDF.\n"
             "2. Xem phần điểm mạnh, điểm yếu và danh sách kỹ năng còn thiếu so với từng công việc.\n"
             "3. Đăng nhập tài khoản Ứng viên để lưu lịch sử các lần phân tích và theo dõi tiến độ cải thiện CV."
         )
@@ -323,22 +484,22 @@ def _build_fallback_reply(
                 for j in suggested_jobs[:3]
             )
             personal_note = (
-                f" (gợi ý ưu tiên theo hồ sơ của bạn)"
+                " (gợi ý ưu tiên theo hồ sơ của bạn)"
                 if user_context.get("personalized") and user_context.get("skills")
                 else ""
             )
             return (
                 f"{greeting}Hiện trên CView có các việc làm phù hợp{personal_note}:\n"
                 f"{job_lines}\n"
-                "Bạn có thể nhấn vào từng công việc bên dưới hoặc vào trang Việc làm (/jobs) để lọc chi tiết và ứng tuyển."
+                "Bạn có thể nhấn vào từng công việc bên dưới hoặc vào mục Việc làm để lọc chi tiết và ứng tuyển."
             )
         return (
-            f"{greeting}Bạn có thể vào mục Việc làm (/jobs) để tìm kiếm theo từ khóa, thành phố, lĩnh vực và mức lương mong muốn."
+            f"{greeting}Bạn có thể vào mục Việc làm để tìm kiếm theo từ khóa, thành phố, lĩnh vực và mức lương mong muốn."
         )
 
     return (
         f"{greeting}Tôi là trợ lý AI của CView. Tôi có thể giúp bạn:\n"
-        "• Hướng dẫn sử dụng các mục trên trang web (Phân tích CV /cv-analysis, Tìm việc /jobs, Tài khoản).\n"
+        "• Hướng dẫn sử dụng các mục trên trang web (Phân tích CV, Việc làm, Tài khoản cá nhân).\n"
         "• Giới thiệu các tính năng của CView.\n"
         "• Gợi ý việc làm phù hợp và tư vấn cải thiện CV.\n"
         + (
@@ -350,45 +511,44 @@ def _build_fallback_reply(
 
 
 def _generate_reply_with_llm(
+    db: Session,
     message: str,
     intent: str,
     user_context: dict[str, Any],
-    suggested_jobs: list[ChatbotSuggestedJob],
     history_turns: list[dict[str, str]],
-) -> str:
+) -> tuple[str, list[ChatbotSuggestedJob]]:
+    def _fallback() -> tuple[str, list[ChatbotSuggestedJob]]:
+        fb_jobs = (
+            _search_relevant_jobs(db, message, user_context, limit=4)
+            if _wants_job_list(message, intent)
+            else []
+        )
+        return _build_fallback_reply(message, intent, user_context, fb_jobs), fb_jobs
+
     client = get_llm_client()
     if client is None:
-        return _build_fallback_reply(message, intent, user_context, suggested_jobs)
+        return _fallback()
 
-    jobs_context = [
-        {
-            "title": j.title,
-            "company": j.company_name,
-            "city": j.city or "Toàn quốc",
-            "workplace_type": j.workplace_type,
-            "salary": j.salary_text,
-        }
-        for j in suggested_jobs
-    ]
     system_prompt = (
         "Bạn là CView Assistant — trợ lý AI chính thức của website tuyển dụng & phân tích CV thông minh CView.\n"
-        "Kiến trúc & Đường dẫn website:\n"
-        "- Trang chủ (`/`): Giới thiệu tổng quan CView (Skill Knowledge Graph + GBDT + LLM).\n"
-        "- Phân tích CV (`/cv-analysis`): Tải lên CV PDF (<=10MB), chấm điểm phù hợp, chỉ ra điểm mạnh/yếu/kỹ năng còn thiếu và giải thích từng job.\n"
-        "- Tìm việc (`/jobs`): Tìm kiếm & lọc tin tuyển dụng đã kiểm duyệt theo từ khóa, địa điểm, lĩnh vực, hình thức, mức lương.\n"
-        "- Tài khoản ứng viên (`/candidate/account`): Cập nhật hồ sơ, xem lịch sử phân tích CV & việc làm đã lưu.\n"
-        "- Đăng nhập / Đăng ký ứng viên (`/login`, `/register`); Cổng Nhà tuyển dụng (`/recruiter/login`, `/recruiter/register`, `/recruiter/dashboard`, `/recruiter/post-job`).\n\n"
-        f"Ngữ cảnh người dùng hiện tại: {user_context}\n"
-        f"Việc làm phù hợp đang mở trên hệ thống: {jobs_context}\n\n"
+        "Các chức năng chính trên website:\n"
+        "- Trang chủ: Giới thiệu tổng quan CView (Skill Knowledge Graph + GBDT + LLM).\n"
+        "- Mục Phân tích CV: Tải lên CV PDF (tối đa 10MB), chọn bộ lọc ưu tiên, chấm điểm phù hợp, chỉ ra điểm mạnh/yếu/kỹ năng còn thiếu và giải thích từng việc làm.\n"
+        "- Mục Việc làm: Tìm kiếm & lọc tin tuyển dụng đã kiểm duyệt theo từ khóa, địa điểm, lĩnh vực, hình thức, loại hình và mức lương.\n"
+        "- Trang Tài khoản cá nhân: Cập nhật hồ sơ, xem lịch sử phân tích CV & việc làm đã lưu.\n"
+        "- Trang Đăng nhập / Đăng ký Ứng viên và Cổng Tuyển dụng (dành cho Nhà tuyển dụng đăng tin & quản lý ứng tuyển).\n\n"
+        f"Ngữ cảnh người dùng hiện tại: {user_context}\n\n"
         "Quy tắc trả lời:\n"
         "- Trả lời bằng tiếng Việt rõ ràng, thân thiện, súc tích (tối đa ~180 từ).\n"
         "- Chỉ dùng văn bản thuần (plain text), TUYỆT ĐỐI KHÔNG dùng ký tự Markdown như #, **, *, __ hoặc dấu backtick (`); dùng dấu • hoặc 1., 2., 3. khi liệt kê.\n"
-        "- Nếu người dùng đã đăng nhập và có kỹ năng/CV/kết quả phân tích, hãy cá nhân hóa lời khuyên hoặc gợi ý việc làm dựa trên hồ sơ đó.\n"
-        "- Nếu người dùng chưa đăng nhập, vẫn trả lời đầy đủ và có thể gợi ý nhẹ việc đăng nhập nếu muốn lưu lịch sử & cá nhân hóa.\n"
-        "- Chỉ nêu các đường dẫn và tin tuyển dụng có thật ở trên, không bịa đặt."
+        "- TUYỆT ĐỐI KHÔNG viết đường dẫn kỹ thuật (route/URL như /cv-analysis, /jobs, /candidate/account, /login, /register, /recruiter/login) trong nội dung trả lời; "
+        "hãy gọi bằng tên mục giao diện tiếng Việt (ví dụ: mục Phân tích CV, mục Việc làm, trang Tài khoản cá nhân, trang Đăng nhập). Hệ thống đã tự hiển thị nút chuyển trang bên dưới.\n"
+        "- Khi người dùng hỏi tìm việc, hỏi có công việc nào đang mở/còn hạn hoặc gợi ý việc làm, hãy gọi tool `search_jobs` để lấy dữ liệu thời gian thực từ DB rồi trả lời đúng theo kết quả tool trả về (không bịa đặt và không tin vào câu trả lời cũ trong lịch sử nếu khác kết quả tool).\n"
+        "- Nếu người dùng chỉ hỏi kiến thức (như chuẩn ATS, cách sửa CV, hướng dẫn dùng web), KHÔNG gọi `search_jobs`.\n"
+        "- Nếu người dùng đã đăng nhập và có kỹ năng/CV/kết quả phân tích, hãy cá nhân hóa lời khuyên dựa trên hồ sơ đó."
     )
 
-    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     for turn in history_turns[-8:]:
         role_name = "user" if turn["role"] == "USER" else "assistant"
         messages.append({"role": role_name, "content": turn["content"]})
@@ -398,17 +558,83 @@ def _generate_reply_with_llm(
         resp = client.chat.completions.create(
             model=settings.DEEPSEEK_MODEL,
             messages=messages,
-            temperature=0.4,
+            tools=_CHATBOT_TOOLS,
+            tool_choice="auto",
+            temperature=0.3,
             max_tokens=500,
             timeout=20.0,
         )
-        content = _clean_plain_text(resp.choices[0].message.content or "")
+        msg_obj = resp.choices[0].message
+        tool_calls = getattr(msg_obj, "tool_calls", None) or []
+
+        if tool_calls:
+            collected_jobs: list[ChatbotSuggestedJob] = []
+            seen_job_ids: set[uuid.UUID] = set()
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": msg_obj.content or "",
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "type": "function",
+                            "function": {
+                                "name": tc.function.name,
+                                "arguments": tc.function.arguments,
+                            },
+                        }
+                        for tc in tool_calls
+                    ],
+                }
+            )
+            for tc in tool_calls:
+                if tc.function.name == "search_jobs":
+                    try:
+                        args = json.loads(tc.function.arguments or "{}")
+                    except (TypeError, ValueError):
+                        args = {}
+                    found_jobs = _execute_search_jobs_tool(
+                        db=db,
+                        user_context=user_context,
+                        keyword=args.get("keyword"),
+                        city=args.get("city"),
+                        limit=args.get("limit", 4),
+                    )
+                    for jb in found_jobs:
+                        if jb.job_post_id not in seen_job_ids:
+                            seen_job_ids.add(jb.job_post_id)
+                            collected_jobs.append(jb)
+                    tool_payload = [jb.model_dump(mode="json") for jb in found_jobs]
+                else:
+                    tool_payload = {"error": "Unsupported tool"}
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": json.dumps(tool_payload, ensure_ascii=False),
+                    }
+                )
+
+            final_resp = client.chat.completions.create(
+                model=settings.DEEPSEEK_MODEL,
+                messages=messages,
+                temperature=0.3,
+                max_tokens=500,
+                timeout=20.0,
+            )
+            final_text = _clean_plain_text(final_resp.choices[0].message.content or "")
+            if final_text:
+                return final_text, collected_jobs
+            return _build_fallback_reply(message, "JOB_SEARCH", user_context, collected_jobs), collected_jobs
+
+        content = _clean_plain_text(msg_obj.content or "")
         if content:
-            return content
+            return content, []
     except Exception as exc:
         logger.warning("Chatbot LLM fallback do lỗi gọi DeepSeek: %s", exc)
 
-    return _build_fallback_reply(message, intent, user_context, suggested_jobs)
+    return _fallback()
 
 
 def ask_chatbot(
@@ -465,16 +691,11 @@ def ask_chatbot(
 
     intent = _detect_intent(clean_message)
     suggested_actions = _collect_suggested_actions(clean_message, intent)
-    suggested_jobs = (
-        _search_relevant_jobs(db, clean_message, user_context, limit=4)
-        if intent in ("JOB_SEARCH", "CV_ADVICE", "GENERAL")
-        else []
-    )
-    reply_text = _generate_reply_with_llm(
+    reply_text, suggested_jobs = _generate_reply_with_llm(
+        db=db,
         message=clean_message,
         intent=intent,
         user_context=user_context,
-        suggested_jobs=suggested_jobs,
         history_turns=history_turns,
     )
 

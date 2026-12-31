@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.security import create_access_token
 from app.models.business import (
     Address,
+    CVAnalysis,
     CandidateProfile,
     Company,
     JobPost,
@@ -117,6 +118,14 @@ def chatbot_test_data(db_session, monkeypatch):
         db_session.flush()
 
     db_session.add(ResumeSkill(resume_id=resume.resume_id, skill_id=skill.skill_id))
+    db_session.add(
+        CVAnalysis(
+            resume_id=resume.resume_id,
+            status="COMPLETED",
+            total_jobs_scanned=1,
+            matched_jobs_count=1,
+        )
+    )
     db_session.commit()
 
     cand_token = create_access_token(subject=str(cand_acc.account_id), roles=["CANDIDATE"])
@@ -184,6 +193,7 @@ def test_chatbot_authenticated_personalization_history_and_idor(client, chatbot_
     assert d1["is_authenticated"] is True
     assert d1["personalized"] is True
     assert d1["conversation_id"] is not None
+    assert d1["suggested_jobs"] == []
     assert "Nguyễn Bảo An" in d1["reply"]
     assert "Python" in d1["reply"]
     conv_id = d1["conversation_id"]
@@ -224,3 +234,65 @@ def test_chatbot_authenticated_personalization_history_and_idor(client, chatbot_
     res_del = client.delete(f"/api/v1/chatbot/conversations/{conv_id}", headers=cand_headers)
     assert res_del.status_code == 200
     assert client.get(f"/api/v1/chatbot/conversations/{conv_id}", headers=cand_headers).status_code == 404
+
+
+def test_chatbot_llm_tool_calling_for_jobs(client, chatbot_test_data, monkeypatch):
+    """Kiểm thử LLM Tool Calling: chỉ trả về suggested_jobs khi LLM gọi tool search_jobs."""
+    from types import SimpleNamespace
+
+    class _FakeCompletions:
+        def __init__(self):
+            self.calls = 0
+
+        def create(self, **kwargs):
+            self.calls += 1
+            if "tools" in kwargs and self.calls == 1:
+                tc = SimpleNamespace(
+                    id="call_1",
+                    function=SimpleNamespace(
+                        name="search_jobs",
+                        arguments='{"keyword": "Python", "limit": 2}',
+                    ),
+                )
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=SimpleNamespace(content="", tool_calls=[tc]))]
+                )
+            if self.calls == 2:
+                return SimpleNamespace(
+                    choices=[
+                        SimpleNamespace(
+                            message=SimpleNamespace(
+                                content="Hiện có vị trí Backend Python FastAPI Developer đang mở.",
+                                tool_calls=None,
+                            )
+                        )
+                    ]
+                )
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content="Chuẩn ATS là hệ thống lọc CV tự động theo từ khóa và bố cục.",
+                            tool_calls=None,
+                        )
+                    )
+                ]
+            )
+
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions()))
+    monkeypatch.setattr("app.services.chatbot_service.get_llm_client", lambda: fake_client)
+
+    res_jobs = client.post(
+        "/api/v1/chatbot/ask",
+        json={"message": "Có công việc Python nào đang mở không?"},
+    )
+    assert res_jobs.status_code == 200
+    assert len(res_jobs.json()["suggested_jobs"]) >= 1
+    assert any("Python" in j["title"] for j in res_jobs.json()["suggested_jobs"])
+
+    res_ats = client.post(
+        "/api/v1/chatbot/ask",
+        json={"message": "Tìm hiểu về chuẩn ATS"},
+    )
+    assert res_ats.status_code == 200
+    assert res_ats.json()["suggested_jobs"] == []
