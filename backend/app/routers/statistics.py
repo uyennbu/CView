@@ -275,6 +275,19 @@ def admin_list_candidates(
 
 
 @router.get(
+    "/admin/candidates/analytics",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
+def admin_candidates_analytics(
+    period: str = Query(default="14d", pattern="^(14d|30d|all)$"),
+    top_k: int = Query(default=10, ge=1, le=30),
+    db: Session = Depends(get_db),
+):
+    """Thống kê phân tích sâu về ứng viên cho trang Admin (/admin/candidates)."""
+    return admin_users_svc.admin_candidates_analytics(db=db, period=period, top_k=top_k)
+
+
+@router.get(
     "/admin/candidates/{candidate_id}",
     dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
 )
@@ -346,6 +359,27 @@ def admin_list_recruiters(
         sort_by=sort_by,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get(
+    "/admin/recruiters/analytics",
+    dependencies=[Depends(bearer_scheme), Depends(require_roles("ADMIN"))],
+)
+def admin_recruiters_analytics(
+    period: str = Query(default="14d", pattern="^(14d|30d|all)$"),
+    ranking_period: str = Query(default="month", pattern="^(week|month|all)$"),
+    skill_domain_id: Optional[int] = Query(default=None, ge=1),
+    top_k: int = Query(default=10, ge=1, le=30),
+    db: Session = Depends(get_db),
+):
+    """Thống kê phân tích sâu về nhà tuyển dụng, doanh nghiệp và tin tuyển dụng cho Admin (/admin/recruiters)."""
+    return admin_users_svc.admin_recruiters_analytics(
+        db=db,
+        period=period,
+        ranking_period=ranking_period,
+        skill_domain_id=skill_domain_id,
+        top_k=top_k,
     )
 
 
