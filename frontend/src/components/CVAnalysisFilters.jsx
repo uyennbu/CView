@@ -5,6 +5,7 @@ import {
   EMPLOYMENT_OPTIONS,
   EXPERIENCE_OPTIONS,
   INDUSTRY_OPTIONS,
+  TIME_RANGE_OPTIONS,
   WORKPLACE_OPTIONS,
 } from '../constants/cvFilters'
 import { apiRequest } from '../services/api'
@@ -49,7 +50,9 @@ export default function CVAnalysisFilters({
   disabled = false,
 }) {
   const [domains, setDomains] = useState([])
-  const activeCount = Object.values(value).filter(Boolean).length
+  const activeCount = Object.entries(value).filter(
+    ([key, val]) => Boolean(val) && !(key === 'timeRange' && val === 'ACTIVE')
+  ).length
 
   useEffect(() => {
     let isMounted = true
@@ -141,8 +144,8 @@ export default function CVAnalysisFilters({
         )}
       </div>
 
-      <div className="mt-3 space-y-3 border-t border-[#1E5631]/10 pt-3">
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="mt-3 space-y-3.5 border-t border-[#1E5631]/10 pt-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label
               htmlFor="cv-filter-industry"
@@ -208,25 +211,45 @@ export default function CVAnalysisFilters({
               ))}
             </select>
           </div>
+
+          <div>
+            <label
+              htmlFor="cv-filter-time-range"
+              className="mb-1.5 block text-xs font-semibold text-[#1A241E]"
+            >
+              Thời gian việc làm
+            </label>
+            <select
+              id="cv-filter-time-range"
+              value={value.timeRange || 'ACTIVE'}
+              disabled={disabled}
+              onChange={(e) => updateField('timeRange')(e.target.value)}
+              className={selectClass}
+            >
+              {TIME_RANGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
-          <FilterPillGroup
-            label="Hình thức làm việc"
-            options={WORKPLACE_OPTIONS}
-            selected={value.workplaceType}
-            disabled={disabled}
-            onSelect={updateField('workplaceType')}
-          />
+        <FilterPillGroup
+          label="Hình thức làm việc"
+          options={WORKPLACE_OPTIONS}
+          selected={value.workplaceType}
+          disabled={disabled}
+          onSelect={updateField('workplaceType')}
+        />
 
-          <FilterPillGroup
-            label="Loại hình công việc"
-            options={EMPLOYMENT_OPTIONS}
-            selected={value.employmentType}
-            disabled={disabled}
-            onSelect={updateField('employmentType')}
-          />
-        </div>
+        <FilterPillGroup
+          label="Loại hình công việc"
+          options={EMPLOYMENT_OPTIONS}
+          selected={value.employmentType}
+          disabled={disabled}
+          onSelect={updateField('employmentType')}
+        />
       </div>
     </section>
   )

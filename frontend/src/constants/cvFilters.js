@@ -4,7 +4,15 @@ export const DEFAULT_CV_FILTERS = {
   workplaceType: '',
   employmentType: '',
   experienceLevel: '',
+  timeRange: 'ACTIVE',
 }
+
+export const TIME_RANGE_OPTIONS = [
+  { value: 'ACTIVE', label: 'Còn hạn' },
+  { value: 'WITHIN_3_MONTHS', label: 'Trong vòng 3 tháng' },
+  { value: 'WITHIN_6_MONTHS', label: 'Trong vòng 6 tháng' },
+  { value: 'WITHIN_1_YEAR', label: 'Trong vòng 1 năm' },
+]
 
 export const INDUSTRY_OPTIONS = [
   { value: '', label: 'Tất cả' },
