@@ -14,7 +14,6 @@ const recruiterNavItems = [
   { label: 'Trang chủ', path: '/' },
   { label: 'Tổng quan', path: '/recruiter/dashboard' },
   { label: 'Đăng tuyển', path: '/recruiter/post-job' },
-  { label: 'Tài khoản', path: '/recruiter/account' },
 ]
 
 export default function Navbar() {
@@ -47,9 +46,10 @@ export default function Navbar() {
   const closeMenu = () => setIsMenuOpen(false)
 
   const handleLogout = () => {
+    const loginPath = isRecruiter ? '/recruiter/login' : '/login'
     closeMenu()
     logout()
-    navigate('/login')
+    navigate(loginPath)
   }
 
   const renderNavLinks = (mobile = false) =>

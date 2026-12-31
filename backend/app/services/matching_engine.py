@@ -16,7 +16,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.business import CVAnalysis, MatchedResult
+from app.models.business import CVAnalysis, Domain, MatchedResult
 from app.services.llm_explainer import (
     generate_cv_evaluation_with_llm,
     generate_job_explanation_with_llm,
@@ -172,6 +172,15 @@ class SkillKnowledgeGraphEngine:
         target_pos = cv_profile.get("target_position") or (
             experiences[0]["position"] if experiences else ""
         )
+        if not jobs:
+            cv_summary = {
+                **cv_profile,
+                "skills": sorted(cv_skills),
+                "overall_score": 0.0,
+                "total_jobs_scanned": 0,
+            }
+            return cv_summary, []
+
         cv_track = get_cv_track(target_pos or cv_text[:300])
 
         M_job = len(jobs)
@@ -316,6 +325,7 @@ class SkillKnowledgeGraphEngine:
             **cv_profile,
             "skills": sorted(cv_skills),
             "overall_score": avg_score,
+            "total_jobs_scanned": len(jobs),
         }
         return cv_summary, top_ranked
 
@@ -334,6 +344,57 @@ def get_matching_engine() -> SkillKnowledgeGraphEngine:
     return _engine_instance
 
 
+_TIME_RANGE_LABELS = {
+    "ACTIVE": "Còn hạn",
+    "WITHIN_3_MONTHS": "Trong vòng 3 tháng",
+    "WITHIN_6_MONTHS": "Trong vòng 6 tháng",
+    "WITHIN_1_YEAR": "Trong vòng 1 năm",
+}
+
+
+def _build_applied_filters_context(
+    db: Session,
+    analysis: CVAnalysis,
+    time_range: str = "ACTIVE",
+) -> dict[str, str]:
+    """Chuyển các tiêu chí bộ lọc trên CVAnalysis thành nhãn tiếng Việt cho LLM."""
+    job_type_labels = {
+        "FULL_TIME": "Toàn thời gian",
+        "PART_TIME": "Bán thời gian",
+        "INTERNSHIP": "Thực tập",
+        "CONTRACT": "Hợp đồng",
+        "FREELANCE": "Tự do",
+    }
+    workplace_labels = {
+        "ON_SITE": "Tại văn phòng",
+        "REMOTE": "Từ xa",
+        "HYBRID": "Linh hoạt",
+    }
+    applied: dict[str, str] = {}
+    if analysis.target_domain_id is not None:
+        domain = db.get(Domain, analysis.target_domain_id)
+        applied["Lĩnh vực"] = domain.domain_name if domain else f"Mã {analysis.target_domain_id}"
+    if analysis.target_city:
+        applied["Địa điểm"] = analysis.target_city
+    if analysis.target_job_type:
+        applied["Loại hình công việc"] = job_type_labels.get(
+            analysis.target_job_type, analysis.target_job_type
+        )
+    if analysis.target_workplace_type:
+        applied["Hình thức làm việc"] = workplace_labels.get(
+            analysis.target_workplace_type, analysis.target_workplace_type
+        )
+    if analysis.target_experience_years is not None:
+        applied["Kinh nghiệm mục tiêu"] = f"{analysis.target_experience_years} năm"
+    if analysis.target_position_title:
+        applied["Vị trí mục tiêu"] = analysis.target_position_title
+    if analysis.target_min_salary is not None:
+        applied["Mức lương tối thiểu"] = f"{analysis.target_min_salary:,} VNĐ"
+    if time_range != "ACTIVE" and time_range in _TIME_RANGE_LABELS:
+        applied["Thời gian việc làm"] = _TIME_RANGE_LABELS[time_range]
+    return applied
+
+
 def run_cv_analysis(
     db: Session,
     analysis: CVAnalysis,
@@ -341,6 +402,7 @@ def run_cv_analysis(
     cv_profile: dict[str, Any],
     top_k: int = 20,
     include_job_explanations: bool = False,
+    time_range: str = "ACTIVE",
 ) -> dict[str, Any]:
     """Chạy toàn bộ pipeline phân tích CV và lưu kết quả vào DB trong 1 transaction."""
     t0 = time.perf_counter()
@@ -348,9 +410,32 @@ def run_cv_analysis(
     db.flush()
 
     try:
-        jobs = fetch_approved_jobs(db, analysis)
-        engine = get_matching_engine()
-        cv_summary, top_jobs = engine.rank_jobs(cv_text, cv_profile, jobs, top_k=top_k)
+        applied_filters = _build_applied_filters_context(db, analysis, time_range=time_range)
+        jobs = fetch_approved_jobs(db, analysis, time_range=time_range)
+        if not jobs:
+            cv_skills = {
+                tok
+                for raw in cv_profile.get("skills_raw", [])
+                for tok in normalize_skill_tokens(raw)
+            }
+            cv_summary = {
+                **cv_profile,
+                "skills": sorted(cv_skills),
+                "overall_score": 0.0,
+                "total_jobs_scanned": 0,
+                "applied_filters": applied_filters,
+            }
+            top_jobs: list[dict[str, Any]] = []
+        else:
+            engine = get_matching_engine()
+            cv_profile_for_rank = dict(cv_profile)
+            if analysis.target_position_title and not cv_profile_for_rank.get("target_position"):
+                cv_profile_for_rank["target_position"] = analysis.target_position_title
+            if analysis.target_experience_years is not None and float(cv_profile_for_rank.get("years_experience") or 0) == 0:
+                cv_profile_for_rank["years_experience"] = float(analysis.target_experience_years)
+            cv_summary, top_jobs = engine.rank_jobs(cv_text, cv_profile_for_rank, jobs, top_k=top_k)
+            cv_summary["applied_filters"] = applied_filters
+
         evaluation = generate_cv_evaluation_with_llm(cv_text, cv_summary, top_jobs)
 
         saved_results: list[MatchedResult] = []
@@ -377,6 +462,7 @@ def run_cv_analysis(
         analysis.total_jobs_scanned = len(jobs)
         analysis.matched_jobs_count = len(saved_results)
         analysis.execution_time_ms = int((time.perf_counter() - t0) * 1000)
+        analysis.evaluation = evaluation
         db.commit()
         db.refresh(analysis)
         return {"analysis": analysis, "evaluation": evaluation, "results": saved_results}
@@ -407,6 +493,8 @@ def explain_matched_job(
     job_info = {
         "job_title": jp.title,
         "company_name": jp.company.name if jp.company else "",
+        "job_description": jp.job_description or "",
+        "requirements": jp.requirements or "",
         "overall_score": float(matched.overall_score),
         "skill_score": float(matched.skill_score),
         "experience_score": float(matched.experience_score),

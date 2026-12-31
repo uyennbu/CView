@@ -1,5 +1,6 @@
 """BM25, Skill Graph evidence, domain/track helpers, and 19-feature vector utilities."""
 
+from datetime import datetime, timedelta, timezone
 import re
 from typing import Any, Optional
 
@@ -9,6 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.business import CVAnalysis, JobDomain, JobPost, JobSkill
+from app.services.cv_extractor import extract_skills_from_text
 from app.services.cv_patterns import SKILL_SYNONYMS
 
 EDU_REQ_MAP = {
@@ -247,8 +249,19 @@ def compute_sub_scores(
     return skill_score, experience_score, education_score
 
 
-def fetch_approved_jobs(db: Session, analysis: CVAnalysis) -> list[dict[str, Any]]:
-    """Truy vấn các job_posts đã APPROVED & còn hạn từ PostgreSQL, lọc theo target_*."""
+_TIME_RANGE_DAYS = {
+    "WITHIN_3_MONTHS": 90,
+    "WITHIN_6_MONTHS": 180,
+    "WITHIN_1_YEAR": 365,
+}
+
+
+def fetch_approved_jobs(
+    db: Session,
+    analysis: CVAnalysis,
+    time_range: str = "ACTIVE",
+) -> list[dict[str, Any]]:
+    """Truy vấn các job_posts đã APPROVED từ PostgreSQL, lọc theo time_range và target_*."""
     query = (
         db.query(JobPost)
         .options(
@@ -257,8 +270,14 @@ def fetch_approved_jobs(db: Session, analysis: CVAnalysis) -> list[dict[str, Any
             selectinload(JobPost.skills).joinedload(JobSkill.skill),
             selectinload(JobPost.domains).joinedload(JobDomain.domain),
         )
-        .filter(JobPost.approval_status == "APPROVED", JobPost.deadline > func.now())
+        .filter(JobPost.approval_status == "APPROVED")
     )
+    days_back = _TIME_RANGE_DAYS.get(time_range)
+    if days_back is not None:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days_back)
+        query = query.filter(JobPost.deadline >= cutoff)
+    else:
+        query = query.filter(JobPost.deadline > func.now())
     if analysis.target_job_type:
         query = query.filter(JobPost.job_type == analysis.target_job_type)
     if analysis.target_workplace_type:
@@ -270,6 +289,10 @@ def fetch_approved_jobs(db: Session, analysis: CVAnalysis) -> list[dict[str, Any
 
     posts = query.all()
     target_city = (analysis.target_city or "").strip().lower()
+    for prefix in ("tp. ", "tp.", "thành phố "):
+        if target_city.startswith(prefix):
+            target_city = target_city[len(prefix):].strip()
+            break
     target_pos = (analysis.target_position_title or "").strip().lower()
 
     jobs: list[dict[str, Any]] = []
@@ -287,9 +310,21 @@ def fetch_approved_jobs(db: Session, analysis: CVAnalysis) -> list[dict[str, Any
             if js.skill
             for tok in normalize_skill_tokens(js.skill.skill_name)
         }
+        if not skill_set:
+            extracted_job_skills = extract_skills_from_text(
+                f"{jp.title or ''}\n{jp.position or ''}\n{jp.requirements or ''}\n{jp.job_description or ''}"
+            )
+            skill_set = {
+                tok
+                for raw in extracted_job_skills
+                for tok in normalize_skill_tokens(raw)
+            }
         if target_pos:
             haystack = f"{jp.title} {jp.position}".lower()
             if target_pos not in haystack and not any(target_pos in s for s in skill_set):
+                continue
+        if analysis.target_experience_years is not None and jp.experience_years_min is not None:
+            if float(jp.experience_years_min) > float(analysis.target_experience_years) + 1.0:
                 continue
 
         jobs.append({
@@ -297,6 +332,7 @@ def fetch_approved_jobs(db: Session, analysis: CVAnalysis) -> list[dict[str, Any
             "job_title": jp.title,
             "position": jp.position,
             "company_name": jp.company.name if jp.company else "",
+            "domains": [jd.domain.domain_name for jd in jp.domains if jd.domain],
             "city": city,
             "job_type": jp.job_type,
             "workplace_type": jp.workplace_type,

@@ -119,7 +119,7 @@ export default function CandidateDetailModal({
                     </div>
                   </div>
                   <span className="rounded-full bg-cview-mint px-3 py-1 font-extrabold text-cview-primary">
-                    Điểm khớp: {cv.score}%
+                    Tìm thấy: {cv.matchedJobsCount ?? 0} việc làm
                   </span>
                 </div>
               ))}

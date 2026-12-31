@@ -1,11 +1,13 @@
 """Business logic for Recruiter Profile and Company management."""
 
+from datetime import date, timedelta
 import logging
 from typing import Optional
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.business import Address, Company, RecruiterProfile
@@ -163,6 +165,7 @@ def update_recruiter_profile(
                         detail="Tên doanh nghiệp đã tồn tại trên hệ thống.",
                     )
                 company.name = cname
+                company.verification_status = "PENDING"
 
         if comp_payload.tax_code is not None:
             tcode = comp_payload.tax_code.strip()
@@ -179,6 +182,7 @@ def update_recruiter_profile(
                         detail="Mã số thuế này đã được đăng ký bởi doanh nghiệp khác.",
                     )
                 company.tax_code = tcode
+                company.verification_status = "PENDING"
 
         if comp_payload.website is not None:
             company.website = comp_payload.website.strip() if comp_payload.website else None
@@ -213,12 +217,18 @@ def update_recruiter_profile(
         db.refresh(recruiter)
         db.refresh(company)
         db.refresh(account)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thông tin cập nhật (email/mã số thuế/tên công ty) bị trùng lặp hoặc không hợp lệ.",
+        ) from exc
     except Exception as exc:
         db.rollback()
         logger.error("Lỗi cập nhật hồ sơ nhà tuyển dụng: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi cập nhật hồ sơ nhà tuyển dụng: {exc}",
+            detail="Không thể cập nhật hồ sơ nhà tuyển dụng. Vui lòng thử lại sau.",
         ) from exc
 
     address_result = db.get(Address, company.address_id) if company.address_id else None
@@ -245,4 +255,287 @@ def update_recruiter_profile(
         ),
         created_at=recruiter.created_at,
     )
+
+
+def get_recruiter_statistics(db: Session, account_id: str) -> dict:
+    """Thống kê lượt tiếp cận bài đăng theo ngày/tuần/tháng cho Nhà tuyển dụng."""
+    recruiter_row = db.execute(
+        text("SELECT recruiter_id FROM recruiter_profiles WHERE account_id = :account_id"),
+        {"account_id": account_id},
+    ).mappings().first()
+
+    today = date.today()
+    day_keys = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    prev_day_start = today - timedelta(days=13)
+    prev_day_end = today - timedelta(days=7)
+
+    current_week_start = today - timedelta(days=today.weekday())
+    week_starts = [current_week_start - timedelta(weeks=offset) for offset in range(6, -1, -1)]
+
+    month_keys = []
+    cur_y, cur_m = today.year, today.month
+    for _ in range(6):
+        month_keys.append((cur_y, cur_m))
+        cur_m -= 1
+        if cur_m == 0:
+            cur_m = 12
+            cur_y -= 1
+    month_keys.reverse()
+
+    day_counts = {d: 0 for d in day_keys}
+    prev_7d_total = 0
+    week_counts = {w: 0 for w in week_starts}
+    month_counts = {m: 0 for m in month_keys}
+
+    if recruiter_row:
+        recruiter_id = str(recruiter_row["recruiter_id"])
+        rows = db.execute(
+            text("""
+                SELECT
+                    DATE(al.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS log_date,
+                    COUNT(*) AS cnt
+                FROM activity_logs al
+                JOIN job_posts jp
+                  ON al.target_entity = 'JOB_POST'
+                 AND al.target_id = CAST(jp.job_post_id AS VARCHAR)
+                WHERE jp.recruiter_id = :recruiter_id
+                  AND al.action_type IN ('VIEW_JOB', 'SAVE_JOB', 'APPLY_JOB')
+                  AND al.created_at >= NOW() - INTERVAL '190 days'
+                GROUP BY log_date
+            """),
+            {"recruiter_id": recruiter_id},
+        ).mappings().all()
+
+        for row in rows:
+            log_d = row["log_date"]
+            cnt = int(row["cnt"] or 0)
+            if log_d in day_counts:
+                day_counts[log_d] += cnt
+            if prev_day_start <= log_d <= prev_day_end:
+                prev_7d_total += cnt
+            w_start = log_d - timedelta(days=log_d.weekday())
+            if w_start in week_counts:
+                week_counts[w_start] += cnt
+            ym = (log_d.year, log_d.month)
+            if ym in month_counts:
+                month_counts[ym] += cnt
+
+    day_total = sum(day_counts.values())
+    if prev_7d_total > 0:
+        day_growth = round((day_total - prev_7d_total) * 100.0 / prev_7d_total, 1)
+    else:
+        day_growth = 100.0 if day_total > 0 else 0.0
+
+    week_total = sum(week_counts.values())
+    month_total = sum(month_counts.values())
+
+    return {
+        "summary": {
+            "reach": {
+                "Ngày": {
+                    "total": day_total,
+                    "growth_pct": day_growth,
+                    "range_label": f"{day_keys[0].strftime('%d/%m')} – {day_keys[-1].strftime('%d/%m/%Y')}",
+                    "dates": [d.strftime("%d/%m") for d in day_keys],
+                    "values": [day_counts[d] for d in day_keys],
+                },
+                "Tuần": {
+                    "total": week_total,
+                    "growth_pct": 0.0,
+                    "range_label": f"{week_starts[0].strftime('%d/%m')} – {today.strftime('%d/%m/%Y')}",
+                    "dates": [f"Tuần {w.strftime('%d/%m')}" for w in week_starts],
+                    "values": [week_counts[w] for w in week_starts],
+                },
+                "Tháng": {
+                    "total": month_total,
+                    "growth_pct": 0.0,
+                    "range_label": f"Tháng {month_keys[0][1]}/{month_keys[0][0]} – {month_keys[-1][1]}/{month_keys[-1][0]}",
+                    "dates": [f"T{m}/{y % 100:02d}" for (y, m) in month_keys],
+                    "values": [month_counts[ym] for ym in month_keys],
+                },
+            }
+        }
+    }
+
+
+def get_recruiter_job_statistics(
+    db: Session,
+    account_id: str,
+    job_id: uuid.UUID,
+    is_admin: bool = False,
+    period: str = "14d",
+) -> dict:
+    """Thống kê chi tiết cho một bài đăng tuyển dụng (lượt xem, lưu, tìm kiếm, phân tích CV)."""
+    job_row = db.execute(
+        text(
+            """
+            SELECT jp.job_post_id,
+                   jp.search_appearances_count,
+                   DATE(jp.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS job_created_date,
+                   rp.account_id
+            FROM job_posts jp
+            JOIN recruiter_profiles rp ON rp.recruiter_id = jp.recruiter_id
+            WHERE jp.job_post_id = :job_id
+            """
+        ),
+        {"job_id": job_id},
+    ).mappings().first()
+
+    if not job_row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tin tuyển dụng.",
+        )
+
+    if not is_admin and str(job_row["account_id"]) != str(account_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền xem thống kê bài đăng này.",
+        )
+
+    job_id_str = str(job_id)
+
+    views_count = int(
+        db.execute(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM activity_logs
+                WHERE action_type = 'VIEW_JOB'
+                  AND target_entity = 'JOB_POST'
+                  AND target_id = :job_id_str
+                """
+            ),
+            {"job_id_str": job_id_str},
+        ).scalar()
+        or 0
+    )
+
+    saves_count = int(
+        db.execute(
+            text("SELECT COUNT(*) FROM saved_jobs WHERE job_post_id = :job_id"),
+            {"job_id": job_id},
+        ).scalar()
+        or 0
+    )
+
+    search_appearances_count = int(job_row["search_appearances_count"] or 0)
+
+    mr_summary = db.execute(
+        text(
+            """
+            SELECT COUNT(*) AS total_count, AVG(overall_score) AS avg_score
+            FROM matched_results
+            WHERE job_post_id = :job_id
+            """
+        ),
+        {"job_id": job_id},
+    ).mappings().first()
+
+    cv_analyses_count = int((mr_summary["total_count"] if mr_summary else 0) or 0)
+    avg_score_raw = mr_summary["avg_score"] if mr_summary else None
+    avg_fit_score = round(float(avg_score_raw), 1) if avg_score_raw is not None else None
+
+    today = date.today()
+    normalized_period = period if period in ("14d", "30d", "all") else "14d"
+
+    if normalized_period == "14d":
+        view_date_filter = "AND created_at >= NOW() - INTERVAL '14 days'"
+        analysis_date_filter = "AND COALESCE(ca.created_at, mr.created_at) >= NOW() - INTERVAL '14 days'"
+    elif normalized_period == "30d":
+        view_date_filter = "AND created_at >= NOW() - INTERVAL '30 days'"
+        analysis_date_filter = "AND COALESCE(ca.created_at, mr.created_at) >= NOW() - INTERVAL '30 days'"
+    else:
+        view_date_filter = ""
+        analysis_date_filter = ""
+
+    view_trend_rows = db.execute(
+        text(
+            f"""
+            SELECT DATE(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS view_date,
+                   COUNT(*) AS cnt
+            FROM activity_logs
+            WHERE action_type = 'VIEW_JOB'
+              AND target_entity = 'JOB_POST'
+              AND target_id = :job_id_str
+              {view_date_filter}
+            GROUP BY view_date
+            ORDER BY view_date ASC
+            """
+        ),
+        {"job_id_str": job_id_str},
+    ).mappings().all()
+
+    trend_rows = db.execute(
+        text(
+            f"""
+            SELECT DATE(COALESCE(ca.created_at, mr.created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh') AS analysis_date,
+                   COUNT(*) AS cnt
+            FROM matched_results mr
+            LEFT JOIN cv_analyses ca ON ca.analysis_id = mr.analysis_id
+            WHERE mr.job_post_id = :job_id
+              {analysis_date_filter}
+            GROUP BY analysis_date
+            ORDER BY analysis_date ASC
+            """
+        ),
+        {"job_id": job_id},
+    ).mappings().all()
+
+    if normalized_period == "14d":
+        start_date = today - timedelta(days=13)
+    elif normalized_period == "30d":
+        start_date = today - timedelta(days=29)
+    else:
+        candidate_starts = [today - timedelta(days=13)]
+        if job_row.get("job_created_date"):
+            candidate_starts.append(job_row["job_created_date"])
+        if view_trend_rows:
+            candidate_starts.append(view_trend_rows[0]["view_date"])
+        if trend_rows:
+            candidate_starts.append(trend_rows[0]["analysis_date"])
+        start_date = min(d for d in candidate_starts if d is not None)
+        if start_date > today:
+            start_date = today
+
+    total_days = (today - start_date).days + 1
+    day_keys = [start_date + timedelta(days=i) for i in range(total_days)]
+    date_counts = {d: 0 for d in day_keys}
+    view_date_counts = {d: 0 for d in day_keys}
+
+    for row in view_trend_rows:
+        d = row["view_date"]
+        if d in view_date_counts:
+            view_date_counts[d] = int(row["cnt"] or 0)
+
+    for row in trend_rows:
+        d = row["analysis_date"]
+        if d in date_counts:
+            date_counts[d] = int(row["cnt"] or 0)
+
+    return {
+        "job_id": job_id_str,
+        "period": normalized_period,
+        "views_count": views_count,
+        "saves_count": saves_count,
+        "search_appearances_count": search_appearances_count,
+        "cv_analyses_count": cv_analyses_count,
+        "avg_fit_score": avg_fit_score,
+        "views_by_date": [
+            {
+                "date": d.isoformat(),
+                "label": d.strftime("%d/%m"),
+                "count": view_date_counts[d],
+            }
+            for d in day_keys
+        ],
+        "cv_analyses_by_date": [
+            {
+                "date": d.isoformat(),
+                "label": d.strftime("%d/%m"),
+                "count": date_counts[d],
+            }
+            for d in day_keys
+        ],
+    }
 

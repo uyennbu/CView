@@ -3,22 +3,110 @@
 from datetime import date
 from decimal import Decimal
 import logging
+from pathlib import Path
+import re
 from typing import Optional
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.business import Address, CandidateProfile
+from app.core.config import settings
+from app.models.business import Address, CandidateProfile, Resume, ResumeSkill, Skill
 from app.models.system import Account
 from app.schemas.candidate import (
     AddressResponse,
     CandidateProfileResponse,
     CandidateProfileUpdateRequest,
+    SavedJobItemResponse,
+    SavedJobListResponse,
+    SocialLinksSchema,
 )
 
 logger = logging.getLogger(__name__)
+_SCHOOL_RE = re.compile(
+    r"(?:trường\s+đại\s+học|đại\s+học|học\s+viện|cao\s+đẳng|university|institute|college)[^\n|,;()]{2,80}",
+    re.IGNORECASE,
+)
+
+
+def _extract_resume_career_extras(
+    db: Session, candidate_id: uuid.UUID
+) -> tuple[list[str], Optional[str], Optional[str]]:
+    """Lấy danh sách kỹ năng và ngành/trường (nếu trích xuất được) từ CV mới nhất."""
+    latest_resume = db.scalar(
+        select(Resume)
+        .where(Resume.candidate_id == candidate_id)
+        .order_by(Resume.created_at.desc())
+    )
+    if not latest_resume:
+        return [], None, None
+
+    skills = list(
+        db.scalars(
+            select(Skill.skill_name)
+            .join(ResumeSkill, ResumeSkill.skill_id == Skill.skill_id)
+            .where(ResumeSkill.resume_id == latest_resume.resume_id)
+        ).all()
+    )
+
+    major: Optional[str] = None
+    school: Optional[str] = None
+    try:
+        file_name = Path(latest_resume.file_url or "").name
+        if file_name:
+            pdf_path = Path(settings.UPLOAD_DIR) / file_name
+            if pdf_path.is_file():
+                from app.services.pdf_parser import parse_resume_pdf
+
+                parsed = parse_resume_pdf(pdf_path.read_bytes())
+                majors = parsed.get("education_majors") or []
+                if majors:
+                    major = str(majors[0]).strip() or None
+                cv_text = parsed.get("text") or ""
+                school_match = _SCHOOL_RE.search(cv_text)
+                if school_match:
+                    school = school_match.group(0).strip(" .:-")
+    except Exception:
+        pass
+
+    return skills, major, school
+
+
+def _serialize_candidate_profile(
+    db: Session, account: Account, profile: CandidateProfile, address: Optional[Address]
+) -> CandidateProfileResponse:
+    needs_resume_fallback = (
+        profile.skills is None
+        or profile.education_major is None
+        or profile.education_school is None
+    )
+    cv_skills, cv_major, cv_school = (
+        _extract_resume_career_extras(db, profile.candidate_id)
+        if needs_resume_fallback
+        else ([], None, None)
+    )
+    return CandidateProfileResponse(
+        candidate_id=profile.candidate_id,
+        account_id=account.account_id,
+        username=account.username,
+        email=account.email,
+        phone_number=account.phone_number,
+        full_name=profile.full_name,
+        date_of_birth=profile.date_of_birth,
+        gender=profile.gender,
+        current_job_title=profile.current_job_title,
+        years_of_experience=float(profile.years_of_experience),
+        education_level=profile.education_level,
+        education_major=profile.education_major if profile.education_major is not None else cv_major,
+        education_school=profile.education_school if profile.education_school is not None else cv_school,
+        skills=profile.skills if profile.skills is not None else cv_skills,
+        social_links=SocialLinksSchema(**(profile.social_links or {})),
+        address=AddressResponse.model_validate(address) if address else None,
+        created_at=profile.created_at,
+    )
 
 
 def get_candidate_profile(db: Session, account_id: uuid.UUID) -> CandidateProfileResponse:
@@ -50,21 +138,7 @@ def get_candidate_profile(db: Session, account_id: uuid.UUID) -> CandidateProfil
     if profile.address_id:
         address = db.get(Address, profile.address_id)
 
-    return CandidateProfileResponse(
-        candidate_id=profile.candidate_id,
-        account_id=account.account_id,
-        username=account.username,
-        email=account.email,
-        phone_number=account.phone_number,
-        full_name=profile.full_name,
-        date_of_birth=profile.date_of_birth,
-        gender=profile.gender,
-        current_job_title=profile.current_job_title,
-        years_of_experience=float(profile.years_of_experience),
-        education_level=profile.education_level,
-        address=AddressResponse.model_validate(address) if address else None,
-        created_at=profile.created_at,
-    )
+    return _serialize_candidate_profile(db, account, profile, address)
 
 
 def update_candidate_profile(
@@ -136,15 +210,34 @@ def update_candidate_profile(
 
     # 5. Cập nhật chức danh công việc hiện tại
     if payload.current_job_title is not None:
-        profile.current_job_title = payload.current_job_title.strip()
+        profile.current_job_title = payload.current_job_title.strip() or None
 
     # 6. Cập nhật số năm kinh nghiệm
     if payload.years_of_experience is not None:
         profile.years_of_experience = Decimal(str(round(payload.years_of_experience, 1)))
 
-    # 7. Cập nhật trình độ học vấn
+    # 7. Cập nhật trình độ học vấn, ngành học, trường & kỹ năng
     if payload.education_level is not None:
         profile.education_level = payload.education_level
+
+    if payload.education_major is not None:
+        profile.education_major = payload.education_major.strip() or None
+
+    if payload.education_school is not None:
+        profile.education_school = payload.education_school.strip() or None
+
+    if payload.skills is not None:
+        deduped: list[str] = []
+        seen: set[str] = set()
+        for raw_skill in payload.skills:
+            clean = str(raw_skill).strip()
+            if clean and clean.lower() not in seen:
+                seen.add(clean.lower())
+                deduped.append(clean[:80])
+        profile.skills = deduped
+
+    if payload.social_links is not None:
+        profile.social_links = payload.social_links.model_dump(exclude_none=True)
 
     # 8. Cập nhật hoặc tạo mới thông tin địa chỉ cư trú (bảng addresses)
     if payload.address is not None:
@@ -181,31 +274,101 @@ def update_candidate_profile(
         db.commit()
         db.refresh(profile)
         db.refresh(account)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Thông tin cập nhật bị trùng lặp hoặc không hợp lệ.",
+        ) from exc
     except Exception as exc:
         db.rollback()
         logger.error("Lỗi cập nhật hồ sơ ứng viên: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Lỗi cập nhật hồ sơ ứng viên: {exc}",
+            detail="Không thể cập nhật hồ sơ ứng viên. Vui lòng thử lại sau.",
         ) from exc
 
     address_result: Optional[Address] = None
     if profile.address_id:
         address_result = db.get(Address, profile.address_id)
 
-    return CandidateProfileResponse(
-        candidate_id=profile.candidate_id,
-        account_id=account.account_id,
-        username=account.username,
-        email=account.email,
-        phone_number=account.phone_number,
-        full_name=profile.full_name,
-        date_of_birth=profile.date_of_birth,
-        gender=profile.gender,
-        current_job_title=profile.current_job_title,
-        years_of_experience=float(profile.years_of_experience),
-        education_level=profile.education_level,
-        address=AddressResponse.model_validate(address_result) if address_result else None,
-        created_at=profile.created_at,
+    return _serialize_candidate_profile(db, account, profile, address_result)
+
+
+def get_candidate_saved_jobs(
+    db: Session,
+    account_id: uuid.UUID,
+    page: int = 1,
+    limit: int = 10,
+) -> SavedJobListResponse:
+    """Lấy danh sách việc làm đã lưu của Ứng viên (có phân trang)."""
+    candidate = (
+        db.query(CandidateProfile)
+        .filter(CandidateProfile.account_id == account_id)
+        .first()
+    )
+    if candidate is None:
+        return SavedJobListResponse(items=[], total=0, page=page, limit=limit, total_pages=0)
+
+    total = int(
+        db.execute(
+            text("SELECT COUNT(*) FROM saved_jobs WHERE candidate_id = :candidate_id"),
+            {"candidate_id": str(candidate.candidate_id)},
+        ).scalar()
+        or 0
+    )
+
+    rows = db.execute(
+        text("""
+            SELECT
+                jp.job_post_id,
+                jp.title,
+                jp.position,
+                c.name AS company_name,
+                a.city,
+                jp.job_type,
+                jp.workplace_type,
+                jp.salary_min,
+                jp.salary_max,
+                jp.is_salary_negotiable,
+                sj.created_at AS saved_at
+            FROM saved_jobs sj
+            JOIN job_posts jp ON sj.job_post_id = jp.job_post_id
+            JOIN companies c ON jp.company_id = c.company_id
+            LEFT JOIN addresses a ON jp.address_id = a.address_id
+            WHERE sj.candidate_id = :candidate_id
+            ORDER BY sj.created_at DESC
+            LIMIT :limit OFFSET :offset
+        """),
+        {
+            "candidate_id": str(candidate.candidate_id),
+            "limit": limit,
+            "offset": (page - 1) * limit,
+        },
+    ).mappings().all()
+
+    total_pages = (total + limit - 1) // limit if total > 0 else 0
+    items = [
+        SavedJobItemResponse(
+            job_post_id=r["job_post_id"],
+            title=r["title"],
+            position=r["position"],
+            company_name=r["company_name"],
+            city=r["city"],
+            job_type=r["job_type"],
+            workplace_type=r["workplace_type"],
+            salary_min=r["salary_min"],
+            salary_max=r["salary_max"],
+            is_salary_negotiable=r["is_salary_negotiable"],
+            saved_at=r["saved_at"],
+        )
+        for r in rows
+    ]
+    return SavedJobListResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
     )
 

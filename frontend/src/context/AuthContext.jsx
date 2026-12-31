@@ -1,8 +1,23 @@
-// frontend/src/context/AuthContext.jsx
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest } from '../services/api';
 
 const AuthContext = createContext();
+const CHATBOT_STORAGE_PREFIX = 'cview_chatbot_history_';
+
+function clearChatbotHistory() {
+  try {
+    const keysToRemove = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith(CHATBOT_STORAGE_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn sessionStorage
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -13,11 +28,13 @@ export function AuthProvider({ children }) {
     if (refreshToken) {
       apiRequest('/auth/logout', {
         method: 'POST',
+        silentOnAuthError: true,
         body: JSON.stringify({ refresh_token: refreshToken }),
       }).catch(() => {});
     }
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
+    clearChatbotHistory();
     setUser(null);
   }, []);
 
@@ -26,7 +43,7 @@ export function AuthProvider({ children }) {
     const token = localStorage.getItem('access_token');
     if (!token) return;
 
-    apiRequest('/auth/me')
+    apiRequest('/auth/me', { silentOnAuthError: true })
       .then((userData) => setUser(userData))
       .catch(() => logout())
       .finally(() => setLoading(false));
@@ -34,7 +51,10 @@ export function AuthProvider({ children }) {
 
   // Đồng bộ trạng thái đăng xuất khi nhận sự kiện hết phiên từ apiRequest
   useEffect(() => {
-    const onExpired = () => setUser(null);
+    const onExpired = () => {
+      clearChatbotHistory();
+      setUser(null);
+    };
     window.addEventListener('cview:session-expired', onExpired);
     return () => window.removeEventListener('cview:session-expired', onExpired);
   }, []);

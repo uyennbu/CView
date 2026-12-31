@@ -1,18 +1,70 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import CVUpload from '../components/CVUpload'
+import CVAnalysisFilters from '../components/CVAnalysisFilters'
+import { DEFAULT_CV_FILTERS } from '../constants/cvFilters'
+import CVLoadingOverlay from '../components/CVLoadingOverlay'
 import CVAnalysisOverview from '../components/analysis/CVAnalysisOverview'
 import { useAuth } from '../context/AuthContext'
 import { analyzeResume, uploadResume } from '../services/resumeService'
 
+const EXPERIENCE_YEARS_MAP = {
+  NO_EXPERIENCE: 0,
+  UNDER_1: 0.5,
+  '1_TO_2': 1.5,
+  '2_TO_5': 3.5,
+  OVER_5: 6,
+}
+
+function buildAnalyzeTargets(filters) {
+  const targets = { top_k: 20 }
+  const domainId = Number(filters.industry)
+  if (Number.isInteger(domainId) && domainId > 0) {
+    targets.target_domain_id = domainId
+  }
+  if (filters.location) {
+    targets.target_city = filters.location
+  }
+  if (filters.workplaceType) {
+    targets.target_workplace_type = filters.workplaceType
+  }
+  if (filters.employmentType) {
+    targets.target_job_type = filters.employmentType
+  }
+  if (filters.experienceLevel && filters.experienceLevel in EXPERIENCE_YEARS_MAP) {
+    targets.target_experience_years = EXPERIENCE_YEARS_MAP[filters.experienceLevel]
+  }
+  if (filters.timeRange) {
+    targets.time_range = filters.timeRange
+  }
+  return targets
+}
+
 export default function CVAnalysisPage() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const navigate = useNavigate()
 
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_CV_FILTERS }))
   const [isLoading, setIsLoading] = useState(false)
+  const [loadingMode, setLoadingMode] = useState('upload')
+  const [loadingFileName, setLoadingFileName] = useState('')
   const [error, setError] = useState('')
   const [analysisResult, setAnalysisResult] = useState(null)
   const [uploadMeta, setUploadMeta] = useState(null)
+
+  // Khóa cuộn nền trong lúc overlay loading đang hiển thị
+  useEffect(() => {
+    if (!isLoading) return undefined
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [isLoading])
+
+  const handleResetFilters = () => {
+    setFilters({ ...DEFAULT_CV_FILTERS })
+  }
 
   const handleAnalyze = async (file) => {
     if (!file || isLoading) return
@@ -20,13 +72,23 @@ export default function CVAnalysisPage() {
       navigate('/login', { state: { from: '/cv-analysis' } })
       return
     }
+    if (!user?.roles?.includes('CANDIDATE')) {
+      setError('Chỉ tài khoản Ứng viên mới có thể sử dụng tính năng phân tích CV.')
+      return
+    }
 
     setError('')
+    setLoadingFileName(file.name || '')
+    setLoadingMode('upload')
     setIsLoading(true)
+
     try {
       const uploadRes = await uploadResume(file)
       setUploadMeta(uploadRes)
-      const analyzeRes = await analyzeResume(uploadRes.resume.resume_id, { top_k: 20 })
+
+      setLoadingMode('analyze')
+      const targets = buildAnalyzeTargets(filters)
+      const analyzeRes = await analyzeResume(uploadRes.resume.resume_id, targets)
       setAnalysisResult(analyzeRes)
     } catch (err) {
       if (!err?.isSessionExpired) {
@@ -34,6 +96,8 @@ export default function CVAnalysisPage() {
       }
     } finally {
       setIsLoading(false)
+      setLoadingMode('upload')
+      setLoadingFileName('')
     }
   }
 
@@ -87,16 +151,28 @@ export default function CVAnalysisPage() {
               </p>
             </section>
 
-            <section className="mx-auto w-full max-w-3xl">
-              <CVUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
-              {error && (
-                <p
-                  role="alert"
-                  className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-xs font-medium text-red-600 sm:text-sm"
-                >
-                  {error}
-                </p>
-              )}
+            <section className="mx-auto grid w-full max-w-[1200px] grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+              <div className="lg:col-span-5">
+                <CVUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
+
+                {error && (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-xs font-medium text-red-600 sm:text-sm"
+                  >
+                    {error}
+                  </p>
+                )}
+              </div>
+
+              <div className="lg:col-span-7">
+                <CVAnalysisFilters
+                  value={filters}
+                  onChange={setFilters}
+                  onReset={handleResetFilters}
+                  disabled={isLoading}
+                />
+              </div>
             </section>
           </>
         ) : (
@@ -109,6 +185,12 @@ export default function CVAnalysisPage() {
           </section>
         )}
       </div>
+
+      <CVLoadingOverlay
+        open={isLoading}
+        mode={loadingMode}
+        fileName={loadingFileName}
+      />
     </main>
   )
 }

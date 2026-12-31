@@ -3,16 +3,30 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
+const PASSWORD_RULE_MESSAGE =
+  'Mật khẩu phải có ít nhất 8 ký tự, gồm chữ in hoa, chữ in thường, số và ký tự đặc biệt.'
+
+function isStrongPassword(val) {
+  return (
+    val.length >= 8 &&
+    /[A-Z]/.test(val) &&
+    /[a-z]/.test(val) &&
+    /[0-9]/.test(val) &&
+    /[^A-Za-z0-9\s]/.test(val)
+  )
+}
+
 export default function RecruiterRegisterPage() {
   const [fullName, setFullName] = useState('')
-  const [gender, setGender] = useState('Nam')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [companyName, setCompanyName] = useState('')
+  const [taxCode, setTaxCode] = useState('')
+  const [industry, setIndustry] = useState('Công nghệ Thông tin')
+  const [city, setCity] = useState('TP. Hồ Chí Minh')
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
@@ -20,18 +34,19 @@ export default function RecruiterRegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    setSuccess('')
+    if (!isStrongPassword(password)) {
+      setError(PASSWORD_RULE_MESSAGE)
+      return
+    }
+
     setLoading(true)
 
     const cleanEmail = email.trim().toLowerCase()
+    const rawPrefix = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')
     const autoUsername =
-      cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '') ||
-      `recruiter_${Date.now()}`
-
-    // Tạm thời tự sinh mã số thuế 10 số ngẫu nhiên ngầm ở backend để đáp ứng schema
-    const autoTaxCode = String(
-      Math.floor(1000000000 + Math.random() * 9000000000)
-    )
+      rawPrefix.length >= 6
+        ? rawPrefix.slice(0, 50)
+        : `recruiter_${rawPrefix || 'user'}_${String(Date.now()).slice(-4)}`
 
     try {
       await apiRequest('/auth/recruiter/register', {
@@ -45,20 +60,16 @@ export default function RecruiterRegisterPage() {
           phone_number: phoneNumber.trim() || null,
           job_title: jobTitle.trim(),
           company_name: companyName.trim(),
-          tax_code: autoTaxCode,
-          industry: 'Công nghệ Thông tin',
+          tax_code: taxCode.trim(),
+          industry: industry.trim() || 'Công nghệ Thông tin',
           street_address: 'Chưa cập nhật',
-          city: 'TP. Hồ Chí Minh',
+          city: city.trim() || 'TP. Hồ Chí Minh',
         }),
       })
 
-      setSuccess(
-        'Đăng ký tài khoản Nhà tuyển dụng thành công! Đang chuyển đến trang đăng nhập...'
-      )
-
-      setTimeout(() => {
-        navigate('/recruiter/login')
-      }, 1500)
+      navigate('/recruiter/login', {
+        state: { successMessage: 'Đăng ký tài khoản thành công!' },
+      })
     } catch (err) {
       setError(
         err.message ||
@@ -81,17 +92,9 @@ export default function RecruiterRegisterPage() {
 
         {/* Tiêu đề */}
         <div className="mb-6 text-center sm:mb-8">
-          <div className="mb-3 inline-flex items-center rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#1A241E]">
-            Đăng Ký Tuyển Dụng
-          </div>
-
           <h1 className="break-words text-2xl font-extrabold leading-tight text-[#1A241E] sm:text-3xl">
-            Tạo tài khoản Doanh nghiệp
+            Đăng ký tài khoản Tuyển dụng
           </h1>
-
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-gray-600">
-            Đăng tin tuyển dụng và kết nối nhanh chóng với các ứng viên phù hợp
-          </p>
         </div>
 
         {/* Thông báo lỗi */}
@@ -104,55 +107,25 @@ export default function RecruiterRegisterPage() {
           </div>
         )}
 
-        {/* Thông báo thành công */}
-        {success && (
-          <div
-            role="status"
-            className="mb-5 break-words rounded-xl border border-green-200 bg-green-50 p-3 text-sm leading-relaxed text-green-700"
-          >
-            {success}
-          </div>
-        )}
-
         {/* Form đăng ký */}
         <form onSubmit={handleSubmit} className="space-y-5">
 
-          {/* Họ tên và giới tính */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {/* Họ tên */}
+          <div className="min-w-0">
+            <label htmlFor="fullName" className={labelClass}>
+              Họ và tên *
+            </label>
 
-            <div className="min-w-0 sm:col-span-2">
-              <label htmlFor="fullName" className={labelClass}>
-                Họ và tên *
-              </label>
-
-              <input
-                id="fullName"
-                type="text"
-                required
-                autoComplete="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="VD: Nguyễn Tuyển Dụng"
-                className={inputClass}
-              />
-            </div>
-
-            <div className="min-w-0">
-              <label htmlFor="gender" className={labelClass}>
-                Giới tính
-              </label>
-
-              <select
-                id="gender"
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-                className={inputClass}
-              >
-                <option value="Nam">Nam</option>
-                <option value="Nữ">Nữ</option>
-                <option value="Khác">Khác</option>
-              </select>
-            </div>
+            <input
+              id="fullName"
+              type="text"
+              required
+              autoComplete="name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="VD: Nguyễn Tuyển Dụng"
+              className={inputClass}
+            />
           </div>
 
           {/* Email và mật khẩu */}
@@ -177,20 +150,27 @@ export default function RecruiterRegisterPage() {
 
             <div className="min-w-0">
               <label htmlFor="password" className={labelClass}>
-                Mật khẩu *
+                Mật khẩu *{' '}
+                <span className="text-xs font-normal text-gray-400">
+                  (tối thiểu 8 ký tự)
+                </span>
               </label>
 
               <input
                 id="password"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 className={inputClass}
               />
+
+              <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                Gồm chữ in hoa (A–Z), in thường (a–z), số (0–9) và ký tự đặc biệt (VD: @, #, $, !).
+              </p>
             </div>
           </div>
 
@@ -247,6 +227,57 @@ export default function RecruiterRegisterPage() {
               placeholder="VD: Cty Cổ Phần Công Nghệ CView"
               className={inputClass}
             />
+          </div>
+
+          {/* Mã số thuế, ngành nghề, thành phố */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="min-w-0">
+              <label htmlFor="taxCode" className={labelClass}>
+                Mã số thuế (MST) *
+              </label>
+              <input
+                id="taxCode"
+                type="text"
+                required
+                pattern="^[0-9]{10}(-[0-9]{3})?$"
+                value={taxCode}
+                onChange={(e) => setTaxCode(e.target.value)}
+                placeholder="VD: 0312345678"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label htmlFor="industry" className={labelClass}>
+                Ngành nghề *
+              </label>
+              <input
+                id="industry"
+                type="text"
+                required
+                minLength={2}
+                value={industry}
+                onChange={(e) => setIndustry(e.target.value)}
+                placeholder="VD: Công nghệ Thông tin"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label htmlFor="city" className={labelClass}>
+                Tỉnh / Thành phố *
+              </label>
+              <input
+                id="city"
+                type="text"
+                required
+                minLength={2}
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="VD: TP. Hồ Chí Minh"
+                className={inputClass}
+              />
+            </div>
           </div>
 
           {/* Nút đăng ký */}

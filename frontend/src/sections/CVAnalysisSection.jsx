@@ -61,10 +61,10 @@ function CVAnalysisSection() {
   return (
     <section
       id="phan-tich-cv"
-      className="relative isolate w-full overflow-hidden bg-transparent px-4 py-8 sm:px-6 sm:py-10 md:px-10 lg:px-[5%] lg:py-12"
+      className="relative isolate mt-8 w-full overflow-hidden bg-transparent px-4 py-8 sm:mt-12 sm:px-6 sm:py-10 md:px-10 lg:mt-16 lg:px-[5%] lg:py-12"
     >
       {/* Mục số liệu về việc làm (Đặt trước phần Phân tích CV) */}
-      <div className="mx-auto mb-16 w-full max-w-[1120px] px-2 sm:mb-20 sm:px-6 lg:mb-28">
+      <div className="mx-auto mb-20 w-full max-w-[1120px] px-2 sm:mb-28 sm:px-6 lg:mb-36">
         <div className="grid gap-8 lg:grid-cols-[1.2fr_3fr] lg:items-end lg:gap-10">
           <ScrollReveal
             direction="left"

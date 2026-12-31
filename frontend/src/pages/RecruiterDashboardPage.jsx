@@ -2,13 +2,120 @@ import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
+import { getRecruiterJobStatistics } from '../services/recruiterService'
 import logoCView from '../assets/logo-cview.png'
 import NotificationBell from '../components/NotificationBell'
 import RecruiterReachChart from '../components/RecruiterReachChart'
 
+function JobTrendChart({ title, total, series, color = '#1C4D2D', ariaLabel }) {
+  const safeSeries = Array.isArray(series) ? series : []
+  const maxVal = Math.max(1, ...safeSeries.map((d) => Number(d.count || 0)))
+  const chartW = 520
+  const chartH = 120
+  const padL = 24
+  const padR = 18
+  const padT = 18
+  const padB = 24
+  const plotW = chartW - padL - padR
+  const plotH = chartH - padT - padB
+  const barStep = safeSeries.length > 0 ? plotW / safeSeries.length : plotW
+  const barW = Math.max(4, Math.min(22, barStep * 0.58))
+  const minLabelSpacing = 40
+  const labelStep = Math.max(1, Math.ceil(minLabelSpacing / Math.max(1, barStep)))
+  const lastIdx = safeSeries.length - 1
+
+  return (
+    <div className="rounded-xl border border-gray-100 bg-gray-50/50 p-3">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-semibold text-gray-700">{title}</span>
+        <span className="text-[11px] text-gray-400">
+          Tổng: {Number(total || 0).toLocaleString('vi-VN')} lượt
+        </span>
+      </div>
+      <svg
+        viewBox={`0 0 ${chartW} ${chartH}`}
+        className="w-full h-32 overflow-visible"
+        role="img"
+        aria-label={ariaLabel}
+      >
+        <line
+          x1={padL}
+          y1={padT + plotH}
+          x2={chartW - padR}
+          y2={padT + plotH}
+          stroke="#E5E7EB"
+          strokeWidth="1"
+        />
+        {safeSeries.map((pt, idx) => {
+          const val = Number(pt.count || 0)
+          const h = maxVal > 0 ? (val / maxVal) * plotH : 0
+          const x = padL + idx * barStep + (barStep - barW) / 2
+          const y = padT + plotH - h
+          const showLabel =
+            idx === lastIdx ||
+            (idx % labelStep === 0 && (lastIdx - idx) * barStep >= minLabelSpacing)
+          return (
+            <g key={pt.date || idx}>
+              <title>{`${pt.label}: ${val} lượt`}</title>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={Math.max(val > 0 ? 3 : 0, h)}
+                rx="3"
+                fill={val > 0 ? color : '#E5E7EB'}
+              />
+              {val > 0 && (
+                <text
+                  x={x + barW / 2}
+                  y={y - 4}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fontWeight="600"
+                  fill={color}
+                >
+                  {val}
+                </text>
+              )}
+              {showLabel && (
+                <text
+                  x={x + barW / 2}
+                  y={chartH - 6}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fill="#6B7280"
+                >
+                  {pt.label}
+                </text>
+              )}
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
+
+function formatJobSalary(job) {
+  if (!job || job.isSalaryNegotiable) return 'Thỏa thuận'
+  const min = Number(job.salaryMin)
+  const max = Number(job.salaryMax)
+  if (min > 0 && max > 0) {
+    return `${(min / 1000000).toLocaleString('vi-VN')} - ${(max / 1000000).toLocaleString('vi-VN')} triệu VNĐ`
+  }
+  if (min > 0) {
+    return `Từ ${(min / 1000000).toLocaleString('vi-VN')} triệu VNĐ`
+  }
+  if (max > 0) {
+    return `Đến ${(max / 1000000).toLocaleString('vi-VN')} triệu VNĐ`
+  }
+  return 'Thỏa thuận'
+}
+
 export default function RecruiterDashboardPage() {
-  const { user, isAuthenticated, logout } = useAuth()
+  const { user, isAuthenticated, loading: authLoading, logout } = useAuth()
   const navigate = useNavigate()
+  const isRecruiter = isAuthenticated && (user?.roles?.includes('RECRUITER') || user?.roles?.includes('ADMIN'))
 
   // Trạng thái kết nối CSDL thực tế
   const [isDbConnected, setIsDbConnected] = useState(false)
@@ -27,9 +134,46 @@ export default function RecruiterDashboardPage() {
 
   // Modal chi tiết
   const [selectedJob, setSelectedJob] = useState(null)
+  const [jobStats, setJobStats] = useState(null)
+  const [jobStatsPeriod, setJobStatsPeriod] = useState('14d')
+  const [loadingJobStats, setLoadingJobStats] = useState(false)
+  const [jobStatsError, setJobStatsError] = useState('')
+
+  const fetchJobStatsForModal = useCallback(async (jobId, period) => {
+    setLoadingJobStats(true)
+    setJobStatsError('')
+    try {
+      const data = await getRecruiterJobStatistics(jobId, period)
+      setJobStats(data)
+    } catch {
+      setJobStatsError('Không thể tải thống kê chi tiết bài đăng.')
+      setJobStats(null)
+    } finally {
+      setLoadingJobStats(false)
+    }
+  }, [])
+
+  const handleOpenJobDetail = useCallback(async (item) => {
+    setSelectedJob(item)
+    setJobStats(null)
+    setJobStatsError('')
+    setJobStatsPeriod('14d')
+    if (!item || item.status !== 'APPROVED' || !item.id) {
+      setLoadingJobStats(false)
+      return
+    }
+    await fetchJobStatsForModal(item.id, '14d')
+  }, [fetchJobStatsForModal])
+
+  const handleChangeJobStatsPeriod = useCallback(async (nextPeriod) => {
+    setJobStatsPeriod(nextPeriod)
+    if (!selectedJob || selectedJob.status !== 'APPROVED' || !selectedJob.id) return
+    await fetchJobStatsForModal(selectedJob.id, nextPeriod)
+  }, [selectedJob, fetchJobStatsForModal])
 
   // 2. Hàm gọi API lấy danh sách tin tuyển dụng thực tế của Nhà tuyển dụng từ CSDL
   const fetchMyJobsFromDb = useCallback(async () => {
+    if (!isRecruiter) return
     setLoadingJobs(true)
     setErrorMessage('')
 
@@ -64,8 +208,9 @@ export default function RecruiterDashboardPage() {
                 : 'Chờ duyệt',
           rejectionReason: item.rejection_reason || null,
           domain: (item.domains && item.domains[0]?.domain_name) || 'Chưa phân loại',
-          salaryMin: item.salary_min || 0,
-          salaryMax: item.salary_max || 0,
+          isSalaryNegotiable: Boolean(item.is_salary_negotiable),
+          salaryMin: item.salary_min ?? null,
+          salaryMax: item.salary_max ?? null,
           city: (item.address && item.address.city) || 'Toàn quốc',
           skills: (item.skills && item.skills.map((s) => s.skill_name)) || [],
           description: item.job_description || '',
@@ -81,11 +226,15 @@ export default function RecruiterDashboardPage() {
     } finally {
       setLoadingJobs(false)
     }
-  }, [currentPage, statusFilter])
+  }, [currentPage, statusFilter, isRecruiter])
 
   const fetchMyJobStats = useCallback(async () => {
+    if (!isRecruiter) return
     try {
-      const firstPage = await apiRequest('/jobs/my-jobs?page=1&limit=100')
+      const [firstPage, reachStats] = await Promise.all([
+        apiRequest('/jobs/my-jobs?page=1&limit=100'),
+        apiRequest('/recruiter/statistics').catch(() => null),
+      ])
       const pageCount = Math.ceil((firstPage.total || 0) / 100)
       const remainingPages = await Promise.all(
         Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
@@ -93,21 +242,19 @@ export default function RecruiterDashboardPage() {
         )
       )
       const allJobs = [firstPage, ...remainingPages].flatMap((page) => page.items || [])
-      const totalViews = allJobs.reduce(
-        (total, job) => total + (job.view_count || job.views || 0),
-        0
-      )
+      const totalReach = Number(reachStats?.summary?.reach?.['Tháng']?.total ?? 0)
+      const totalCount = firstPage.total || allJobs.length
 
       setDbStats({
-        total: firstPage.total || 0,
+        total: totalCount,
         pending: allJobs.filter((job) => job.approval_status === 'PENDING').length,
-        avgViews: allJobs.length ? Math.round(totalViews / allJobs.length) : 0,
+        avgViews: totalCount > 0 ? Math.round(totalReach / totalCount) : 0,
       })
     } catch (err) {
       setDbStats(null)
       console.warn('Lỗi tải thống kê tin tuyển dụng:', err)
     }
-  }, [])
+  }, [isRecruiter])
 
   // Kích hoạt nạp dữ liệu khi đổi trang hoặc đổi bộ lọc trạng thái
   useEffect(() => {
@@ -156,6 +303,39 @@ export default function RecruiterDashboardPage() {
 
   const recruiterName = user?.full_name || user?.username || 'Nhà tuyển dụng'
   const currentMonthLabel = new Date().toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })
+
+  if (authLoading) {
+    return (
+      <main className="mx-auto max-w-[1160px] px-6 py-16 text-center text-sm text-[#1A241E]/60">
+        Đang kiểm tra quyền truy cập...
+      </main>
+    )
+  }
+
+  if (!isRecruiter) {
+    return (
+      <main className="mx-auto max-w-[720px] px-6 py-12">
+        <div className="rounded-3xl border border-[#1A241E]/10 bg-white p-8 text-center shadow-sm">
+          <h1 className="text-2xl font-extrabold text-[#1A241E]">Khu vực Nhà tuyển dụng</h1>
+          <p className="mt-2 text-sm text-[#1A241E]/65">
+            {isAuthenticated
+              ? 'Tài khoản hiện tại không có quyền truy cập trang quản lý nhà tuyển dụng.'
+              : 'Vui lòng đăng nhập bằng tài khoản Nhà tuyển dụng (RECRUITER) để tiếp tục.'}
+          </p>
+          {!isAuthenticated && (
+            <div className="mt-6 flex justify-center">
+              <Link
+                to="/recruiter/login"
+                className="rounded-xl bg-[#1E5631] px-5 py-2.5 text-sm font-bold !text-white transition hover:bg-[#1E5631]/90"
+              >
+                Đi tới trang Đăng nhập Nhà tuyển dụng
+              </Link>
+            </div>
+          )}
+        </div>
+      </main>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-transparent text-[#1A241E] font-['Manrope',sans-serif]">
@@ -208,7 +388,7 @@ export default function RecruiterDashboardPage() {
               <NotificationBell />
               {/* Thông tin tài khoản */}
             <Link
-              to="/recruiter/dashboard"
+              to="/recruiter/account"
               className="flex items-center gap-2 rounded-full bg-[#E6FADD] px-3.5 py-1.5 border border-[#4CAF50]/30 shadow-sm transition hover:bg-[#d8f5cb]"
             >
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E5631] text-xs font-bold text-white uppercase">
@@ -229,7 +409,7 @@ export default function RecruiterDashboardPage() {
                 type="button"
                 onClick={() => {
                   logout()
-                  navigate('/login')
+                  navigate('/recruiter/login')
                 }}
                 className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
               >
@@ -427,7 +607,7 @@ export default function RecruiterDashboardPage() {
                           {/* Hành động */}
                           <td className="py-4 text-right">
                             <button
-                              onClick={() => setSelectedJob(item)}
+                              onClick={() => handleOpenJobDetail(item)}
                               className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                             >
                               <span>Xem chi tiết</span>
@@ -499,7 +679,7 @@ export default function RecruiterDashboardPage() {
       ========================================================================= */}
       {selectedJob && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
             <div className="flex items-start justify-between pb-4 border-b border-gray-100">
               <div>
                 <span className="text-xs text-gray-400 font-medium">Chi tiết bài đăng tuyển dụng</span>
@@ -554,7 +734,7 @@ export default function RecruiterDashboardPage() {
               <div className="flex items-center justify-between">
                 <span className="text-gray-500 text-xs">Mức lương:</span>
                 <span className="font-semibold text-[#059669]">
-                  {(selectedJob.salaryMin / 1000000).toLocaleString('vi-VN')} - {(selectedJob.salaryMax / 1000000).toLocaleString('vi-VN')} triệu VNĐ
+                  {formatJobSalary(selectedJob)}
                 </span>
               </div>
 
@@ -585,6 +765,115 @@ export default function RecruiterDashboardPage() {
                   {selectedJob.description}
                 </p>
               </div>
+
+              {selectedJob.status === 'APPROVED' && (
+                <div className="pt-3 border-t border-gray-100 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#1C4D2D]">
+                      Thống kê hiệu quả bài đăng
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {loadingJobStats && (
+                        <span className="text-[11px] text-gray-400">Đang tải...</span>
+                      )}
+                      <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-[11px] font-semibold">
+                        {[
+                          { value: '14d', label: '14 ngày' },
+                          { value: '30d', label: '30 ngày' },
+                          { value: 'all', label: 'Tất cả' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => handleChangeJobStatsPeriod(opt.value)}
+                            className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
+                              jobStatsPeriod === opt.value
+                                ? 'bg-[#1C4D2D] text-white shadow-2xs'
+                                : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {jobStatsError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                      {jobStatsError}
+                    </div>
+                  )}
+
+                  {jobStats && (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                        <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
+                          <span className="block text-[11px] text-gray-500">Lượt truy cập</span>
+                          <span className="mt-0.5 block text-base font-bold text-[#1A241E]">
+                            {Number(jobStats.views_count || 0).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
+                          <span className="block text-[11px] text-gray-500">Lượt lưu</span>
+                          <span className="mt-0.5 block text-base font-bold text-[#1A241E]">
+                            {Number(jobStats.saves_count || 0).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
+                          <span className="block text-[11px] text-gray-500">Xuất hiện tìm kiếm</span>
+                          <span className="mt-0.5 block text-base font-bold text-[#1A241E]">
+                            {Number(jobStats.search_appearances_count || 0).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
+                          <span className="block text-[11px] text-gray-500">Lượt phân tích CV</span>
+                          <span className="mt-0.5 block text-base font-bold text-[#1C4D2D]">
+                            {Number(jobStats.cv_analyses_count || 0).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-2.5">
+                          <span className="block text-[11px] text-emerald-700">Điểm fit TB</span>
+                          <span className="mt-0.5 block text-base font-bold text-[#1C4D2D]">
+                            {jobStats.avg_fit_score !== null && jobStats.avg_fit_score !== undefined
+                              ? `${Number(jobStats.avg_fit_score).toFixed(1)}%`
+                              : '—'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3">
+                        <JobTrendChart
+                          title={`Lượt truy cập theo thời gian (${
+                            jobStatsPeriod === '14d'
+                              ? '14 ngày gần nhất'
+                              : jobStatsPeriod === '30d'
+                                ? '30 ngày gần nhất'
+                                : 'Tất cả'
+                          })`}
+                          total={(jobStats.views_by_date || []).reduce((acc, d) => acc + Number(d.count || 0), 0)}
+                          series={jobStats.views_by_date}
+                          color="#2563EB"
+                          ariaLabel="Biểu đồ số lượt truy cập theo thời gian"
+                        />
+                        <JobTrendChart
+                          title={`Lượt phân tích CV theo thời gian (${
+                            jobStatsPeriod === '14d'
+                              ? '14 ngày gần nhất'
+                              : jobStatsPeriod === '30d'
+                                ? '30 ngày gần nhất'
+                                : 'Tất cả'
+                          })`}
+                          total={(jobStats.cv_analyses_by_date || []).reduce((acc, d) => acc + Number(d.count || 0), 0)}
+                          series={jobStats.cv_analyses_by_date}
+                          color="#1C4D2D"
+                          ariaLabel="Biểu đồ số lượt phân tích CV theo thời gian"
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-gray-100 flex justify-end">

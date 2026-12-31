@@ -1,6 +1,7 @@
 
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import SuccessAlert from '../components/SuccessAlert'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 
@@ -12,6 +13,10 @@ export default function RecruiterLoginPage() {
 
   const { login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [successMessage, setSuccessMessage] = useState(
+    () => location.state?.successMessage || ''
+  )
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -28,8 +33,12 @@ export default function RecruiterLoginPage() {
       })
 
       await login(data)
-      alert('Đăng nhập Nhà tuyển dụng thành công!')
-      navigate('/recruiter/dashboard')
+      const rawFrom = location.state?.from
+      const safeFrom =
+        typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//') && rawFrom !== '/recruiter/login'
+          ? rawFrom
+          : null
+      navigate(safeFrom || '/recruiter/dashboard', { replace: true })
     } catch (err) {
       setError(
         err.message ||
@@ -48,21 +57,17 @@ export default function RecruiterLoginPage() {
 
   return (
     <main className="flex min-h-[calc(100svh-100px)] w-full items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
+      <SuccessAlert
+        message={successMessage}
+        onClose={() => setSuccessMessage('')}
+      />
       <div className="w-full max-w-md rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-8">
 
         {/* Tiêu đề */}
         <div className="mb-6 text-center sm:mb-8">
-          <div className="mb-3 inline-flex items-center rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#1A241E]">
-            Cổng Tuyển Dụng
-          </div>
-
           <h1 className="break-words text-2xl font-extrabold leading-tight text-[#1A241E] sm:text-3xl">
             Đăng nhập Nhà tuyển dụng
           </h1>
-
-          <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-gray-600 sm:max-w-none">
-            Quản lý tin tuyển dụng và tiếp cận ứng viên tiềm năng cùng CView
-          </p>
         </div>
 
         {/* Thông báo lỗi */}
@@ -123,21 +128,6 @@ export default function RecruiterLoginPage() {
             {loading ? 'Đang xác thực...' : 'Đăng nhập Tuyển dụng'}
           </button>
         </form>
-
-        {/* Tài khoản mẫu */}
-        <div className="mt-5 rounded-xl border border-gray-100 bg-gray-50 p-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
-          <p className="font-semibold text-[#1A241E]">
-            Tài khoản mẫu
-          </p>
-
-          <p className="mt-1 break-all">
-            Email: recruiter01@techcorp.vn
-          </p>
-
-          <p className="break-all">
-            Mật khẩu: Password@123
-          </p>
-        </div>
 
         {/* Điều hướng */}
         <div className="mt-6 space-y-4 text-center text-sm text-gray-600">

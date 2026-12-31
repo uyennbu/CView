@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import CandidateDetailModal from '../components/admin/CandidateDetailModal'
 import AccountStatusModal from '../components/admin/AccountStatusModal'
+import AdminPageHeader from '../components/admin/AdminPageHeader'
+import CandidateAnalyticsSection from '../components/admin/CandidateAnalyticsSection'
 import { getAccountStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 function formatDateVi(value) {
@@ -75,15 +77,23 @@ export default function AdminCandidatesPage() {
   const [candidates, setCandidates] = useState([])
   const [kpis, setKpis] = useState(null)
   const [loadingData, setLoadingData] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState('')
+  const [analytics, setAnalytics] = useState(null)
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false)
+  const [analyticsPeriod, setAnalyticsPeriod] = useState('14d')
+  const [analyticsTopK, setAnalyticsTopK] = useState(10)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
   const [submittingId, setSubmittingId] = useState(null)
 
-  // Bộ lọc
+  // Bộ lọc & phân trang
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [cvFilter, setCvFilter] = useState('ALL')
   const [sortOrder, setSortOrder] = useState('NEWEST')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [totalItems, setTotalItems] = useState(0)
+  const pageSize = 20
 
   // Modals
   const [selectedCandidateId, setSelectedCandidateId] = useState(null)
@@ -95,24 +105,38 @@ export default function AdminCandidatesPage() {
     setLoadingData(true)
     setErrorMessage('')
     try {
-      const res = await apiRequest('/statistics/admin/candidates?limit=100')
+      const params = new URLSearchParams()
+      params.set('limit', String(pageSize))
+      params.set('offset', String((currentPage - 1) * pageSize))
+      if (searchQuery.trim()) params.set('search', searchQuery.trim())
+      if (statusFilter !== 'ALL') params.set('account_status', statusFilter)
+      if (cvFilter !== 'ALL') params.set('cv_filter', cvFilter)
+      params.set('sort_by', sortOrder === 'MOST_CVS' ? 'most_analyses' : 'newest')
+
+      const res = await apiRequest(`/statistics/admin/candidates?${params.toString()}`)
       if (Array.isArray(res)) {
         setCandidates(res.map(normalizeCandidate).filter(Boolean))
+        setTotalItems(res.length)
         setKpis(null)
       } else if (Array.isArray(res?.items)) {
-        setCandidates(res.items.map(normalizeCandidate).filter(Boolean))
+        const normalized = res.items.map(normalizeCandidate).filter(Boolean)
+        setCandidates(normalized)
+        setTotalItems(Number(res.pagination?.total ?? res.total ?? normalized.length))
         setKpis(res.kpis ?? null)
       } else {
         throw new Error('Dữ liệu ứng viên không hợp lệ.')
       }
+      setLastUpdated(new Date().toLocaleString('vi-VN'))
     } catch (err) {
       setCandidates([])
+      setTotalItems(0)
       setKpis(null)
+      setLastUpdated('')
       setErrorMessage(err?.message || 'Không thể tải danh sách ứng viên từ máy chủ.')
     } finally {
       setLoadingData(false)
     }
-  }, [isAdmin])
+  }, [isAdmin, currentPage, pageSize, searchQuery, statusFilter, cvFilter, sortOrder])
 
   const handleOpenCandidateDetail = async (candidateId) => {
     setSelectedCandidateId(candidateId)
@@ -125,7 +149,7 @@ export default function AdminCandidatesPage() {
         matchedJob: [ca.target_domain, ca.target_city].filter(Boolean).join(' · ')
           || `${Number(ca.matched_jobs_count) || 0} việc làm phù hợp`,
         analyzedAt: formatDateVi(ca.created_at) ?? '—',
-        score: Number(ca.matched_jobs_count) || 0,
+        matchedJobsCount: Number(ca.matched_jobs_count) || 0,
       }))
       setCandidates((prev) =>
         prev.map((item) =>
@@ -143,12 +167,34 @@ export default function AdminCandidatesPage() {
     }
   }
 
+  const fetchAnalytics = useCallback(async () => {
+    if (!isAdmin) return
+    setLoadingAnalytics(true)
+    try {
+      const res = await apiRequest(
+        `/statistics/admin/candidates/analytics?period=${encodeURIComponent(analyticsPeriod)}&top_k=${analyticsTopK}`
+      )
+      setAnalytics(res)
+    } catch {
+      setAnalytics(null)
+    } finally {
+      setLoadingAnalytics(false)
+    }
+  }, [isAdmin, analyticsPeriod, analyticsTopK])
+
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchCandidates()
     }, 0)
     return () => clearTimeout(timer)
   }, [fetchCandidates])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchAnalytics()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fetchAnalytics])
 
   useEffect(() => {
     if (!toastMessage) return undefined
@@ -215,34 +261,18 @@ export default function AdminCandidatesPage() {
     return { total, active, locked, totalCvs }
   }, [candidates, kpis])
 
-  // Lọc & sắp xếp danh sách
+  // Sắp xếp danh sách đã lọc từ server (giữ nguyên kết quả khớp username/account_id từ backend)
   const filteredCandidates = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const list = candidates.filter((item) => {
-      const matchSearch =
-        !q ||
-        item.fullName.toLowerCase().includes(q) ||
-        item.email.toLowerCase().includes(q) ||
-        item.id.toLowerCase().includes(q) ||
-        item.candidateCode.toLowerCase().includes(q)
-      const matchStatus = statusFilter === 'ALL' || item.status === statusFilter
-      const matchCv =
-        cvFilter === 'ALL' ||
-        (cvFilter === 'HAS_CV' && item.cvCount > 0) ||
-        (cvFilter === 'NO_CV' && item.cvCount === 0)
-      return matchSearch && matchStatus && matchCv
-    })
-
     if (sortOrder === 'MOST_CVS') {
-      return [...list].sort((a, b) => (Number(b.cvCount) || 0) - (Number(a.cvCount) || 0))
+      return [...candidates].sort((a, b) => (Number(b.cvCount) || 0) - (Number(a.cvCount) || 0))
     }
 
-    return [...list].sort(
+    return [...candidates].sort(
       (a, b) =>
         getDateTimestamp(b.joinedAtRaw || b.joinedAt)
         - getDateTimestamp(a.joinedAtRaw || a.joinedAt)
     )
-  }, [candidates, searchQuery, statusFilter, cvFilter, sortOrder])
+  }, [candidates, sortOrder])
 
   if (loading) {
     return (
@@ -341,29 +371,16 @@ export default function AdminCandidatesPage() {
       {/* NỘI DUNG CHÍNH */}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1440px]">
-          <header className="mb-7 flex flex-col gap-4 border-b border-cview-dark/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[0.12em] text-cview-primary">
-                Quản trị CView <span className="text-cview-dark/40">/ Ứng viên</span>
-              </div>
-              <div className="mt-1 text-xs text-cview-dark/50">
-                Quản lý hồ sơ người tìm việc và lịch sử sử dụng phân tích CV
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={fetchCandidates}
-                disabled={loadingData}
-                className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2 text-xs font-bold text-cview-dark transition hover:border-cview-primary/30 hover:bg-cview-mint/40 disabled:opacity-60"
-              >
-                {loadingData ? 'Đang làm mới...' : 'Làm mới dữ liệu'}
-              </button>
-              <span className="rounded-full bg-cview-mint px-4 py-2 text-xs font-bold text-cview-primary">
-                {user?.username || 'Quản trị viên'}
-              </span>
-            </div>
-          </header>
+          <AdminPageHeader
+            section="Ứng viên"
+            lastUpdated={lastUpdated}
+            onRefresh={() => {
+              fetchCandidates()
+              fetchAnalytics()
+            }}
+            loading={loadingData || loadingAnalytics}
+            username={user?.username}
+          />
 
           <h2 className="mb-6 text-3xl font-extrabold tracking-tight text-cview-dark">Quản lý thông tin ứng viên</h2>
 
@@ -393,6 +410,16 @@ export default function AdminCandidatesPage() {
             </div>
           </div>
 
+          {/* PHÂN TÍCH ỨNG VIÊN */}
+          <CandidateAnalyticsSection
+            analytics={analytics}
+            loading={loadingAnalytics}
+            period={analyticsPeriod}
+            onChangePeriod={setAnalyticsPeriod}
+            topK={analyticsTopK}
+            onChangeTopK={setAnalyticsTopK}
+          />
+
           {/* BỘ LỌC & BẢNG DANH SÁCH */}
           <section className="rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -400,7 +427,10 @@ export default function AdminCandidatesPage() {
                 type="text"
                 aria-label="Tìm ứng viên"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Tìm tên, email hoặc mã UV..."
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
@@ -408,7 +438,10 @@ export default function AdminCandidatesPage() {
               <select
                 aria-label="Lọc theo trạng thái tài khoản"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Trạng thái: Tất cả</option>
@@ -419,7 +452,10 @@ export default function AdminCandidatesPage() {
               <select
                 aria-label="Lọc theo tình trạng CV"
                 value={cvFilter}
-                onChange={(e) => setCvFilter(e.target.value)}
+                onChange={(e) => {
+                  setCvFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Hồ sơ CV: Tất cả</option>
@@ -430,7 +466,10 @@ export default function AdminCandidatesPage() {
               <select
                 aria-label="Sắp xếp ứng viên"
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
+                onChange={(e) => {
+                  setSortOrder(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="NEWEST">Mới tham gia nhất</option>
@@ -526,6 +565,31 @@ export default function AdminCandidatesPage() {
                 </tbody>
               </table>
             </div>
+            {totalItems > pageSize && (
+              <div className="mt-4 flex items-center justify-between border-t border-cview-dark/10 pt-4 text-xs">
+                <span className="text-cview-dark/60">
+                  Trang {currentPage} / {Math.max(1, Math.ceil(totalItems / pageSize))} · Tổng {totalItems} ứng viên
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1 || loadingData}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold text-cview-dark disabled:opacity-40"
+                  >
+                    ← Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= Math.ceil(totalItems / pageSize) || loadingData}
+                    onClick={() => setCurrentPage((p) => p + 1)}
+                    className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold text-cview-dark disabled:opacity-40"
+                  >
+                    Sau →
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </main>
