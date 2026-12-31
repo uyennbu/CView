@@ -217,6 +217,17 @@ def save_job(
     return job_service.save_job_for_candidate(db=db, account_id=account_id, job_id=job_id)
 
 
+@router.delete("/{job_id}/save", status_code=status.HTTP_200_OK)
+def unsave_job(
+    job_id: uuid.UUID,
+    token_payload: dict = Depends(require_roles("CANDIDATE")),
+    db: Session = Depends(get_db),
+):
+    """Bỏ lưu việc làm yêu thích."""
+    account_id = uuid.UUID(token_payload.get("sub"))
+    return job_service.unsave_job_for_candidate(db=db, account_id=account_id, job_id=job_id)
+
+
 @router.post("/{job_id}/apply", status_code=status.HTTP_201_CREATED)
 def apply_job(
     job_id: uuid.UUID,

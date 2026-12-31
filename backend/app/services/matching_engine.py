@@ -462,6 +462,7 @@ def run_cv_analysis(
         analysis.total_jobs_scanned = len(jobs)
         analysis.matched_jobs_count = len(saved_results)
         analysis.execution_time_ms = int((time.perf_counter() - t0) * 1000)
+        analysis.evaluation = evaluation
         db.commit()
         db.refresh(analysis)
         return {"analysis": analysis, "evaluation": evaluation, "results": saved_results}

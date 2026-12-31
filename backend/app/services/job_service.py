@@ -7,7 +7,7 @@ from typing import Optional
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -404,6 +404,37 @@ def save_job_for_candidate(
     }
 
 
+def unsave_job_for_candidate(
+    db: Session,
+    account_id: uuid.UUID,
+    job_id: uuid.UUID,
+) -> dict:
+    """Xóa tin tuyển dụng khỏi danh sách saved_jobs của ứng viên."""
+    candidate = db.scalar(
+        select(CandidateProfile).where(CandidateProfile.account_id == account_id)
+    )
+    if not candidate:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy hồ sơ ứng viên.",
+        )
+
+    db.execute(
+        text("""
+            DELETE FROM saved_jobs
+            WHERE candidate_id = :candidate_id AND job_post_id = :job_post_id
+        """),
+        {"candidate_id": str(candidate.candidate_id), "job_post_id": str(job_id)},
+    )
+    db.commit()
+    return {
+        "job_id": str(job_id),
+        "candidate_id": str(candidate.candidate_id),
+        "saved": False,
+        "message": "Đã bỏ lưu công việc khỏi danh sách yêu thích.",
+    }
+
+
 def apply_job_for_candidate(
     db: Session,
     account_id: uuid.UUID,
@@ -749,6 +780,19 @@ def search_jobs(
     )
 
     items = [_format_job_post_response(post, db) for post in posts]
+
+    if posts:
+        returned_job_ids = [post.job_post_id for post in posts]
+        try:
+            db.execute(
+                update(JobPost)
+                .where(JobPost.job_post_id.in_(returned_job_ids))
+                .values(search_appearances_count=JobPost.search_appearances_count + 1)
+            )
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            logger.warning("Không thể cập nhật search_appearances_count: %s", exc)
 
     # Tự động ghi vết vào bảng search_history nếu tài khoản đăng nhập là Ứng viên (CANDIDATE)
     if current_account_id:
