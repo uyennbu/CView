@@ -326,6 +326,7 @@ def analyze_cv(
         cv_profile=cv_profile,
         top_k=payload.top_k,
         include_job_explanations=False,
+        time_range=payload.time_range,
     )
     return _serialize_analysis(
         outcome["analysis"], outcome["results"], outcome["evaluation"]
