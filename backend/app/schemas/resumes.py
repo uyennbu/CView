@@ -89,6 +89,11 @@ class CVAnalysisCreateRequest(BaseModel):
         pattern=r"^(INTERN|FRESHER|JUNIOR|MIDDLE|SENIOR|LEAD)$",
         description="Cấp bậc mục tiêu: INTERN, FRESHER, JUNIOR, MIDDLE, SENIOR, LEAD",
     )
+    time_range: str = Field(
+        default="ACTIVE",
+        pattern=r"^(ACTIVE|WITHIN_3_MONTHS|WITHIN_6_MONTHS|WITHIN_1_YEAR)$",
+        description="Khoảng thời gian hạn nộp của công việc cho phép phân tích",
+    )
     top_k: int = Field(
         default=20,
         ge=1,
@@ -127,6 +132,8 @@ class CVAnalysisCreateRequest(BaseModel):
         for num_field in ("target_min_salary", "target_experience_years"):
             if cleaned.get(num_field) == "":
                 cleaned[num_field] = None
+        if not cleaned.get("time_range"):
+            cleaned["time_range"] = "ACTIVE"
         return cleaned
 
 

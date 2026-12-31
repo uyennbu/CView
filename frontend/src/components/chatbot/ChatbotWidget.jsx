@@ -3,8 +3,10 @@ import { useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import {
   createMessage,
+  getChatbotConversationDetail,
   getQuickReplies,
   getWelcomeMessage,
+  listChatbotConversations,
   sendChatMessage,
 } from '../../services/chatbotService'
 import ChatComposer from './ChatComposer'
@@ -28,10 +30,25 @@ function loadStoredMessages(storageKey, roleKey, displayName) {
   return [getWelcomeMessage(roleKey, displayName)]
 }
 
-function ChatbotPanel({ storageKey, roleKey, displayName, onClose }) {
+function ChatbotPanel({
+  storageKey,
+  roleKey,
+  displayName,
+  isAuthenticated,
+  onClose,
+}) {
+  const convStorageKey = `${storageKey}_conv`
   const [messages, setMessages] = useState(() =>
     loadStoredMessages(storageKey, roleKey, displayName)
   )
+  const [conversationId, setConversationId] = useState(() => {
+    if (!isAuthenticated) return null
+    try {
+      return sessionStorage.getItem(convStorageKey) || null
+    } catch {
+      return null
+    }
+  })
   const [inputValue, setInputValue] = useState('')
   const [isSending, setIsSending] = useState(false)
   const isMountedRef = useRef(true)
@@ -42,6 +59,54 @@ function ChatbotPanel({ storageKey, roleKey, displayName, onClose }) {
       isMountedRef.current = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined
+    let cancelled = false
+
+    const hydrateConversation = async () => {
+      try {
+        let targetConvId = null
+        try {
+          targetConvId = sessionStorage.getItem(convStorageKey)
+        } catch {
+          targetConvId = null
+        }
+
+        if (!targetConvId) {
+          const listRes = await listChatbotConversations({ page: 1, limit: 1 })
+          targetConvId = listRes?.items?.[0]?.conversation_id || null
+        }
+
+        if (!targetConvId || cancelled) return
+
+        const detail = await getChatbotConversationDetail(targetConvId)
+        if (cancelled || !isMountedRef.current) return
+
+        setConversationId(detail.conversationId)
+        try {
+          sessionStorage.setItem(convStorageKey, detail.conversationId)
+        } catch {
+          // Bỏ qua
+        }
+
+        if (detail.messages.length > 0) {
+          setMessages(detail.messages)
+        }
+      } catch {
+        try {
+          sessionStorage.removeItem(convStorageKey)
+        } catch {
+          // Bỏ qua
+        }
+      }
+    }
+
+    hydrateConversation()
+    return () => {
+      cancelled = true
+    }
+  }, [isAuthenticated, convStorageKey])
 
   useEffect(() => {
     try {
@@ -56,20 +121,38 @@ function ChatbotPanel({ storageKey, roleKey, displayName, onClose }) {
     const text = rawText.trim()
     if (!text || isSending) return
 
+    const historySnapshot = messages
     const userMsg = createMessage({ role: 'user', content: text })
     setMessages((prev) => [...prev, userMsg])
     setInputValue('')
     setIsSending(true)
 
     try {
-      const reply = await sendChatMessage({ message: text, role: roleKey })
+      const reply = await sendChatMessage({
+        message: text,
+        conversationId,
+        history: historySnapshot,
+        isAuthenticated,
+      })
       if (!isMountedRef.current) return
+
+      if (reply.conversationId) {
+        setConversationId(reply.conversationId)
+        try {
+          sessionStorage.setItem(convStorageKey, reply.conversationId)
+        } catch {
+          // Bỏ qua
+        }
+      }
+
       setMessages((prev) => [
         ...prev,
         createMessage({
           role: 'assistant',
           content: reply.content,
           jobs: reply.jobs || [],
+          actions: reply.actions || [],
+          createdAt: reply.createdAt,
         }),
       ])
     } catch (err) {
@@ -100,9 +183,11 @@ function ChatbotPanel({ storageKey, roleKey, displayName, onClose }) {
   const handleReset = () => {
     try {
       sessionStorage.removeItem(storageKey)
+      sessionStorage.removeItem(convStorageKey)
     } catch {
       // Bỏ qua
     }
+    setConversationId(null)
     setInputValue('')
     setMessages([getWelcomeMessage(roleKey, displayName)])
   }
@@ -263,6 +348,7 @@ export default function ChatbotWidget() {
         storageKey={storageKey}
         roleKey={roleKey}
         displayName={displayName}
+        isAuthenticated={isAuthenticated}
         onClose={() => setIsOpen(false)}
       />
     )

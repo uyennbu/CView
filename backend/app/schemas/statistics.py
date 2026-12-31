@@ -64,6 +64,20 @@ class IncidentLogItem(BaseModel):
     stackTrace: str = ""
 
 
+class ActivityLogItem(BaseModel):
+    id: str
+    time: Optional[str] = None
+    date: Optional[str] = None
+    username: str = "Hệ thống"
+    actionType: str
+    targetEntity: str
+    targetId: str = "—"
+    method: str = "—"
+    path: str = "—"
+    statusCode: Optional[int] = None
+    durationMs: Optional[float] = None
+
+
 class AdminSecurityOverviewResponse(BaseModel):
     """Schema chuẩn hóa cho API GET /api/v1/statistics/admin/security."""
 
@@ -74,3 +88,4 @@ class AdminSecurityOverviewResponse(BaseModel):
     endpointLatencies: list[EndpointLatencyItem] = Field(default_factory=list)
     serviceErrors: list[ServiceErrorSummary] = Field(default_factory=list)
     incidentLogs: list[IncidentLogItem] = Field(default_factory=list)
+    activityLogs: list[ActivityLogItem] = Field(default_factory=list)

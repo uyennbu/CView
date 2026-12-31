@@ -1,7 +1,13 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useSavedJobs } from '../hooks/useSavedJobs'
 import { apiRequest } from '../services/api'
+import {
+  CITY_OPTIONS,
+  EMPLOYMENT_OPTIONS,
+  WORKPLACE_OPTIONS,
+} from '../constants/cvFilters'
 
 function splitLines(text) {
   if (typeof text === 'string') {
@@ -65,6 +71,7 @@ export default function JobsPage() {
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [domains, setDomains] = useState([])
+  const { isSaved, isSaving, toggleSave, saveError } = useSavedJobs()
 
   const handleCloseModal = useCallback(() => {
     setSelectedJob(null)
@@ -243,9 +250,9 @@ export default function JobsPage() {
       </section>
 
       {/* Thông báo lỗi nếu không tải được danh sách */}
-      {errorMessage && (
+      {(errorMessage || saveError) && (
         <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-          {errorMessage}
+          {errorMessage || saveError}
         </div>
       )}
 
@@ -273,12 +280,11 @@ export default function JobsPage() {
             onChange={(e) => updateFilter('city', e.target.value)}
           >
             <option value="">Tất cả địa điểm</option>
-            <option value="Hà Nội">Hà Nội</option>
-            <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-            <option value="Đà Nẵng">Đà Nẵng</option>
-            <option value="Cần Thơ">Cần Thơ</option>
-            <option value="Hải Phòng">Hải Phòng</option>
-            <option value="Bình Dương">Bình Dương</option>
+            {CITY_OPTIONS.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
+            ))}
           </select>
 
           {/* Lĩnh vực */}
@@ -306,11 +312,11 @@ export default function JobsPage() {
             onChange={(e) => updateFilter('employmentType', e.target.value)}
           >
             <option value="">Loại hình công việc</option>
-            <option value="FULL_TIME">Toàn thời gian (FULL_TIME)</option>
-            <option value="PART_TIME">Bán thời gian (PART_TIME)</option>
-            <option value="INTERNSHIP">Thực tập (INTERNSHIP)</option>
-            <option value="CONTRACT">Hợp đồng (CONTRACT)</option>
-            <option value="FREELANCE">Freelance</option>
+            {EMPLOYMENT_OPTIONS.filter((opt) => opt.value).map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
 
           {/* Hình thức làm việc */}
@@ -320,9 +326,11 @@ export default function JobsPage() {
             onChange={(e) => updateFilter('workMode', e.target.value)}
           >
             <option value="">Hình thức làm việc</option>
-            <option value="ON_SITE">Tại văn phòng (ON_SITE)</option>
-            <option value="REMOTE">Từ xa (REMOTE)</option>
-            <option value="HYBRID">Linh hoạt (HYBRID)</option>
+            {WORKPLACE_OPTIONS.filter((opt) => opt.value).map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
 
           {/* Mức lương */}
@@ -378,7 +386,7 @@ export default function JobsPage() {
             }
             className={quickChip(filters.workMode === 'REMOTE')}
           >
-            Remote
+            Từ xa
           </button>
 
           <button
@@ -475,16 +483,37 @@ export default function JobsPage() {
                   </div>
                 </div>
 
-                {/* Xem chi tiết */}
+                {/* Xem chi tiết & Lưu việc làm */}
                 <div className="mt-4 flex flex-col gap-3 border-t border-gray-100 pt-3 text-xs text-gray-400 sm:flex-row sm:items-center sm:justify-between">
                   <span>Hạn nộp: {job.deadline}</span>
 
-                  <button
-                    onClick={() => setSelectedJob(job)}
-                    className="w-full rounded-full bg-[#1E5631] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#43A047] cursor-pointer sm:w-auto"
-                  >
-                    Xem chi tiết
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isSaving(job.id)}
+                      onClick={() => toggleSave(job.id)}
+                      aria-pressed={isSaved(job.id)}
+                      className={`flex-1 rounded-full border px-4 py-2 text-xs font-semibold transition cursor-pointer disabled:opacity-50 sm:flex-none ${
+                        isSaved(job.id)
+                          ? 'border-[#1E5631] bg-[#E6FADD] text-[#1E5631]'
+                          : 'border-[#1E5631]/25 bg-white text-[#1E5631] hover:bg-[#F2FAEF]'
+                      }`}
+                    >
+                      {isSaving(job.id)
+                        ? 'Đang xử lý...'
+                        : isSaved(job.id)
+                          ? 'Đã lưu'
+                          : 'Lưu việc làm'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedJob(job)}
+                      className="flex-1 rounded-full bg-[#1E5631] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#43A047] cursor-pointer sm:flex-none"
+                    >
+                      Xem chi tiết
+                    </button>
+                  </div>
                 </div>
               </article>
             ))}
@@ -691,13 +720,34 @@ export default function JobsPage() {
               </div>
             </div>
 
-            {/* Nút đóng Modal */}
-            <button
-              onClick={handleCloseModal}
-              className="mt-7 w-full rounded-full bg-[#FF4B6E] py-3 font-bold text-white transition hover:bg-[#ed3d60] cursor-pointer sm:mt-8"
-            >
-              Đóng chi tiết
-            </button>
+            {/* Nút hành động Modal */}
+            <div className="mt-7 flex flex-col gap-2.5 sm:mt-8 sm:flex-row">
+              <button
+                type="button"
+                disabled={isSaving(selectedJob.id)}
+                onClick={() => toggleSave(selectedJob.id)}
+                aria-pressed={isSaved(selectedJob.id)}
+                className={`w-full rounded-full border py-3 font-bold transition cursor-pointer disabled:opacity-50 ${
+                  isSaved(selectedJob.id)
+                    ? 'border-[#1E5631] bg-[#E6FADD] text-[#1E5631]'
+                    : 'border-[#1E5631]/30 bg-white text-[#1E5631] hover:bg-[#F2FAEF]'
+                }`}
+              >
+                {isSaving(selectedJob.id)
+                  ? 'Đang xử lý...'
+                  : isSaved(selectedJob.id)
+                    ? 'Đã lưu việc làm'
+                    : 'Lưu việc làm'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                className="w-full rounded-full bg-[#FF4B6E] py-3 font-bold text-white transition hover:bg-[#ed3d60] cursor-pointer"
+              >
+                Đóng chi tiết
+              </button>
+            </div>
           </div>
         </div>
       )}

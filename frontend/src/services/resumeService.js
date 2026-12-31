@@ -24,6 +24,10 @@ export async function analyzeResume(resumeId, targets = {}) {
       ...(targets.target_job_type ? { target_job_type: targets.target_job_type } : {}),
       ...(targets.target_workplace_type ? { target_workplace_type: targets.target_workplace_type } : {}),
       ...(targets.target_min_salary ? { target_min_salary: targets.target_min_salary } : {}),
+      ...(targets.target_experience_years !== undefined && targets.target_experience_years !== null
+        ? { target_experience_years: targets.target_experience_years }
+        : {}),
+      ...(targets.time_range ? { time_range: targets.time_range } : {}),
     }),
   });
 }
