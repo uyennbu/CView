@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import RecruiterDetailModal from '../components/admin/RecruiterDetailModal'
 import AccountStatusModal from '../components/admin/AccountStatusModal'
+import AdminPageHeader from '../components/admin/AdminPageHeader'
+import RecruiterAnalyticsSection from '../components/admin/RecruiterAnalyticsSection'
 import { getAccountStatusLabel, getRecruiterVerificationStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 const MST_STATUS_CLASS = {
@@ -93,6 +95,13 @@ export default function AdminRecruitersPage() {
   const [recruiters, setRecruiters] = useState([])
   const [kpis, setKpis] = useState(null)
   const [loadingData, setLoadingData] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState('')
+  const [analytics, setAnalytics] = useState(null)
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false)
+  const [analyticsPeriod, setAnalyticsPeriod] = useState('14d')
+  const [rankingPeriod, setRankingPeriod] = useState('month')
+  const [skillDomainId, setSkillDomainId] = useState(null)
+  const [analyticsTopK, setAnalyticsTopK] = useState(10)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
   const [submittingId, setSubmittingId] = useState(null)
@@ -137,10 +146,12 @@ export default function AdminRecruitersPage() {
       } else {
         throw new Error('Dữ liệu nhà tuyển dụng không hợp lệ.')
       }
+      setLastUpdated(new Date().toLocaleString('vi-VN'))
     } catch (err) {
       setRecruiters([])
       setTotalItems(0)
       setKpis(null)
+      setLastUpdated('')
       setErrorMessage(err?.message || 'Không thể tải danh sách nhà tuyển dụng từ máy chủ.')
     } finally {
       setLoadingData(false)
@@ -179,12 +190,37 @@ export default function AdminRecruitersPage() {
     }
   }
 
+  const fetchAnalytics = useCallback(async () => {
+    if (!isAdmin) return
+    setLoadingAnalytics(true)
+    try {
+      const params = new URLSearchParams()
+      params.set('period', analyticsPeriod)
+      params.set('ranking_period', rankingPeriod)
+      params.set('top_k', String(analyticsTopK))
+      if (skillDomainId) params.set('skill_domain_id', String(skillDomainId))
+      const res = await apiRequest(`/statistics/admin/recruiters/analytics?${params.toString()}`)
+      setAnalytics(res)
+    } catch {
+      setAnalytics(null)
+    } finally {
+      setLoadingAnalytics(false)
+    }
+  }, [isAdmin, analyticsPeriod, rankingPeriod, skillDomainId, analyticsTopK])
+
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchRecruiters()
     }, 0)
     return () => clearTimeout(timer)
   }, [fetchRecruiters])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchAnalytics()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fetchAnalytics])
 
   useEffect(() => {
     if (!toastMessage) return undefined
@@ -197,7 +233,7 @@ export default function AdminRecruitersPage() {
     setErrorMessage('')
     const target = recruiters.find((item) => item.id === recruiterId)
     if (!target?.companyId) {
-      setErrorMessage('Không tìm thấy mã doanh nghiệp để cập nhật trạng thái MST.')
+      setErrorMessage('Không tìm thấy mã doanh nghiệp để cập nhật trạng thái xác thực.')
       return
     }
 
@@ -241,10 +277,10 @@ export default function AdminRecruitersPage() {
         }
       })
       setToastMessage(
-        `Đã ${nextMstStatus === 'VERIFIED' ? 'xác thực' : 'từ chối'} MST thành công!`
+        `Đã ${nextMstStatus === 'VERIFIED' ? 'xác thực' : 'từ chối xác thực'} doanh nghiệp thành công!`
       )
     } catch (err) {
-      setErrorMessage(err.message || 'Không thể cập nhật trạng thái xác thực MST.')
+      setErrorMessage(err.message || 'Không thể cập nhật trạng thái xác thực doanh nghiệp.')
     } finally {
       setSubmittingId(null)
     }
@@ -408,7 +444,7 @@ export default function AdminRecruitersPage() {
 
           {stats.pendingMst > 0 && (
             <div className="mt-5 hidden rounded-2xl border border-amber-200 bg-amber-50 p-4 lg:mt-8 lg:block">
-              <div className="text-xs font-bold text-amber-900">{stats.pendingMst} doanh nghiệp chờ duyệt MST</div>
+              <div className="text-xs font-bold text-amber-900">{stats.pendingMst} doanh nghiệp chờ duyệt xác thực</div>
               <div className="mt-1 text-[11px] text-cview-dark/65">Xác thực mã số thuế giúp tăng độ uy tín tin tuyển dụng.</div>
             </div>
           )}
@@ -424,29 +460,16 @@ export default function AdminRecruitersPage() {
       {/* NỘI DUNG CHÍNH */}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1440px]">
-          <header className="mb-7 flex flex-col gap-4 border-b border-cview-dark/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[0.12em] text-cview-primary">
-                Quản trị CView <span className="text-cview-dark/40">/ Nhà tuyển dụng</span>
-              </div>
-              <div className="mt-1 text-xs text-cview-dark/50">
-                Quản lý hồ sơ doanh nghiệp, xác thực Mã số thuế (MST) và trạng thái tài khoản
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={fetchRecruiters}
-                disabled={loadingData}
-                className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2 text-xs font-bold text-cview-dark transition hover:border-cview-primary/30 hover:bg-cview-mint/40 disabled:opacity-60"
-              >
-                {loadingData ? 'Đang làm mới...' : 'Làm mới dữ liệu'}
-              </button>
-              <span className="rounded-full bg-cview-mint px-4 py-2 text-xs font-bold text-cview-primary">
-                {user?.username || 'Quản trị viên'}
-              </span>
-            </div>
-          </header>
+          <AdminPageHeader
+            section="Nhà tuyển dụng"
+            lastUpdated={lastUpdated}
+            onRefresh={() => {
+              fetchRecruiters()
+              fetchAnalytics()
+            }}
+            loading={loadingData || loadingAnalytics}
+            username={user?.username}
+          />
 
           <h2 className="mb-6 text-3xl font-extrabold tracking-tight text-cview-dark">
             Quản lý nhà tuyển dụng & doanh nghiệp
@@ -465,11 +488,11 @@ export default function AdminRecruitersPage() {
               <div className="text-3xl font-extrabold text-cview-dark">{stats.total}</div>
             </div>
             <div className="rounded-2xl border border-cview-primary/15 bg-cview-mint/45 p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-primary">Đã xác thực MST</div>
+              <div className="mb-2 text-xs font-semibold text-cview-primary">Đã xác thực mã số thuế</div>
               <div className="text-3xl font-extrabold text-cview-dark">{stats.verifiedMst}</div>
             </div>
             <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-amber-900">Chờ xác thực MST</div>
+              <div className="mb-2 text-xs font-semibold text-amber-900">Chờ xác thực mã số thuế</div>
               <div className="text-3xl font-extrabold text-amber-900">{stats.pendingMst}</div>
             </div>
             <div className="rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-5 shadow-sm">
@@ -478,23 +501,37 @@ export default function AdminRecruitersPage() {
             </div>
           </div>
 
+          {/* PHÂN TÍCH NHÀ TUYỂN DỤNG & TIN TUYỂN DỤNG */}
+          <RecruiterAnalyticsSection
+            analytics={analytics}
+            loading={loadingAnalytics}
+            period={analyticsPeriod}
+            onChangePeriod={setAnalyticsPeriod}
+            rankingPeriod={rankingPeriod}
+            onChangeRankingPeriod={setRankingPeriod}
+            skillDomainId={skillDomainId}
+            onChangeSkillDomainId={setSkillDomainId}
+            topK={analyticsTopK}
+            onChangeTopK={setAnalyticsTopK}
+          />
+
           {/* BỘ LỌC & BẢNG DANH SÁCH */}
           <section className="rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <input
                 type="text"
-                aria-label="Tìm doanh nghiệp hoặc MST"
+                aria-label="Tìm doanh nghiệp hoặc mã số thuế"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value)
                   setCurrentPage(1)
                 }}
-                placeholder="Tìm công ty, MST, người đại diện..."
+                placeholder="Tìm công ty, mã số thuế, người đại diện..."
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
 
               <select
-                aria-label="Lọc theo trạng thái MST"
+                aria-label="Lọc theo trạng thái xác thực"
                 value={mstFilter}
                 onChange={(e) => {
                   setMstFilter(e.target.value)
@@ -502,7 +539,7 @@ export default function AdminRecruitersPage() {
                 }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
-                <option value="ALL">Xác thực MST: Tất cả</option>
+                <option value="ALL">Trạng thái xác thực: Tất cả</option>
                 <option value="PENDING">{getRecruiterVerificationStatusLabel('PENDING')}</option>
                 <option value="VERIFIED">{getRecruiterVerificationStatusLabel('VERIFIED')}</option>
                 <option value="REJECTED">{getRecruiterVerificationStatusLabel('REJECTED')}</option>
@@ -531,7 +568,7 @@ export default function AdminRecruitersPage() {
                 }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
-                <option value="PENDING_FIRST">Ưu tiên chờ duyệt MST</option>
+                <option value="PENDING_FIRST">Ưu tiên chờ duyệt xác thực</option>
                 <option value="NEWEST">Mới đăng ký nhất</option>
               </select>
             </div>
@@ -541,10 +578,10 @@ export default function AdminRecruitersPage() {
                 <thead>
                   <tr className="border-b border-cview-dark/10 bg-cview-background text-cview-dark/65">
                     <th className="py-3 px-4">Doanh nghiệp & Người đại diện</th>
-                    <th className="py-3 px-4">Mã số thuế (MST)</th>
+                    <th className="py-3 px-4">Mã số thuế</th>
                     <th className="py-3 px-4">Tin tuyển dụng</th>
                     <th className="py-3 px-4">Trạng thái TK</th>
-                    <th className="py-3 px-4 text-center">Thao tác</th>
+                    <th className="py-3 px-4 text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cview-dark/5">
@@ -567,19 +604,19 @@ export default function AdminRecruitersPage() {
                           </td>
                           <td className="py-3.5 px-4">
                             <div className="font-mono font-bold text-cview-dark">{item.taxCode}</div>
-                            <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${mstBadgeClass}`}>
+                            <span className={`mt-1 inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold ${mstBadgeClass}`}>
                               {getRecruiterVerificationStatusLabel(item.mstStatus)}
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
-                            <div className="font-semibold text-cview-primary">{item.approvedJobs ?? 0} đang hiển thị</div>
-                            <div className="mt-0.5 text-[11px] text-cview-dark/55">
+                            <div className="whitespace-nowrap font-semibold text-cview-primary">{item.approvedJobs ?? 0} đang hiển thị</div>
+                            <div className="mt-0.5 whitespace-nowrap text-[11px] text-cview-dark/55">
                               {item.pendingJobs ?? 0} chờ duyệt · {item.rejectedJobs ?? 0} từ chối
                             </div>
                           </td>
                           <td className="py-3.5 px-4">
                             <span
-                              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                              className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold ${
                                 isLocked
                                   ? 'bg-cview-accent/15 text-cview-accent'
                                   : 'bg-cview-mint text-cview-primary'
@@ -589,11 +626,11 @@ export default function AdminRecruitersPage() {
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
-                            <div className="flex flex-wrap items-center justify-center gap-2">
+                            <div className="flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() => handleOpenRecruiterDetail(item.id)}
-                                className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 text-[11px] font-bold text-cview-dark transition hover:border-cview-primary hover:text-cview-primary"
+                                className="whitespace-nowrap rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 text-[11px] font-bold text-cview-dark transition hover:border-cview-primary hover:text-cview-primary cursor-pointer"
                               >
                                 Xem chi tiết
                               </button>
@@ -602,16 +639,16 @@ export default function AdminRecruitersPage() {
                                   type="button"
                                   onClick={() => handleVerifyMst(item.id, 'VERIFIED')}
                                   disabled={submittingId === item.id}
-                                  className="rounded-lg bg-cview-primary px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-cview-primary/90 disabled:opacity-50"
+                                  className="whitespace-nowrap rounded-lg bg-cview-primary px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-cview-primary/90 disabled:opacity-50 cursor-pointer"
                                 >
-                                  ✓ Duyệt MST
+                                  ✓ Duyệt xác thực
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => setStatusTarget(item)}
                                 disabled={submittingId === item.id}
-                                className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
+                                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
                                   isLocked
                                     ? 'bg-cview-mint text-cview-primary hover:bg-cview-primary hover:text-white'
                                     : 'bg-cview-accent/10 text-cview-accent hover:bg-cview-accent hover:text-white'
