@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import CandidateDetailModal from '../components/admin/CandidateDetailModal'
 import AccountStatusModal from '../components/admin/AccountStatusModal'
+import AdminPageHeader from '../components/admin/AdminPageHeader'
+import CandidateAnalyticsSection from '../components/admin/CandidateAnalyticsSection'
 import { getAccountStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 function formatDateVi(value) {
@@ -75,6 +77,11 @@ export default function AdminCandidatesPage() {
   const [candidates, setCandidates] = useState([])
   const [kpis, setKpis] = useState(null)
   const [loadingData, setLoadingData] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState('')
+  const [analytics, setAnalytics] = useState(null)
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false)
+  const [analyticsPeriod, setAnalyticsPeriod] = useState('14d')
+  const [analyticsTopK, setAnalyticsTopK] = useState(10)
   const [errorMessage, setErrorMessage] = useState('')
   const [toastMessage, setToastMessage] = useState('')
   const [submittingId, setSubmittingId] = useState(null)
@@ -119,10 +126,12 @@ export default function AdminCandidatesPage() {
       } else {
         throw new Error('Dữ liệu ứng viên không hợp lệ.')
       }
+      setLastUpdated(new Date().toLocaleString('vi-VN'))
     } catch (err) {
       setCandidates([])
       setTotalItems(0)
       setKpis(null)
+      setLastUpdated('')
       setErrorMessage(err?.message || 'Không thể tải danh sách ứng viên từ máy chủ.')
     } finally {
       setLoadingData(false)
@@ -158,12 +167,34 @@ export default function AdminCandidatesPage() {
     }
   }
 
+  const fetchAnalytics = useCallback(async () => {
+    if (!isAdmin) return
+    setLoadingAnalytics(true)
+    try {
+      const res = await apiRequest(
+        `/statistics/admin/candidates/analytics?period=${encodeURIComponent(analyticsPeriod)}&top_k=${analyticsTopK}`
+      )
+      setAnalytics(res)
+    } catch {
+      setAnalytics(null)
+    } finally {
+      setLoadingAnalytics(false)
+    }
+  }, [isAdmin, analyticsPeriod, analyticsTopK])
+
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchCandidates()
     }, 0)
     return () => clearTimeout(timer)
   }, [fetchCandidates])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchAnalytics()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [fetchAnalytics])
 
   useEffect(() => {
     if (!toastMessage) return undefined
@@ -340,29 +371,16 @@ export default function AdminCandidatesPage() {
       {/* NỘI DUNG CHÍNH */}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1440px]">
-          <header className="mb-7 flex flex-col gap-4 border-b border-cview-dark/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[0.12em] text-cview-primary">
-                Quản trị CView <span className="text-cview-dark/40">/ Ứng viên</span>
-              </div>
-              <div className="mt-1 text-xs text-cview-dark/50">
-                Quản lý hồ sơ người tìm việc và lịch sử sử dụng phân tích CV
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={fetchCandidates}
-                disabled={loadingData}
-                className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2 text-xs font-bold text-cview-dark transition hover:border-cview-primary/30 hover:bg-cview-mint/40 disabled:opacity-60"
-              >
-                {loadingData ? 'Đang làm mới...' : 'Làm mới dữ liệu'}
-              </button>
-              <span className="rounded-full bg-cview-mint px-4 py-2 text-xs font-bold text-cview-primary">
-                {user?.username || 'Quản trị viên'}
-              </span>
-            </div>
-          </header>
+          <AdminPageHeader
+            section="Ứng viên"
+            lastUpdated={lastUpdated}
+            onRefresh={() => {
+              fetchCandidates()
+              fetchAnalytics()
+            }}
+            loading={loadingData || loadingAnalytics}
+            username={user?.username}
+          />
 
           <h2 className="mb-6 text-3xl font-extrabold tracking-tight text-cview-dark">Quản lý thông tin ứng viên</h2>
 
@@ -391,6 +409,16 @@ export default function AdminCandidatesPage() {
               <div className="text-3xl font-extrabold text-cview-accent">{stats.locked}</div>
             </div>
           </div>
+
+          {/* PHÂN TÍCH ỨNG VIÊN */}
+          <CandidateAnalyticsSection
+            analytics={analytics}
+            loading={loadingAnalytics}
+            period={analyticsPeriod}
+            onChangePeriod={setAnalyticsPeriod}
+            topK={analyticsTopK}
+            onChangeTopK={setAnalyticsTopK}
+          />
 
           {/* BỘ LỌC & BẢNG DANH SÁCH */}
           <section className="rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
