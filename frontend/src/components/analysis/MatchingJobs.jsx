@@ -4,7 +4,7 @@ import JobMatchCard from './JobMatchCard'
 const WORKPLACE_FILTERS = [
   { key: 'ALL', label: 'Tất cả' },
   { key: 'ON_SITE', label: 'Tại văn phòng' },
-  { key: 'HYBRID', label: 'Hybrid' },
+  { key: 'HYBRID', label: 'Linh hoạt' },
   { key: 'REMOTE', label: 'Từ xa' },
 ]
 
@@ -32,17 +32,17 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
     <section className="w-full min-w-0">
       {/* Tiêu đề danh sách */}
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
-        <h2 className="text-sm font-extrabold text-[#1A241E] sm:text-base">
-          💼 Danh sách việc làm phù hợp nhất
+        <h2 className="text-base font-extrabold text-[#1E5631] sm:text-lg">
+          Danh sách việc làm phù hợp nhất
         </h2>
 
-        <span className="shrink-0 rounded-full bg-[#EEF4FF] px-2.5 py-1 text-[10px] font-semibold text-[#3478E5]">
+        <span className="shrink-0 rounded-full border border-[#1E5631]/20 bg-[#E6FADD] px-3 py-1 text-xs font-semibold text-[#1E5631]">
           {safeJobs.length} công việc
         </span>
       </div>
 
       {/* Bộ lọc hình thức làm việc */}
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {WORKPLACE_FILTERS.map((cat) => {
           const active = activeCategory === cat.key
 
@@ -52,9 +52,9 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
               type="button"
               onClick={() => setActiveCategory(cat.key)}
               aria-pressed={active}
-              className={`shrink-0 rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${active
-                  ? 'border-[#3478F6] bg-[#3478F6] text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-[#3478F6]'
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${active
+                  ? 'border-[#1E5631] bg-[#1E5631] text-white'
+                  : 'border-[#1E5631]/20 bg-white text-[#46513E] hover:border-[#1E5631]/40 hover:bg-[#F2FAEF] hover:text-[#1E5631]'
                 }`}
             >
               {cat.label}
@@ -64,7 +64,7 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
       </div>
 
       {/* Danh sách công việc */}
-      <div className="space-y-3">
+      <div className="space-y-4">
         {filteredJobs.length > 0 ? (
           filteredJobs.map((job, index) => {
             const jobKey =
@@ -84,7 +84,7 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
             )
           })
         ) : (
-          <div className="rounded-lg border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+          <div className="rounded-3xl border border-[#1E5631]/15 bg-[#FFFFF8] p-6 text-center text-sm text-[#46513E]">
             {safeJobs.length === 0
               ? 'Hiện chưa có dữ liệu công việc phù hợp.'
               : 'Chưa có công việc trong danh mục này.'}
