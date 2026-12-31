@@ -119,19 +119,21 @@ export default function CVAnalysisPage() {
               </p>
             </section>
 
-            <section className="mx-auto w-full max-w-3xl">
-              <CVUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
+            <section className="mx-auto grid w-full max-w-[1200px] grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+              <div className="lg:col-span-5">
+                <CVUpload onAnalyze={handleAnalyze} isLoading={isLoading} />
 
-              {error && (
-                <p
-                  role="alert"
-                  className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-xs font-medium text-red-600 sm:text-sm"
-                >
-                  {error}
-                </p>
-              )}
+                {error && (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-xs font-medium text-red-600 sm:text-sm"
+                  >
+                    {error}
+                  </p>
+                )}
+              </div>
 
-              <div className="mt-4 w-full px-4">
+              <div className="lg:col-span-7">
                 <CVAnalysisFilters
                   value={filters}
                   onChange={setFilters}
