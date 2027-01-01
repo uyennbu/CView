@@ -10,6 +10,7 @@ from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import settings
@@ -148,8 +149,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         bucket_key = f"{client_ip}:{method}:{path}"
 
         try:
-            allowed, remaining, retry_after = _check_db_rate_limit(
-                bucket_key, max_requests, window_seconds
+            allowed, remaining, retry_after = await run_in_threadpool(
+                _check_db_rate_limit, bucket_key, max_requests, window_seconds
             )
         except SQLAlchemyError as exc:
             logger.warning("RateLimit fallback sang RAM do lỗi DB: %s", exc)
