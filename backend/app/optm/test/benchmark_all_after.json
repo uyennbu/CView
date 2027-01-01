@@ -1,0 +1,118 @@
+{
+  "auth_1.1_roles_by_name": {
+    "ms": 0.028,
+    "scan": "Seq Scan(roles)"
+  },
+  "auth_2.1_account_roles_join": {
+    "ms": 0.041,
+    "scan": "Index Only Scan(idx_account_roles_account_role) + Seq Scan(roles)"
+  },
+  "auth_3.1_accounts_user_or_email": {
+    "ms": 0.065,
+    "scan": "Bitmap Heap Scan(accounts) + Bitmap Index Scan(uq_accounts_username) + Bitmap Index Scan(accounts_email_key)"
+  },
+  "auth_3.1_REFACTOR_union_all": {
+    "ms": 0.079,
+    "scan": "Index Scan(uq_accounts_username) + Index Scan(accounts_email_key)"
+  },
+  "auth_3.2_accounts_phone": {
+    "ms": 0.038,
+    "scan": "Index Scan(uq_accounts_phone_not_null)"
+  },
+  "auth_4.3_companies_name_or_tax": {
+    "ms": 0.073,
+    "scan": "Bitmap Heap Scan(companies) + Bitmap Index Scan(companies_name_key) + Bitmap Index Scan(uq_companies_tax_code_not_null)"
+  },
+  "auth_4.4_recruiter_work_email": {
+    "ms": 0.044,
+    "scan": "Index Scan(recruiter_profiles_work_email_key)"
+  },
+  "auth_5.2_auth_logs_failed_ip": {
+    "ms": 0.337,
+    "scan": "Index Scan(idx_auth_logs_failed_ip_time)"
+  },
+  "auth_5.3_auth_logs_failed_acc": {
+    "ms": 0.088,
+    "scan": "Index Scan(idx_auth_logs_failed_acc_time)"
+  },
+  "auth_6.1_session_by_token": {
+    "ms": 0.038,
+    "scan": "Index Scan(sessions_refresh_token_hash_key)"
+  },
+  "auth_8.x_REFACTOR_view_context": {
+    "ms": 0.321,
+    "scan": "Subquery Scan + Index Scan(accounts_pkey) + Index Only Scan(idx_account_roles_account_role) + Seq Scan(roles) + Index Scan(uq_candidate_profiles_account_id) + Index Scan(uq_recruiter_profiles_account_id)"
+  },
+  "cand_1.x_REFACTOR_profile_join": {
+    "ms": 0.041,
+    "scan": "Index Scan(accounts_pkey) + Index Scan(uq_candidate_profiles_account_id) + Index Scan(addresses_pkey)"
+  },
+  "cand_3.3_saved_jobs_list": {
+    "ms": 0.075,
+    "scan": "Index Scan(idx_saved_jobs_cand_created) + Index Scan(job_posts_pkey) + Index Scan(companies_pkey) + Index Scan(addresses_pkey)"
+  },
+  "cand_3.3_REFACTOR_window_count": {
+    "ms": 0.164,
+    "scan": "Index Scan(idx_saved_jobs_cand_created) + Index Scan(job_posts_pkey) + Index Scan(companies_pkey) + Index Scan(addresses_pkey)"
+  },
+  "job_3.3_recruiter_jobs_list": {
+    "ms": 0.263,
+    "scan": "Bitmap Heap Scan(job_posts) + Bitmap Index Scan(idx_job_posts_recruiter_status_created)"
+  },
+  "job_11.2_pending_jobs_list": {
+    "ms": 0.078,
+    "scan": "Index Scan(idx_job_posts_pending_created)"
+  },
+  "job_12.3_search_jobs_approved": {
+    "ms": 0.096,
+    "scan": "Index Scan(idx_job_posts_approved_created)"
+  },
+  "job_12.3_REFACTOR_search_window": {
+    "ms": 0.54,
+    "scan": "Index Scan(idx_job_posts_approved_created) + Index Scan(companies_pkey) + Index Scan(addresses_pkey)"
+  },
+  "job_12.3_search_title_ilike": {
+    "ms": 1.079,
+    "scan": "Seq Scan(job_posts)"
+  },
+  "notif_6.1_other_unread_cnt": {
+    "ms": 0.059,
+    "scan": "Index Scan(idx_other_notif_account_created)"
+  },
+  "notif_6.x_REFACTOR_total_unread": {
+    "ms": 0.059,
+    "scan": "Index Scan(idx_other_notif_account_created) + Index Scan(uq_candidate_profiles_account_id) + Index Scan(uq_job_notifications_cand_job)"
+  },
+  "rec_1.x_REFACTOR_profile_join": {
+    "ms": 0.096,
+    "scan": "Index Scan(accounts_pkey) + Index Scan(uq_recruiter_profiles_account_id) + Index Scan(companies_pkey) + Index Scan(addresses_pkey)"
+  },
+  "rec_3.2_activity_stats_190d": {
+    "ms": 0.077,
+    "scan": "Seq Scan(mv_daily_recruiter_activity) + Bitmap Heap Scan(mv_daily_recruiter_activity) + Bitmap Index Scan(idx_mv_daily_recruiter_activity)"
+  },
+  "rec_3.2_REFACTOR_cte_jobs": {
+    "ms": 23.044,
+    "scan": "Index Only Scan(idx_activity_logs_job_stats) + Bitmap Heap Scan(job_posts) + Bitmap Index Scan(idx_job_posts_recruiter_status_created)"
+  },
+  "ov_2.4_matching_quality_30d": {
+    "ms": 0.146,
+    "scan": "Seq Scan(mv_daily_matching_quality)"
+  },
+  "ov_2.12_REFACTOR_mv_skill_gaps": {
+    "ms": 0.266,
+    "scan": "Seq Scan(mv_daily_skill_gaps)"
+  },
+  "ov_10.1_sessions_active_cnt": {
+    "ms": 7.697,
+    "scan": "Seq Scan(sessions)"
+  },
+  "ov_10.4_suspicious_ips_24h": {
+    "ms": 0.189,
+    "scan": "Index Only Scan(idx_auth_logs_failed_ip_time)"
+  },
+  "usr_1.3_REFACTOR_lateral_cand": {
+    "ms": 26.479,
+    "scan": "Seq Scan(accounts) + Seq Scan(candidate_profiles) + Index Only Scan(idx_resumes_cand_resume_id) + Index Only Scan(idx_saved_jobs_cand_created)"
+  }
+}
