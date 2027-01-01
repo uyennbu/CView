@@ -39,6 +39,7 @@ def db_session_rollback(monkeypatch):
     monkeypatch.setattr(app_db, "SessionLocal", lambda: session)
     monkeypatch.setattr(app_logger_utils, "SessionLocal", lambda: session)
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+    monkeypatch.setattr(settings, "EMAIL_VERIFICATION_REQUIRED", False)
 
     def override_get_db():
         try:

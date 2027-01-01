@@ -120,6 +120,50 @@ def send_job_recommendation_email(
     )
 
 
+def send_email_verification_code(
+    *,
+    to_email: str,
+    code: str,
+) -> bool:
+    """Gửi email chứa mã OTP 6 chữ số xác thực đăng ký tài khoản (hiệu lực 10 phút)."""
+    safe_code = html.escape(code)
+    subject = "CView: Mã xác thực email đăng ký tài khoản"
+
+    text_body = (
+        "Xin chào,\n\n"
+        f"Mã xác thực email đăng ký tài khoản CView của bạn là: {code}\n"
+        "Mã có hiệu lực trong vòng 10 phút.\n\n"
+        "Nếu bạn không thực hiện đăng ký tài khoản trên CView, vui lòng bỏ qua email này.\n"
+    )
+
+    html_body = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1A241E; line-height: 1.6;">
+      <div style="background-color: #1C4D2D; color: #ffffff; padding: 20px 24px; border-radius: 12px 12px 0 0;">
+        <h2 style="margin: 0; font-size: 18px;">CView · Xác thực email đăng ký</h2>
+      </div>
+      <div style="border: 1px solid #E5E7EB; border-top: none; padding: 24px; border-radius: 0 0 12px 12px; background-color: #ffffff;">
+        <p style="margin-top: 0;">Xin chào,</p>
+        <p>Sử dụng mã xác thực dưới đây để hoàn tất đăng ký tài khoản CView (hiệu lực <strong>10 phút</strong>):</p>
+        <div style="text-align: center; margin: 24px 0;">
+          <span style="display: inline-block; background-color: #F3F8F4; border: 1px solid #1C4D2D; color: #1C4D2D; font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 12px 24px; border-radius: 12px;">
+            {safe_code}
+          </span>
+        </div>
+        <p style="font-size: 12px; color: #6B7280;">
+          Không chia sẻ mã này cho bất kỳ ai. Nếu bạn không yêu cầu đăng ký, hãy bỏ qua email này.
+        </p>
+      </div>
+    </div>
+    """
+
+    return _send_smtp_email(
+        to_email=to_email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+    )
+
+
 def send_password_reset_email(
     *,
     to_email: str,
@@ -155,6 +199,50 @@ def send_password_reset_email(
         </p>
         <p style="font-size: 12px; color: #6B7280;">
           Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email — mật khẩu hiện tại của bạn vẫn an toàn.
+        </p>
+      </div>
+    </div>
+    """
+
+    return _send_smtp_email(
+        to_email=to_email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+    )
+
+
+def send_email_verification_code(
+    *,
+    to_email: str,
+    code: str,
+) -> bool:
+    """Gửi email chứa mã OTP 6 chữ số xác thực đăng ký tài khoản (hiệu lực 10 phút)."""
+    safe_code = html.escape(code)
+    subject = "CView: Mã xác thực email đăng ký tài khoản"
+
+    text_body = (
+        "Xin chào,\n\n"
+        f"Mã xác thực email đăng ký tài khoản CView của bạn là: {code}\n"
+        "Mã có hiệu lực trong vòng 10 phút.\n\n"
+        "Nếu bạn không thực hiện đăng ký tài khoản trên CView, vui lòng bỏ qua email này.\n"
+    )
+
+    html_body = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1A241E; line-height: 1.6;">
+      <div style="background-color: #1C4D2D; color: #ffffff; padding: 20px 24px; border-radius: 12px 12px 0 0;">
+        <h2 style="margin: 0; font-size: 18px;">CView · Xác thực email đăng ký</h2>
+      </div>
+      <div style="border: 1px solid #E5E7EB; border-top: none; padding: 24px; border-radius: 0 0 12px 12px; background-color: #ffffff;">
+        <p style="margin-top: 0;">Xin chào,</p>
+        <p>Sử dụng mã xác thực dưới đây để hoàn tất đăng ký tài khoản CView (hiệu lực <strong>10 phút</strong>):</p>
+        <div style="text-align: center; margin: 24px 0;">
+          <span style="display: inline-block; background-color: #F3F8F4; border: 1px solid #1C4D2D; color: #1C4D2D; font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 12px 24px; border-radius: 12px;">
+            {safe_code}
+          </span>
+        </div>
+        <p style="font-size: 12px; color: #6B7280;">
+          Không chia sẻ mã này cho bất kỳ ai. Nếu bạn không yêu cầu đăng ký, hãy bỏ qua email này.
         </p>
       </div>
     </div>

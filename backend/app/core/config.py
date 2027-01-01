@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     RATE_LIMIT_ENABLED: bool = True
+    EMAIL_VERIFICATION_REQUIRED: bool = True
     COOKIE_SAMESITE: str = "lax"
     COOKIE_SECURE: bool | None = None
 

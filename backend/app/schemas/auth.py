@@ -53,6 +53,7 @@ class CandidateRegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     full_name: str = Field(..., min_length=2, max_length=100)
     phone_number: str | None = None
+    verification_code: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
 
     @field_validator("password")
     @classmethod
@@ -82,6 +83,7 @@ class RecruiterRegisterRequest(BaseModel):
     ward: str | None = None
     city: str = Field(default="TP. Hồ Chí Minh", min_length=2, max_length=100)
     website: str | None = None
+    verification_code: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
 
     @field_validator("password")
     @classmethod
@@ -135,6 +137,12 @@ class CurrentAccountResponse(BaseModel):
     recruiter_id: uuid.UUID | None = None
     company_id: uuid.UUID | None = None
     created_at: datetime
+
+
+class SendVerificationCodeRequest(BaseModel):
+    """Schema yêu cầu gửi mã OTP xác thực email trước khi đăng ký tài khoản."""
+
+    email: EmailStr
 
 
 class ForgotPasswordRequest(BaseModel):

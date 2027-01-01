@@ -18,7 +18,15 @@ from app.core.security import (
     verify_password,
 )
 from app.models.business import Address, CandidateProfile, Company, RecruiterProfile
-from app.models.system import Account, AccountRole, AuthLog, PasswordResetToken, Role, SessionRecord
+from app.models.system import (
+    Account,
+    AccountRole,
+    AuthLog,
+    EmailVerificationCode,
+    PasswordResetToken,
+    Role,
+    SessionRecord,
+)
 from app.schemas.auth import (
     CandidateRegisterRequest,
     CurrentAccountResponse,
@@ -46,6 +54,71 @@ def _get_account_roles(db: Session, account_id: uuid.UUID) -> list[str]:
     return list(db.scalars(stmt).all())
 
 
+def request_email_verification_code(db: Session, email: str) -> tuple[str, str]:
+    """Tạo mã OTP 6 chữ số (hết hạn 10 phút) để xác thực email trước khi đăng ký."""
+    normalized_email = email.strip().lower()
+    if db.scalar(select(Account).where(func.lower(Account.email) == normalized_email)):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Email này đã được đăng ký tài khoản trên hệ thống.",
+        )
+
+    now = datetime.now(timezone.utc)
+    db.execute(
+        update(EmailVerificationCode)
+        .where(
+            func.lower(EmailVerificationCode.email) == normalized_email,
+            EmailVerificationCode.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+
+    raw_code = f"{secrets.randbelow(1_000_000):06d}"
+    record = EmailVerificationCode(
+        email=normalized_email,
+        code_hash=_hash_reset_token(raw_code),
+        expires_at=now + timedelta(minutes=10),
+    )
+    db.add(record)
+    db.commit()
+    return normalized_email, raw_code
+
+
+def _consume_email_verification_code(
+    db: Session, email: str, verification_code: str | None
+) -> None:
+    """Kiểm tra và tiêu thụ mã OTP đăng ký theo kiểu atomic UPDATE RETURNING."""
+    if not settings.EMAIL_VERIFICATION_REQUIRED:
+        return
+
+    cleaned_code = (verification_code or "").strip()
+    if not cleaned_code:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Vui lòng nhập mã xác thực email.",
+        )
+
+    now = datetime.now(timezone.utc)
+    normalized_email = email.strip().lower()
+    consumed = db.execute(
+        update(EmailVerificationCode)
+        .where(
+            func.lower(EmailVerificationCode.email) == normalized_email,
+            EmailVerificationCode.code_hash == _hash_reset_token(cleaned_code),
+            EmailVerificationCode.used_at.is_(None),
+            EmailVerificationCode.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(EmailVerificationCode.code_id)
+    ).first()
+    if not consumed:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Mã xác thực email không đúng hoặc đã hết hạn.",
+        )
+
+
 def register_candidate_account(
     db: Session, payload: CandidateRegisterRequest
 ) -> CurrentAccountResponse:
@@ -55,6 +128,8 @@ def register_candidate_account(
         raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc Email đã tồn tại trên hệ thống.")
     if payload.phone_number and db.scalar(select(Account).where(Account.phone_number == payload.phone_number)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Số điện thoại đã được sử dụng.")
+
+    _consume_email_verification_code(db, email_lower, payload.verification_code)
 
     try:
         role = _get_or_create_role(db, "CANDIDATE", "Ứng viên tìm kiếm việc làm")
@@ -113,6 +188,8 @@ def register_recruiter_account(
         raise HTTPException(status.HTTP_409_CONFLICT, "Tên doanh nghiệp hoặc Mã số thuế đã được đăng ký.")
     if db.scalar(select(RecruiterProfile).where(RecruiterProfile.work_email == work_email_lower)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email công vụ (work_email) đã được sử dụng.")
+
+    _consume_email_verification_code(db, email_lower, payload.verification_code)
 
     try:
         role = _get_or_create_role(db, "RECRUITER", "Nhà tuyển dụng doanh nghiệp")

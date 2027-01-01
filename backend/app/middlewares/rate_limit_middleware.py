@@ -25,6 +25,7 @@ RATE_LIMIT_RULES: dict[tuple[str, str], tuple[int, int]] = {
     ("POST", f"{_PREFIX}/auth/admin/login"): (10, 60),
     ("POST", f"{_PREFIX}/auth/candidate/register"): (10, 60),
     ("POST", f"{_PREFIX}/auth/recruiter/register"): (10, 60),
+    ("POST", f"{_PREFIX}/auth/register/send-code"): (5, 60),
     ("POST", f"{_PREFIX}/auth/forgot-password"): (5, 60),
     ("POST", f"{_PREFIX}/auth/reset-password"): (5, 60),
     ("POST", f"{_PREFIX}/resumes/upload"): (10, 60),

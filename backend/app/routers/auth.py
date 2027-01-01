@@ -17,6 +17,7 @@ from app.schemas.auth import (
     RecruiterRegisterRequest,
     RefreshTokenRequest,
     ResetPasswordRequest,
+    SendVerificationCodeRequest,
     TokenResponse,
 )
 from app.services.auth_service import (
@@ -26,6 +27,7 @@ from app.services.auth_service import (
     refresh_session_token,
     register_candidate_account,
     register_recruiter_account,
+    request_email_verification_code,
     request_password_reset,
     reset_password_with_token,
 )
@@ -94,6 +96,26 @@ def _clear_auth_cookies(response: Response) -> None:
         secure=is_secure,
         samesite=samesite,
     )
+
+
+@router.post("/register/send-code", status_code=status.HTTP_200_OK)
+def send_register_verification_code(
+    payload: SendVerificationCodeRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Gửi mã OTP 6 chữ số tới email để xác thực trước khi đăng ký ứng viên / nhà tuyển dụng."""
+    to_email, code = request_email_verification_code(db, payload.email)
+    from app.services.email_service import send_email_verification_code
+
+    background_tasks.add_task(
+        send_email_verification_code,
+        to_email=to_email,
+        code=code,
+    )
+    return {
+        "message": "Đã gửi mã xác thực 6 chữ số tới email của bạn. Vui lòng kiểm tra hộp thư."
+    }
 
 
 @router.post("/candidate/register", status_code=status.HTTP_201_CREATED, response_model=CurrentAccountResponse)
