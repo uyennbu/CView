@@ -60,7 +60,9 @@ function mapSuggestedJob(job) {
     location,
     salary: job.salary_text || '',
     matchScore: null,
-    url: '/jobs',
+    url: job.job_post_id
+      ? `/jobs?jobId=${encodeURIComponent(job.job_post_id)}`
+      : '/jobs',
   }
 }
 

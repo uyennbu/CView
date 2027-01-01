@@ -48,6 +48,7 @@ function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/cv-analysis" element={<CVAnalysisPage />} />
               <Route path="/jobs" element={<JobsPage />} />
+              <Route path="/jobs/:jobId" element={<JobsPage />} />
               <Route path="/candidate/account" element={<CandidateAccountPage />} />
 
               <Route path="/login" element={<LoginPage />} />

@@ -125,6 +125,8 @@ export default function JobMatchCard({
   isSaved = false,
   isSaving = false,
   onToggleSave,
+  isApplied = false,
+  onApply,
 }) {
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
   const [loadingExplain, setLoadingExplain] = useState(false)
@@ -269,6 +271,21 @@ export default function JobMatchCard({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
+          {(job?.jobId || job?.id) && typeof onApply === 'function' && (
+            <button
+              type="button"
+              disabled={isApplied}
+              onClick={onApply}
+              className={`inline-flex min-h-9 items-center justify-center rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                isApplied
+                  ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 cursor-default'
+                  : 'bg-[#1E5631] text-white hover:bg-[#174426] cursor-pointer'
+              }`}
+            >
+              {isApplied ? '✓ Đã ứng tuyển' : 'Ứng tuyển'}
+            </button>
+          )}
+
           {(job?.jobId || job?.id) && typeof onToggleSave === 'function' && (
             <button
               type="button"
