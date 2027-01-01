@@ -20,6 +20,8 @@ const AdminRecruitersPage = lazy(() => import('./pages/AdminRecruitersPage'))
 const CandidateAccountPage = lazy(() => import('./pages/CandidateAccountPage'))
 const CVAnalysisPage = lazy(() => import('./pages/CVAnalysisPage'))
 const JobsPage = lazy(() => import('./pages/JobsPage'))
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 
 // ẩn Navbar khi vào URL /admin:
 function HeaderNavbar() {
@@ -53,6 +55,8 @@ function App() {
 
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
 
               <Route path="/recruiter/login" element={<RecruiterLoginPage />} />
               <Route path="/recruiter/register" element={<RecruiterRegisterPage />} />

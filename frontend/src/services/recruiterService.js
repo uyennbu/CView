@@ -28,9 +28,8 @@ export async function getRecruiterJobApplications(jobId) {
 }
 
 export async function openRecruiterApplicationResume(applicationId) {
-  const token = localStorage.getItem('access_token');
   const res = await fetch(`${API_BASE_URL}/recruiter/applications/${applicationId}/resume`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'include',
   });
   if (!res.ok) {
     throw new Error('Không thể tải file CV của ứng viên.');
