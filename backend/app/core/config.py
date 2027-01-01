@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
     DEEPSEEK_MODEL: str = "deepseek-chat"
 
+    # mini# MinIO / Object Storage (PDF upload & download)
+    MINIO_ENDPOINT: str = "http://127.0.0.1:9000"
+    MINIO_PUBLIC_ENDPOINT: str = ""
+    MINIO_ACCESS_KEY: str = ""
+    MINIO_SECRET_KEY: str = ""
+    MINIO_BUCKET: str = "pdfs"
+    MINIO_REGION: str = "us-east-1"
+    MINIO_SECURE: bool = False
+    MINIO_PRESIGNED_EXPIRES_IN: int = 120
+    MAX_PDF_SIZE_BYTES: int = 20 * 1024 * 1024
+
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"),
         env_file_encoding="utf-8",
