@@ -104,6 +104,7 @@ def _serialize_candidate_profile(
         education_school=profile.education_school if profile.education_school is not None else cv_school,
         skills=profile.skills if profile.skills is not None else cv_skills,
         social_links=SocialLinksSchema(**(profile.social_links or {})),
+        email_job_alerts_enabled=bool(getattr(profile, "email_job_alerts_enabled", True)),
         address=AddressResponse.model_validate(address) if address else None,
         created_at=profile.created_at,
     )
@@ -239,6 +240,9 @@ def update_candidate_profile(
     if payload.social_links is not None:
         profile.social_links = payload.social_links.model_dump(exclude_none=True)
 
+    if payload.email_job_alerts_enabled is not None:
+        profile.email_job_alerts_enabled = bool(payload.email_job_alerts_enabled)
+
     # 8. Cập nhật hoặc tạo mới thông tin địa chỉ cư trú (bảng addresses)
     if payload.address is not None:
         addr_data = payload.address
@@ -371,4 +375,25 @@ def get_candidate_saved_jobs(
         limit=limit,
         total_pages=total_pages,
     )
+
+
+def get_candidate_applied_job_ids(db: Session, account_id: uuid.UUID) -> list[str]:
+    """Lấy danh sách job_post_id mà ứng viên đã nộp đơn ứng tuyển."""
+    profile = db.scalar(
+        select(CandidateProfile).where(CandidateProfile.account_id == account_id)
+    )
+    if not profile:
+        return []
+    rows = db.execute(
+        text(
+            """
+            SELECT job_post_id
+            FROM job_applications
+            WHERE candidate_id = :candidate_id
+            ORDER BY applied_at DESC
+            """
+        ),
+        {"candidate_id": profile.candidate_id},
+    ).scalars().all()
+    return [str(r) for r in rows]
 
