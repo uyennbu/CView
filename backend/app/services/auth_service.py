@@ -1,12 +1,15 @@
 """Authentication, RBAC, session management, and auth_logs service."""
 from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
@@ -15,7 +18,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.business import Address, CandidateProfile, Company, RecruiterProfile
-from app.models.system import Account, AccountRole, AuthLog, Role, SessionRecord
+from app.models.system import Account, AccountRole, AuthLog, PasswordResetToken, Role, SessionRecord
 from app.schemas.auth import (
     CandidateRegisterRequest,
     CurrentAccountResponse,
@@ -344,3 +347,106 @@ def get_current_account_info(db: Session, account_id_str: str) -> CurrentAccount
         company_id=recruiter.company_id if recruiter else None,
         created_at=account.created_at,
     )
+
+
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def request_password_reset(
+    db: Session,
+    email: str,
+    ip_address: str = "127.0.0.1",
+    user_agent: str | None = None,
+) -> tuple[str, str, str] | None:
+    """Tạo token đặt lại mật khẩu 15 phút nếu tài khoản tồn tại và đang ACTIVE; trả về None để chống User Enumeration."""
+    normalized_email = email.strip().lower()
+    account = db.scalar(
+        select(Account).where(func.lower(Account.email) == normalized_email)
+    )
+    if not account or account.status != "ACTIVE":
+        return None
+
+    now = datetime.now(timezone.utc)
+    # Vô hiệu hóa các token cũ chưa sử dụng của tài khoản này
+    db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.account_id == account.account_id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+
+    raw_token = secrets.token_urlsafe(32)
+    reset_record = PasswordResetToken(
+        account_id=account.account_id,
+        token_hash=_hash_reset_token(raw_token),
+        expires_at=now + timedelta(minutes=15),
+    )
+    db.add(reset_record)
+    db.add(
+        AuthLog(
+            account_id=account.account_id,
+            event_type="PASSWORD_RESET_REQUEST",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    )
+    db.commit()
+
+    base_url = settings.FRONTEND_BASE_URL.rstrip("/")
+    reset_url = f"{base_url}/reset-password?token={raw_token}"
+    return (account.email, account.username, reset_url)
+
+
+def reset_password_with_token(
+    db: Session,
+    raw_token: str,
+    new_password: str,
+    ip_address: str = "127.0.0.1",
+    user_agent: str | None = None,
+) -> dict:
+    """Đặt lại mật khẩu mới bằng token hợp lệ, thu hồi toàn bộ phiên cũ."""
+    now = datetime.now(timezone.utc)
+    token_hash = _hash_reset_token(raw_token.strip())
+    token_record = db.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == token_hash,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+    )
+    if not token_record:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.",
+        )
+
+    account = db.get(Account, token_record.account_id)
+    if not account or account.status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tài khoản không hợp lệ hoặc đang bị khóa.",
+        )
+
+    account.password_hash = hash_password(new_password)
+    token_record.used_at = now
+
+    # Thu hồi mọi phiên đăng nhập cũ sau khi đổi mật khẩu
+    db.execute(
+        update(SessionRecord)
+        .where(SessionRecord.account_id == account.account_id, SessionRecord.is_revoked.is_(False))
+        .values(is_revoked=True)
+    )
+    db.add(
+        AuthLog(
+            account_id=account.account_id,
+            event_type="PASSWORD_CHANGE",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    )
+    db.commit()
+
+    return {"message": "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới."}

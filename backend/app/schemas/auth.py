@@ -135,3 +135,21 @@ class CurrentAccountResponse(BaseModel):
     recruiter_id: uuid.UUID | None = None
     company_id: uuid.UUID | None = None
     created_at: datetime
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Schema yêu cầu gửi liên kết đặt lại mật khẩu."""
+
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    """Schema xác nhận đặt lại mật khẩu mới bằng token."""
+
+    token: str = Field(..., min_length=20, max_length=255)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        return _validate_strong_password(v)
