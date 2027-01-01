@@ -2,7 +2,11 @@ import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
-import { getRecruiterJobStatistics } from '../services/recruiterService'
+import {
+  getRecruiterJobApplications,
+  getRecruiterJobStatistics,
+  openRecruiterApplicationResume,
+} from '../services/recruiterService'
 import logoCView from '../assets/logo-cview.png'
 import NotificationBell from '../components/NotificationBell'
 import RecruiterReachChart from '../components/RecruiterReachChart'
@@ -138,6 +142,9 @@ export default function RecruiterDashboardPage() {
   const [jobStatsPeriod, setJobStatsPeriod] = useState('14d')
   const [loadingJobStats, setLoadingJobStats] = useState(false)
   const [jobStatsError, setJobStatsError] = useState('')
+  const [jobApplications, setJobApplications] = useState([])
+  const [loadingApplications, setLoadingApplications] = useState(false)
+  const [selectedApplicant, setSelectedApplicant] = useState(null)
 
   const fetchJobStatsForModal = useCallback(async (jobId, period) => {
     setLoadingJobStats(true)
@@ -158,11 +165,21 @@ export default function RecruiterDashboardPage() {
     setJobStats(null)
     setJobStatsError('')
     setJobStatsPeriod('14d')
+    setJobApplications([])
+    setSelectedApplicant(null)
     if (!item || item.status !== 'APPROVED' || !item.id) {
       setLoadingJobStats(false)
+      setLoadingApplications(false)
       return
     }
-    await fetchJobStatsForModal(item.id, '14d')
+    setLoadingApplications(true)
+    await Promise.all([
+      fetchJobStatsForModal(item.id, '14d'),
+      getRecruiterJobApplications(item.id)
+        .then((res) => setJobApplications(Array.isArray(res?.items) ? res.items : []))
+        .catch(() => setJobApplications([]))
+        .finally(() => setLoadingApplications(false)),
+    ])
   }, [fetchJobStatsForModal])
 
   const handleChangeJobStatsPeriod = useCallback(async (nextPeriod) => {
@@ -807,7 +824,7 @@ export default function RecruiterDashboardPage() {
 
                   {jobStats && (
                     <>
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                         <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
                           <span className="block text-[11px] text-gray-500">Lượt truy cập</span>
                           <span className="mt-0.5 block text-base font-bold text-[#1A241E]">
@@ -818,6 +835,12 @@ export default function RecruiterDashboardPage() {
                           <span className="block text-[11px] text-gray-500">Lượt lưu</span>
                           <span className="mt-0.5 block text-base font-bold text-[#1A241E]">
                             {Number(jobStats.saves_count || 0).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-2.5">
+                          <span className="block text-[11px] text-emerald-700">Lượt ứng tuyển</span>
+                          <span className="mt-0.5 block text-base font-bold text-[#1C4D2D]">
+                            {Number(jobStats.applications_count || 0).toLocaleString('vi-VN')}
                           </span>
                         </div>
                         <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
@@ -857,6 +880,19 @@ export default function RecruiterDashboardPage() {
                           ariaLabel="Biểu đồ số lượt truy cập theo thời gian"
                         />
                         <JobTrendChart
+                          title={`Lượt ứng tuyển theo thời gian (${
+                            jobStatsPeriod === '14d'
+                              ? '14 ngày gần nhất'
+                              : jobStatsPeriod === '30d'
+                                ? '30 ngày gần nhất'
+                                : 'Tất cả'
+                          })`}
+                          total={(jobStats.applications_by_date || []).reduce((acc, d) => acc + Number(d.count || 0), 0)}
+                          series={jobStats.applications_by_date}
+                          color="#059669"
+                          ariaLabel="Biểu đồ số lượt ứng tuyển theo thời gian"
+                        />
+                        <JobTrendChart
                           title={`Lượt phân tích CV theo thời gian (${
                             jobStatsPeriod === '14d'
                               ? '14 ngày gần nhất'
@@ -872,9 +908,140 @@ export default function RecruiterDashboardPage() {
                       </div>
                     </>
                   )}
+
+                  {/* Danh sách ứng viên đã ứng tuyển */}
+                  <div className="pt-3 border-t border-gray-100 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#1C4D2D]">
+                        Danh sách ứng tuyển ({jobApplications.length})
+                      </span>
+                      {loadingApplications && (
+                        <span className="text-[11px] text-gray-400">Đang tải...</span>
+                      )}
+                    </div>
+
+                    {jobApplications.length > 0 ? (
+                      <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                        {jobApplications.map((app) => (
+                          <div
+                            key={app.application_id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2.5 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#1A241E]">{app.full_name}</div>
+                              <div className="text-[11px] text-gray-500">
+                                {app.email}
+                                {app.applied_at
+                                  ? ` · Nộp lúc ${new Date(app.applied_at).toLocaleString('vi-VN')}`
+                                  : ''}
+                              </div>
+                              <div className="text-[11px] text-[#1C4D2D] font-medium">
+                                CV: {app.resume_title || 'CV ứng viên'}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedApplicant(app)}
+                                className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                              >
+                                Xem hồ sơ
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openRecruiterApplicationResume(app.application_id).catch(() => {})
+                                }
+                                className="rounded-lg bg-[#1C4D2D] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#174426] cursor-pointer"
+                              >
+                                Xem CV (PDF)
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : !loadingApplications ? (
+                      <div className="rounded-xl border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-400">
+                        Chưa có ứng viên nào ứng tuyển bài đăng này.
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               )}
             </div>
+
+            {selectedApplicant && (
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-xs space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-[#1C4D2D]">
+                      Hồ sơ ứng viên
+                    </span>
+                    <h4 className="text-sm font-bold text-[#1A241E]">{selectedApplicant.full_name}</h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedApplicant(null)}
+                    className="rounded px-2 py-0.5 text-gray-500 hover:bg-white cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-gray-700">
+                  <div><span className="font-semibold">Email:</span> {selectedApplicant.email}</div>
+                  {selectedApplicant.phone_number && (
+                    <div><span className="font-semibold">SĐT:</span> {selectedApplicant.phone_number}</div>
+                  )}
+                  {selectedApplicant.current_job_title && (
+                    <div><span className="font-semibold">Vị trí:</span> {selectedApplicant.current_job_title}</div>
+                  )}
+                  <div>
+                    <span className="font-semibold">Kinh nghiệm:</span> {selectedApplicant.years_of_experience} năm
+                  </div>
+                  {selectedApplicant.city && (
+                    <div><span className="font-semibold">Địa điểm:</span> {selectedApplicant.city}</div>
+                  )}
+                  {(selectedApplicant.education_major || selectedApplicant.education_school) && (
+                    <div>
+                      <span className="font-semibold">Học vấn:</span>{' '}
+                      {[selectedApplicant.education_major, selectedApplicant.education_school]
+                        .filter(Boolean)
+                        .join(' - ')}
+                    </div>
+                  )}
+                </div>
+                {Array.isArray(selectedApplicant.skills) && selectedApplicant.skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {selectedApplicant.skills.map((sk) => (
+                      <span
+                        key={sk}
+                        className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#1C4D2D] border border-emerald-200"
+                      >
+                        {sk}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {selectedApplicant.social_links &&
+                  Object.values(selectedApplicant.social_links).some(Boolean) && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {Object.entries(selectedApplicant.social_links)
+                        .filter(([, url]) => typeof url === 'string' && /^https?:\/\//i.test(url))
+                        .map(([key, url]) => (
+                          <a
+                            key={key}
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-semibold text-[#1C4D2D] underline"
+                          >
+                            {key}
+                          </a>
+                        ))}
+                    </div>
+                  )}
+              </div>
+            )}
 
             <div className="pt-3 border-t border-gray-100 flex justify-end">
               <button
