@@ -1,8 +1,8 @@
-"""Email delivery service for candidate job alert notifications."""
+"""Email delivery service for candidate job alerts and password recovery."""
 
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formataddr
+from email.utils import formataddr, formatdate, make_msgid
 import html
 import logging
 import smtplib
@@ -10,6 +10,37 @@ import smtplib
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _send_smtp_email(*, to_email: str, subject: str, text_body: str, html_body: str) -> bool:
+    """Gửi email qua SMTP cấu hình trong settings; bỏ qua an toàn nếu chưa cấu hình SMTP_HOST."""
+    if not settings.SMTP_HOST or not settings.SMTP_FROM_EMAIL:
+        logger.info("Bỏ qua gửi email tới %s vì chưa cấu hình SMTP_HOST.", to_email)
+        return False
+
+    from_domain = settings.SMTP_FROM_EMAIL.split("@")[-1] if "@" in settings.SMTP_FROM_EMAIL else "cview.vn"
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = formataddr((settings.SMTP_FROM_NAME, settings.SMTP_FROM_EMAIL))
+    msg["To"] = to_email
+    msg["Reply-To"] = settings.SMTP_FROM_EMAIL
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=from_domain)
+    msg.attach(MIMEText(text_body, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+    try:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
+            if settings.SMTP_USE_TLS:
+                server.starttls()
+            if settings.SMTP_USER and settings.SMTP_PASSWORD:
+                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            server.sendmail(settings.SMTP_FROM_EMAIL, [to_email], msg.as_string())
+        return True
+    except Exception as exc:
+        logger.warning("Không thể gửi email tới %s: %s", to_email, exc)
+        return False
 
 
 def send_job_recommendation_email(
@@ -25,13 +56,6 @@ def send_job_recommendation_email(
     settings_url: str,
 ) -> bool:
     """Gửi email thông báo việc làm mới phù hợp cho ứng viên qua SMTP."""
-    if not settings.SMTP_HOST or not settings.SMTP_FROM_EMAIL:
-        logger.info(
-            "Bỏ qua gửi email tới %s vì chưa cấu hình SMTP_HOST.",
-            to_email,
-        )
-        return False
-
     safe_name = html.escape(candidate_name or "Bạn")
     safe_title = html.escape(job_title)
     safe_company = html.escape(company_name or "Nhà tuyển dụng")
@@ -41,7 +65,7 @@ def send_job_recommendation_email(
     safe_job_url = html.escape(job_url, quote=True)
     safe_settings_url = html.escape(settings_url, quote=True)
 
-    subject = f"[CView] Việc làm mới phù hợp: {job_title} - {company_name}"
+    subject = f"CView: Việc làm mới phù hợp - {job_title} ({company_name})"
 
     text_body = (
         f"Xin chào {candidate_name or 'bạn'},\n\n"
@@ -88,21 +112,57 @@ def send_job_recommendation_email(
     </div>
     """
 
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = formataddr((settings.SMTP_FROM_NAME, settings.SMTP_FROM_EMAIL))
-    msg["To"] = to_email
-    msg.attach(MIMEText(text_body, "plain", "utf-8"))
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
+    return _send_smtp_email(
+        to_email=to_email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+    )
 
-    try:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
-            if settings.SMTP_USE_TLS:
-                server.starttls()
-            if settings.SMTP_USER and settings.SMTP_PASSWORD:
-                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
-            server.sendmail(settings.SMTP_FROM_EMAIL, [to_email], msg.as_string())
-        return True
-    except Exception as exc:
-        logger.warning("Không thể gửi email thông báo tới %s: %s", to_email, exc)
-        return False
+
+def send_password_reset_email(
+    *,
+    to_email: str,
+    username: str,
+    reset_url: str,
+) -> bool:
+    """Gửi email chứa liên kết đặt lại mật khẩu (hiệu lực 15 phút)."""
+    safe_user = html.escape(username or "bạn")
+    safe_reset_url = html.escape(reset_url, quote=True)
+    subject = "CView: Yêu cầu đặt lại mật khẩu tài khoản"
+
+    text_body = (
+        f"Xin chào {username or 'bạn'},\n\n"
+        f"Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản CView của bạn.\n"
+        f"Vui lòng truy cập liên kết dưới đây trong vòng 15 phút để tạo mật khẩu mới:\n"
+        f"{reset_url}\n\n"
+        f"Nếu bạn không yêu cầu khôi phục mật khẩu, vui lòng bỏ qua email này.\n"
+    )
+
+    html_body = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1A241E; line-height: 1.6;">
+      <div style="background-color: #1C4D2D; color: #ffffff; padding: 20px 24px; border-radius: 12px 12px 0 0;">
+        <h2 style="margin: 0; font-size: 18px;">CView · Khôi phục mật khẩu</h2>
+      </div>
+      <div style="border: 1px solid #E5E7EB; border-top: none; padding: 24px; border-radius: 0 0 12px 12px; background-color: #ffffff;">
+        <p style="margin-top: 0;">Xin chào <strong>{safe_user}</strong>,</p>
+        <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản CView của bạn.</p>
+        <p>Nhấn vào nút bên dưới để đặt mật khẩu mới (liên kết có hiệu lực trong <strong>15 phút</strong>):</p>
+        <p style="text-align: center; margin: 24px 0;">
+          <a href="{safe_reset_url}" style="display: inline-block; background-color: #1C4D2D; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 999px; font-weight: bold; font-size: 14px;">
+            Đặt lại mật khẩu
+          </a>
+        </p>
+        <p style="font-size: 12px; color: #6B7280;">
+          Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email — mật khẩu hiện tại của bạn vẫn an toàn.
+        </p>
+      </div>
+    </div>
+    """
+
+    return _send_smtp_email(
+        to_email=to_email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+    )
