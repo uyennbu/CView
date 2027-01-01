@@ -61,20 +61,67 @@ EXCLUDED_ACTIVITY_PATHS = {
 }
 
 
+# Dải IP chính thức của Cloudflare (IPv4 & IPv6) để tin cậy CF-Connecting-IP khi đi qua Cloudflare
+_CLOUDFLARE_IP_NETWORKS = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in (
+        "173.245.48.0/20",
+        "103.21.244.0/22",
+        "103.22.200.0/22",
+        "103.31.4.0/22",
+        "141.101.64.0/18",
+        "108.162.192.0/18",
+        "190.93.240.0/20",
+        "188.114.96.0/20",
+        "197.234.240.0/22",
+        "198.41.128.0/17",
+        "162.158.0.0/15",
+        "104.16.0.0/13",
+        "104.24.0.0/14",
+        "172.64.0.0/13",
+        "131.0.72.0/22",
+        "2400:cb00::/32",
+        "2606:4700::/32",
+        "2803:f800::/32",
+        "2405:b500::/32",
+        "2405:8100::/32",
+        "2a06:98c0::/29",
+        "2c0f:f248::/32",
+    )
+)
+
+
+def _is_trusted_proxy(peer_ip: str) -> bool:
+    """Kiểm tra peer IP có phải reverse proxy nội bộ hoặc Cloudflare không."""
+    try:
+        peer_addr = ipaddress.ip_address(peer_ip)
+    except ValueError:
+        return False
+    if peer_addr.is_private or peer_addr.is_loopback:
+        return True
+    return any(peer_addr in net for net in _CLOUDFLARE_IP_NETWORKS)
+
+
 def extract_client_info(request: Request) -> Tuple[str, Optional[str]]:
-    """Trích xuất địa chỉ IP (chỉ tin X-Forwarded-For khi đi qua reverse proxy nội bộ) và User-Agent."""
+    """Trích xuất IP thật (hỗ trợ CF-Connecting-IP / X-Forwarded-For từ proxy tin cậy) và User-Agent."""
     peer_ip = request.client.host if (request.client and request.client.host) else "127.0.0.1"
     client_ip = peer_ip
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        try:
-            peer_addr = ipaddress.ip_address(peer_ip)
-            if peer_addr.is_private or peer_addr.is_loopback:
-                candidate_ip = forwarded.split(",")[0].strip()
-                ipaddress.ip_address(candidate_ip)
-                client_ip = candidate_ip
-        except ValueError:
-            client_ip = peer_ip
+
+    if _is_trusted_proxy(peer_ip):
+        for candidate_raw in (
+            request.headers.get("cf-connecting-ip"),
+            (request.headers.get("x-forwarded-for") or "").split(",")[0],
+        ):
+            candidate = (candidate_raw or "").strip()
+            if not candidate:
+                continue
+            try:
+                ipaddress.ip_address(candidate)
+                client_ip = candidate
+                break
+            except ValueError:
+                continue
+
     user_agent = request.headers.get("user-agent")
     return client_ip, user_agent
 
