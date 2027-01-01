@@ -128,6 +128,9 @@ class CandidateProfile(Base):
     education_school: Mapped[str | None] = mapped_column(String(200), nullable=True)
     skills: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     social_links: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
+    email_job_alerts_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -377,6 +380,9 @@ class JobNotification(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    email_sent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
