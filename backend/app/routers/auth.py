@@ -37,7 +37,16 @@ def _extract_client_info(request: Request) -> tuple[str, str | None]:
     return extract_client_info(request)
 
 
-def _cookie_secure_flag() -> bool:
+def _cookie_samesite_value() -> str:
+    value = settings.COOKIE_SAMESITE.strip().lower()
+    return value if value in ("lax", "strict", "none") else "lax"
+
+
+def _cookie_secure_flag(samesite: str) -> bool:
+    if samesite == "none":
+        return True
+    if settings.COOKIE_SECURE is not None:
+        return bool(settings.COOKIE_SECURE)
     return settings.APP_ENV.strip().lower() == "production"
 
 
@@ -45,14 +54,15 @@ def _set_auth_cookies(response: Response, token_data: TokenResponse | dict) -> N
     """Thiết lập HttpOnly cookie cho access_token và refresh_token (giảm rủi ro XSS)."""
     access_token = token_data["access_token"] if isinstance(token_data, dict) else token_data.access_token
     refresh_token = token_data["refresh_token"] if isinstance(token_data, dict) else token_data.refresh_token
-    is_secure = _cookie_secure_flag()
+    samesite = _cookie_samesite_value()
+    is_secure = _cookie_secure_flag(samesite)
     response.set_cookie(
         key=ACCESS_TOKEN_COOKIE_NAME,
         value=access_token,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         httponly=True,
         secure=is_secure,
-        samesite="lax",
+        samesite=samesite,
         path="/",
     )
     response.set_cookie(
@@ -61,27 +71,28 @@ def _set_auth_cookies(response: Response, token_data: TokenResponse | dict) -> N
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
         httponly=True,
         secure=is_secure,
-        samesite="lax",
+        samesite=samesite,
         path=f"{settings.API_V1_PREFIX.rstrip('/')}/auth",
     )
 
 
 def _clear_auth_cookies(response: Response) -> None:
     """Xóa HttpOnly cookie xác thực khi đăng xuất."""
-    is_secure = _cookie_secure_flag()
+    samesite = _cookie_samesite_value()
+    is_secure = _cookie_secure_flag(samesite)
     response.delete_cookie(
         key=ACCESS_TOKEN_COOKIE_NAME,
         path="/",
         httponly=True,
         secure=is_secure,
-        samesite="lax",
+        samesite=samesite,
     )
     response.delete_cookie(
         key=REFRESH_TOKEN_COOKIE_NAME,
         path=f"{settings.API_V1_PREFIX.rstrip('/')}/auth",
         httponly=True,
         secure=is_secure,
-        samesite="lax",
+        samesite=samesite,
     )
 
 

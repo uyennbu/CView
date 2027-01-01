@@ -410,28 +410,32 @@ def reset_password_with_token(
     """Đặt lại mật khẩu mới bằng token hợp lệ, thu hồi toàn bộ phiên cũ."""
     now = datetime.now(timezone.utc)
     token_hash = _hash_reset_token(raw_token.strip())
-    token_record = db.scalar(
-        select(PasswordResetToken).where(
+    consumed_row = db.execute(
+        update(PasswordResetToken)
+        .where(
             PasswordResetToken.token_hash == token_hash,
             PasswordResetToken.used_at.is_(None),
             PasswordResetToken.expires_at > now,
         )
-    )
-    if not token_record:
+        .values(used_at=now)
+        .returning(PasswordResetToken.account_id)
+    ).first()
+    if not consumed_row:
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.",
         )
 
-    account = db.get(Account, token_record.account_id)
+    account = db.get(Account, consumed_row[0])
     if not account or account.status != "ACTIVE":
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tài khoản không hợp lệ hoặc đang bị khóa.",
         )
 
     account.password_hash = hash_password(new_password)
-    token_record.used_at = now
 
     # Thu hồi mọi phiên đăng nhập cũ sau khi đổi mật khẩu
     db.execute(
