@@ -3,6 +3,19 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
+const PASSWORD_RULE_MESSAGE =
+  'Mật khẩu phải có ít nhất 8 ký tự, gồm chữ in hoa, chữ in thường, số và ký tự đặc biệt.'
+
+function isStrongPassword(val) {
+  return (
+    val.length >= 8 &&
+    /[A-Z]/.test(val) &&
+    /[a-z]/.test(val) &&
+    /[0-9]/.test(val) &&
+    /[^A-Za-z0-9\s]/.test(val)
+  )
+}
+
 export default function RecruiterRegisterPage() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -14,7 +27,6 @@ export default function RecruiterRegisterPage() {
   const [industry, setIndustry] = useState('Công nghệ Thông tin')
   const [city, setCity] = useState('TP. Hồ Chí Minh')
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
@@ -22,13 +34,17 @@ export default function RecruiterRegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    setSuccess('')
+    if (!isStrongPassword(password)) {
+      setError(PASSWORD_RULE_MESSAGE)
+      return
+    }
+
     setLoading(true)
 
     const cleanEmail = email.trim().toLowerCase()
     const rawPrefix = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')
     const autoUsername =
-      rawPrefix.length >= 3
+      rawPrefix.length >= 6
         ? rawPrefix.slice(0, 50)
         : `recruiter_${rawPrefix || 'user'}_${String(Date.now()).slice(-4)}`
 
@@ -51,13 +67,9 @@ export default function RecruiterRegisterPage() {
         }),
       })
 
-      setSuccess(
-        'Đăng ký tài khoản Nhà tuyển dụng thành công! Đang chuyển đến trang đăng nhập...'
-      )
-
-      setTimeout(() => {
-        navigate('/recruiter/login')
-      }, 1500)
+      navigate('/recruiter/login', {
+        state: { successMessage: 'Đăng ký tài khoản thành công!' },
+      })
     } catch (err) {
       setError(
         err.message ||
@@ -80,17 +92,9 @@ export default function RecruiterRegisterPage() {
 
         {/* Tiêu đề */}
         <div className="mb-6 text-center sm:mb-8">
-          <div className="mb-3 inline-flex items-center rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#1A241E]">
-            Đăng Ký Tuyển Dụng
-          </div>
-
           <h1 className="break-words text-2xl font-extrabold leading-tight text-[#1A241E] sm:text-3xl">
-            Tạo tài khoản Doanh nghiệp
+            Đăng ký tài khoản Tuyển dụng
           </h1>
-
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-gray-600">
-            Đăng tin tuyển dụng và kết nối nhanh chóng với các ứng viên phù hợp
-          </p>
         </div>
 
         {/* Thông báo lỗi */}
@@ -100,16 +104,6 @@ export default function RecruiterRegisterPage() {
             className="mb-5 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700"
           >
             {error}
-          </div>
-        )}
-
-        {/* Thông báo thành công */}
-        {success && (
-          <div
-            role="status"
-            className="mb-5 break-words rounded-xl border border-green-200 bg-green-50 p-3 text-sm leading-relaxed text-green-700"
-          >
-            {success}
           </div>
         )}
 
@@ -156,20 +150,27 @@ export default function RecruiterRegisterPage() {
 
             <div className="min-w-0">
               <label htmlFor="password" className={labelClass}>
-                Mật khẩu *
+                Mật khẩu *{' '}
+                <span className="text-xs font-normal text-gray-400">
+                  (tối thiểu 8 ký tự)
+                </span>
               </label>
 
               <input
                 id="password"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 className={inputClass}
               />
+
+              <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                Gồm chữ in hoa (A–Z), in thường (a–z), số (0–9) và ký tự đặc biệt (VD: @, #, $, !).
+              </p>
             </div>
           </div>
 

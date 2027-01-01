@@ -145,7 +145,7 @@ export default function RecruiterDetailModal({
                 }}
                 className="flex-1 rounded-full bg-cview-primary px-4 py-3 text-xs font-bold text-white transition hover:bg-cview-primary/90"
               >
-                ✓ Xác thực MST
+                ✓ Duyệt xác thực
               </button>
               <button
                 type="button"
@@ -155,7 +155,7 @@ export default function RecruiterDetailModal({
                 }}
                 className="flex-1 rounded-full bg-amber-100 px-4 py-3 text-xs font-bold text-amber-950 transition hover:bg-amber-200"
               >
-                Từ chối MST
+                Từ chối xác thực
               </button>
             </>
           )}

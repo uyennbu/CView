@@ -124,6 +124,10 @@ class CandidateProfile(Base):
     education_level: Mapped[str] = mapped_column(
         String(30), nullable=False, default="BACHELOR"
     )
+    education_major: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    education_school: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    skills: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    social_links: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -223,6 +227,9 @@ class JobPost(Base):
         DateTime(timezone=True), nullable=True
     )
     deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    search_appearances_count: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -475,6 +482,7 @@ class CVAnalysis(Base):
     total_jobs_scanned: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     matched_jobs_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     execution_time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    evaluation: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

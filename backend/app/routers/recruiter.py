@@ -1,14 +1,16 @@
 """Endpoints for Recruiter Profile & Company (GET/PUT /recruiter/profile)."""
 
+from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import bearer_scheme, require_roles
 from app.schemas.recruiter import RecruiterProfileResponse, RecruiterProfileUpdateRequest
 from app.services.recruiter_service import (
+    get_recruiter_job_statistics,
     get_recruiter_profile,
     get_recruiter_statistics,
     update_recruiter_profile,
@@ -60,4 +62,27 @@ def get_my_recruiter_statistics(
     """Thống kê lượt tiếp cận bài đăng theo ngày/tuần/tháng cho Nhà tuyển dụng."""
     account_id = str(token_payload.get("sub"))
     return get_recruiter_statistics(db=db, account_id=account_id)
+
+
+@router.get(
+    "/jobs/{job_id}/statistics",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def get_my_recruiter_job_statistics(
+    job_id: uuid.UUID,
+    period: Literal["14d", "30d", "all"] = Query("14d"),
+    token_payload: dict = Depends(require_roles("RECRUITER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Thống kê chi tiết cho một bài đăng tuyển dụng của Nhà tuyển dụng."""
+    account_id = str(token_payload.get("sub"))
+    is_admin = str(token_payload.get("role", "")).upper() == "ADMIN"
+    return get_recruiter_job_statistics(
+        db=db,
+        account_id=account_id,
+        job_id=job_id,
+        is_admin=is_admin,
+        period=period,
+    )
 

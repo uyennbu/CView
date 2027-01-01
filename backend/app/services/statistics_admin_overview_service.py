@@ -146,15 +146,34 @@ def admin_statistics(
         """)
     ).mappings().one()
 
+    companies_count = db.execute(
+        text("SELECT COUNT(*) FROM companies")
+    ).scalar() or 0
+
+    prev_start_dt = start_dt - (end_dt - start_dt)
+
     # 3. CV Analysis & Matching Quality
     analysis_row = db.execute(
         text("""
             SELECT
-                COUNT(*) AS total_analyses
+                COUNT(*) FILTER (WHERE created_at BETWEEN :start_dt AND :end_dt) AS total_analyses,
+                COUNT(*) FILTER (WHERE created_at >= :prev_start_dt AND created_at < :start_dt) AS prev_total_analyses
             FROM cv_analyses
-            WHERE created_at BETWEEN :start_dt AND :end_dt
+            WHERE created_at >= :prev_start_dt
         """),
-        {"start_dt": start_dt, "end_dt": end_dt},
+        {"start_dt": start_dt, "end_dt": end_dt, "prev_start_dt": prev_start_dt},
+    ).mappings().one()
+
+    search_row = db.execute(
+        text("""
+            SELECT
+                COUNT(*) FILTER (WHERE created_at BETWEEN :start_dt AND :end_dt) AS total_searches,
+                COUNT(*) FILTER (WHERE created_at >= :prev_start_dt AND created_at < :start_dt) AS prev_total_searches
+            FROM activity_logs
+            WHERE action_type = 'SEARCH_JOB'
+              AND created_at >= :prev_start_dt
+        """),
+        {"start_dt": start_dt, "end_dt": end_dt, "prev_start_dt": prev_start_dt},
     ).mappings().one()
 
     match_row = db.execute(
@@ -393,11 +412,39 @@ def admin_statistics(
                     "total_active_accounts": int(users_row["total_active_accounts"] or 0),
                     "candidates_count": int(users_row["candidates_count"] or 0),
                     "recruiters_count": int(users_row["recruiters_count"] or 0),
+                    "companies_count": int(companies_count),
                 },
                 "cv_analysis_30d": {
                     "total_analyses": int(analysis_row["total_analyses"] or 0),
+                    "prev_total_analyses": int(analysis_row["prev_total_analyses"] or 0),
+                    "diff": int(analysis_row["total_analyses"] or 0) - int(analysis_row["prev_total_analyses"] or 0),
+                    "change_pct": (
+                        round(
+                            (int(analysis_row["total_analyses"] or 0) - int(analysis_row["prev_total_analyses"] or 0))
+                            * 100.0
+                            / int(analysis_row["prev_total_analyses"] or 0),
+                            1,
+                        )
+                        if int(analysis_row["prev_total_analyses"] or 0) > 0
+                        else (100.0 if int(analysis_row["total_analyses"] or 0) > 0 else 0.0)
+                    ),
                     "total_matched_pairs": total_pairs,
                     "avg_overall_score": float(match_row["avg_score"] or 0.0),
+                },
+                "job_searches_30d": {
+                    "total_searches": int(search_row["total_searches"] or 0),
+                    "prev_total_searches": int(search_row["prev_total_searches"] or 0),
+                    "diff": int(search_row["total_searches"] or 0) - int(search_row["prev_total_searches"] or 0),
+                    "change_pct": (
+                        round(
+                            (int(search_row["total_searches"] or 0) - int(search_row["prev_total_searches"] or 0))
+                            * 100.0
+                            / int(search_row["prev_total_searches"] or 0),
+                            1,
+                        )
+                        if int(search_row["prev_total_searches"] or 0) > 0
+                        else (100.0 if int(search_row["total_searches"] or 0) > 0 else 0.0)
+                    ),
                 },
                 "system_health_24h": {
                     "avg_matching_latency_ms": int(latency_ms or 0),
@@ -1346,6 +1393,56 @@ def admin_security_overview(
         """)
     ).mappings().one()
 
+    lat_timeline_rows = db.execute(
+        text("""
+            SELECT
+                TO_CHAR(DATE(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'DD/MM') AS day_label,
+                DATE(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS day_date,
+                COALESCE(ROUND(AVG(execution_time_ms)), 0) AS avg_ms
+            FROM cv_analyses
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+              AND execution_time_ms IS NOT NULL
+            GROUP BY day_date, day_label
+            ORDER BY day_date ASC
+            LIMIT 14
+        """)
+    ).mappings().all()
+
+    endpoint_lat_rows = db.execute(
+        text("""
+            SELECT
+                UPPER(COALESCE(details->>'method', 'GET')) AS method,
+                REGEXP_REPLACE(
+                    COALESCE(details->>'path', ''),
+                    '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+                    '{id}',
+                    'g'
+                ) AS path,
+                COALESCE(ROUND(AVG((details->>'duration_ms')::NUMERIC)), 0) AS avg_ms
+            FROM activity_logs
+            WHERE created_at >= NOW() - INTERVAL '30 days'
+              AND details ? 'duration_ms'
+              AND details->>'duration_ms' ~ '^[0-9]+(\\.[0-9]+)?$'
+              AND COALESCE(details->>'path', '') <> ''
+            GROUP BY method, path
+            ORDER BY avg_ms DESC
+        """)
+    ).mappings().all()
+
+    endpoint_latencies = [
+        {
+            "method": r["method"],
+            "path": r["path"],
+            "ms": int(r["avg_ms"] or 0),
+        }
+        for r in endpoint_lat_rows
+    ]
+    if not any(item["path"] == "/api/v1/resumes/analyze" for item in endpoint_latencies):
+        endpoint_latencies.append(
+            {"method": "POST", "path": "/api/v1/resumes/analyze", "ms": int(lat_row["avg_ms"] or 0)}
+        )
+    endpoint_latencies.sort(key=lambda item: item["ms"], reverse=True)
+
     ip_rows = db.execute(
         text("""
             SELECT
@@ -1390,7 +1487,27 @@ def admin_security_overview(
                 created_at
             FROM system_error_logs
             ORDER BY created_at DESC
-            LIMIT 30
+            LIMIT 200
+        """)
+    ).mappings().all()
+
+    activity_rows = db.execute(
+        text("""
+            SELECT
+                al.activity_id,
+                al.action_type,
+                al.target_entity,
+                al.target_id,
+                al.details,
+                TO_CHAR(al.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI') AS time_str,
+                TO_CHAR(al.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY') AS date_str,
+                a.username,
+                a.email
+            FROM activity_logs al
+            LEFT JOIN sessions s ON s.session_id = al.sessions_id
+            LEFT JOIN accounts a ON a.account_id = s.account_id
+            ORDER BY al.created_at DESC
+            LIMIT 200
         """)
     ).mappings().all()
 
@@ -1433,7 +1550,10 @@ def admin_security_overview(
         "apiLatency": {
             "avgMs": int(lat_row["avg_ms"] or 0),
             "p95Ms": int(lat_row["p95_ms"] or 0),
-            "timeline": [],
+            "timeline": [
+                {"time": r["day_label"], "ms": int(r["avg_ms"] or 0)}
+                for r in lat_timeline_rows
+            ],
         },
         "suspiciousIps": [
             {
@@ -1444,9 +1564,7 @@ def admin_security_overview(
             }
             for r in ip_rows
         ],
-        "endpointLatencies": [
-            {"method": "POST", "path": "/api/v1/resumes/analyze", "ms": int(lat_row["avg_ms"] or 0)},
-        ],
+        "endpointLatencies": endpoint_latencies,
         "serviceErrors": [
             {
                 "service": r["service_name"],
@@ -1470,6 +1588,22 @@ def admin_security_overview(
                 "stackTrace": r["stack_trace"] or "",
             }
             for r in incident_rows
+        ],
+        "activityLogs": [
+            {
+                "id": str(r["activity_id"]),
+                "time": r["time_str"],
+                "date": r["date_str"],
+                "username": r["username"] or r["email"] or "Hệ thống",
+                "actionType": r["action_type"],
+                "targetEntity": r["target_entity"],
+                "targetId": r["target_id"] or "—",
+                "method": (r["details"] or {}).get("method", "—") if isinstance(r["details"], dict) else "—",
+                "path": (r["details"] or {}).get("path", "—") if isinstance(r["details"], dict) else "—",
+                "statusCode": (r["details"] or {}).get("status_code") if isinstance(r["details"], dict) else None,
+                "durationMs": (r["details"] or {}).get("duration_ms") if isinstance(r["details"], dict) else None,
+            }
+            for r in activity_rows
         ],
     }
 

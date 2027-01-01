@@ -156,6 +156,7 @@ def _serialize_analysis(
     evaluation: dict | None = None,
 ) -> CVAnalysisResponse:
     sorted_results = sorted(results, key=lambda r: float(r.overall_score), reverse=True)
+    eval_data = evaluation if evaluation is not None else analysis.evaluation
     return CVAnalysisResponse(
         analysis_id=analysis.analysis_id,
         resume_id=analysis.resume_id,
@@ -176,7 +177,7 @@ def _serialize_analysis(
         matched_jobs_count=analysis.matched_jobs_count,
         execution_time_ms=analysis.execution_time_ms,
         created_at=analysis.created_at,
-        evaluation=CVEvaluationLLMResponse(**evaluation) if evaluation else None,
+        evaluation=CVEvaluationLLMResponse(**eval_data) if eval_data else None,
         matched_results=[_serialize_matched_result(mr) for mr in sorted_results],
     )
 
@@ -326,6 +327,7 @@ def analyze_cv(
         cv_profile=cv_profile,
         top_k=payload.top_k,
         include_job_explanations=False,
+        time_range=payload.time_range,
     )
     return _serialize_analysis(
         outcome["analysis"], outcome["results"], outcome["evaluation"]

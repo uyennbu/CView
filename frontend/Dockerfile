@@ -9,10 +9,13 @@ WORKDIR /app
 COPY package*.json ./
 
 # Cài đặt dependencies (nếu có package.json)
-RUN if [ -f package.json ]; then npm install; fi
+RUN npm ci
 
 # Sao chép toàn bộ mã nguồn Frontend
 COPY . .
+
+ARG VITE_API_URL
+ENV VITE_API_URL=${VITE_API_URL}
 
 # Build dự án React (ra thư mục dist hoặc build)
 RUN if [ -f package.json ]; then npm run build; else mkdir -p dist && echo "<h1>CView Frontend Placeholder</h1>" > dist/index.html; fi

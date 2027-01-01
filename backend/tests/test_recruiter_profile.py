@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.core.security import create_access_token
 from app.models.business import Address, Company, RecruiterProfile
-from app.models.system import Account
+from app.models.system import Account, AccountRole, Role
 
 
 @pytest.fixture
@@ -70,12 +70,76 @@ def recruiter_auth_headers(db_session):
 @pytest.fixture
 def candidate_auth_headers(db_session):
     """Token của tài khoản Candidate để kiểm thử phân quyền 403 Forbidden."""
-    account = db_session.scalar(select(Account).where(Account.username == "candidate01"))
+    suffix = uuid.uuid4().hex[:12]
+    account = Account(
+        username=f"candidate_forbidden_{suffix}",
+        email=f"candidate_forbidden_{suffix}@example.com",
+        password_hash="test-only-hash",
+        status="ACTIVE",
+    )
+    role = db_session.scalar(select(Role).where(Role.role_name == "CANDIDATE"))
+    if role is None:
+        role = Role(role_name="CANDIDATE", description="Test candidate role")
+        db_session.add(role)
+        db_session.flush()
+
+    db_session.add(account)
+    db_session.flush()
+    db_session.add(AccountRole(account_id=account.account_id, role_id=role.role_id))
+    db_session.flush()
+
     token = create_access_token(
-        subject=str(account.account_id) if account else str(uuid.uuid4()),
+        subject=str(account.account_id),
         roles=["CANDIDATE"],
     )
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def other_company(db_session):
+    """Create a separate company to exercise duplicate tax-code validation."""
+    address = Address(
+        street_address="1 Test Road",
+        city="Hà Nội",
+        country="Việt Nam",
+    )
+    db_session.add(address)
+    db_session.flush()
+
+    company = Company(
+        name=f"Duplicate Check Co {uuid.uuid4().hex}",
+        address_id=address.address_id,
+        tax_code=f"{uuid.uuid4().int % 10**10:010d}",
+        industry="Testing",
+        verification_status="VERIFIED",
+    )
+    db_session.add(company)
+    db_session.flush()
+    return company
+
+
+@pytest.fixture
+def other_recruiter(db_session, other_company):
+    """Create a separate recruiter to exercise duplicate work-email validation."""
+    suffix = uuid.uuid4().hex
+    account = Account(
+        username=f"other_recruiter_{suffix}",
+        email=f"other_recruiter_{suffix}@example.com",
+        password_hash="not-a-login-credential",
+        status="ACTIVE",
+    )
+    db_session.add(account)
+    db_session.flush()
+    recruiter = RecruiterProfile(
+        account_id=account.account_id,
+        company_id=other_company.company_id,
+        full_name="Other Test Recruiter",
+        job_title="Recruiter",
+        work_email=f"other_work_{suffix}@example.com",
+    )
+    db_session.add(recruiter)
+    db_session.flush()
+    return recruiter
 
 
 def test_get_recruiter_profile_success(client, recruiter_auth_headers):
@@ -143,43 +207,33 @@ def test_update_recruiter_profile_success(client, recruiter_auth_headers, db_ses
     assert address.street_address == "88 Đường Cầu Giấy"
 
 
-def test_update_recruiter_profile_duplicate_work_email_fails(client, recruiter_auth_headers, db_session):
+def test_update_recruiter_profile_duplicate_work_email_fails(
+    client, recruiter_auth_headers, other_recruiter
+):
     """Kiểm thử cập nhật email công vụ bị trùng với nhà tuyển dụng khác -> HTTP 409 Conflict."""
-    headers, account = recruiter_auth_headers
-
-    # Lấy email công vụ của một nhà tuyển dụng khác (ví dụ recruiter02)
-    other_rec = db_session.scalar(
-        select(RecruiterProfile).where(RecruiterProfile.account_id != account.account_id)
+    headers, _ = recruiter_auth_headers
+    res = client.put(
+        "/api/v1/recruiter/profile",
+        headers=headers,
+        json={"work_email": other_recruiter.work_email},
     )
-    if other_rec and other_rec.work_email:
-        res = client.put(
-            "/api/v1/recruiter/profile",
-            headers=headers,
-            json={"work_email": other_rec.work_email},
-        )
-        assert res.status_code == 409
-        assert "Email công vụ" in res.json()["detail"]
+    assert res.status_code == 409
+    assert "Email công vụ" in res.json()["detail"]
 
 
-def test_update_recruiter_profile_duplicate_tax_code_fails(client, recruiter_auth_headers, db_session):
+def test_update_recruiter_profile_duplicate_tax_code_fails(
+    client, recruiter_auth_headers, other_company
+):
     """Kiểm thử cập nhật mã số thuế bị trùng với doanh nghiệp khác -> HTTP 409 Conflict."""
     headers, account = recruiter_auth_headers
 
-    recruiter = db_session.scalar(
-        select(RecruiterProfile).where(RecruiterProfile.account_id == account.account_id)
+    res = client.put(
+        "/api/v1/recruiter/profile",
+        headers=headers,
+        json={"company": {"tax_code": other_company.tax_code}},
     )
-    # Lấy mã số thuế của một công ty khác
-    other_comp = db_session.scalar(
-        select(Company).where(Company.company_id != recruiter.company_id)
-    )
-    if other_comp and other_comp.tax_code:
-        res = client.put(
-            "/api/v1/recruiter/profile",
-            headers=headers,
-            json={"company": {"tax_code": other_comp.tax_code}},
-        )
-        assert res.status_code == 409
-        assert "Mã số thuế" in res.json()["detail"]
+    assert res.status_code == 409
+    assert "Mã số thuế" in res.json()["detail"]
 
 
 def test_update_recruiter_profile_invalid_tax_code_fails(client, recruiter_auth_headers):

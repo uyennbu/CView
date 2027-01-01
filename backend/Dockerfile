@@ -34,9 +34,9 @@ RUN mkdir -p uploads/resumes
 EXPOSE 8000
 
 # Healthcheck định kỳ qua endpoint /health
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
-# Lệnh khởi chạy ứng dụng FastAPI với Uvicorn (hỗ trợ hot-reload cho môi trường dev)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# Lệnh khởi chạy ứng dụng FastAPI với Uvicorn
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 

@@ -1,11 +1,35 @@
 """Pydantic schemas for Candidate Profile and Addresses."""
 
 from datetime import date, datetime
-from decimal import Decimal
+import re
 from typing import Optional
 import uuid
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+_HTTP_URL_RE = re.compile(r"^https?://[^\s]+$", re.IGNORECASE)
+
+
+class SocialLinksSchema(BaseModel):
+    """Liên kết mạng xã hội và blog cá nhân của ứng viên."""
+
+    facebook: Optional[str] = Field(None, max_length=300)
+    linkedin: Optional[str] = Field(None, max_length=300)
+    github: Optional[str] = Field(None, max_length=300)
+    youtube: Optional[str] = Field(None, max_length=300)
+    blog: Optional[str] = Field(None, max_length=300)
+
+    @field_validator("facebook", "linkedin", "github", "youtube", "blog", mode="before")
+    @classmethod
+    def validate_http_url(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = str(v).strip()
+        if not cleaned:
+            return None
+        if not _HTTP_URL_RE.match(cleaned):
+            raise ValueError("Đường dẫn mạng xã hội phải bắt đầu bằng http:// hoặc https://.")
+        return cleaned
 
 
 class AddressResponse(BaseModel):
@@ -44,6 +68,10 @@ class CandidateProfileResponse(BaseModel):
     current_job_title: Optional[str] = None
     years_of_experience: float
     education_level: str
+    education_major: Optional[str] = None
+    education_school: Optional[str] = None
+    skills: list[str] = Field(default_factory=list)
+    social_links: SocialLinksSchema = Field(default_factory=SocialLinksSchema)
     address: Optional[AddressResponse] = None
     created_at: datetime
 
@@ -68,6 +96,10 @@ class CandidateProfileUpdateRequest(BaseModel):
         pattern=r"^(HIGH_SCHOOL|ASSOCIATE|BACHELOR|MASTER|DOCTORATE|OTHER)$",
         description="Trình độ học vấn cao nhất",
     )
+    education_major: Optional[str] = Field(None, max_length=150, description="Ngành học")
+    education_school: Optional[str] = Field(None, max_length=200, description="Trường học")
+    skills: Optional[list[str]] = Field(None, max_length=50, description="Danh sách kỹ năng")
+    social_links: Optional[SocialLinksSchema] = Field(None, description="Liên kết mạng xã hội")
     address: Optional[AddressUpdateRequest] = Field(None, description="Thông tin địa chỉ cư trú")
 
 

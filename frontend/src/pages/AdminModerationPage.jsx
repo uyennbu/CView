@@ -5,6 +5,7 @@ import { getAdminModerationStats } from '../services/adminService'
 import { useAuth } from '../context/AuthContext'
 import JobQuickViewModal from '../components/admin/JobQuickViewModal'
 import RejectJobModal from '../components/admin/RejectJobModal'
+import AdminPageHeader from '../components/admin/AdminPageHeader'
 import { getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 function getJobDomains(job) {
@@ -137,8 +138,8 @@ export default function AdminModerationPage() {
       setLastUpdated(null)
       setErrorMessage(
         queueRes.status === 'rejected'
-          ? queueRes.reason?.message || 'Không thể tải hàng đợi kiểm duyệt từ máy chủ.'
-          : 'Dữ liệu hàng đợi kiểm duyệt không hợp lệ.'
+          ? queueRes.reason?.message || 'Không thể tải danh sách tin chờ duyệt từ máy chủ.'
+          : 'Dữ liệu tin chờ duyệt không hợp lệ.'
       )
     }
 
@@ -163,7 +164,7 @@ export default function AdminModerationPage() {
   }, [toastMessage])
 
   const handleExport = () => {
-    const headers = ['Mã tin', 'Vị trí', 'Công ty', 'Lĩnh vực', 'Mức lương', 'Ngày gửi', 'Trạng thái SLA']
+    const headers = ['Mã tin', 'Vị trí', 'Công ty', 'Lĩnh vực', 'Mức lương', 'Ngày gửi', 'Trạng thái chờ']
     const rows = filteredJobs.map((job) => [
       job.id || job.job_id,
       job.position || job.title,
@@ -171,7 +172,7 @@ export default function AdminModerationPage() {
       getJobDomains(job).join(', '),
       getJobSalary(job),
       job.created_at ? new Date(job.created_at).toLocaleString('vi-VN') : job.timeSent,
-      isJobOverdue(job, dateRangeAnchor) ? 'Quá SLA' : 'Trong hạn SLA',
+      isJobOverdue(job, dateRangeAnchor) ? 'Chờ quá 24h' : 'Chờ duyệt',
     ])
     const csv = [headers, ...rows].map((row) => row.map(toCsvCell).join(',')).join('\r\n')
     const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
@@ -316,7 +317,7 @@ export default function AdminModerationPage() {
 
           {overdueCount > 0 && (
             <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
-              <div className="text-xs font-bold text-cview-accent">{overdueCount} tin quá hạn SLA</div>
+              <div className="text-xs font-bold text-cview-accent">{overdueCount} tin chờ quá 24 giờ</div>
               <div className="mt-1 text-[11px] text-cview-dark/65">Chờ hơn 24 giờ, cần ưu tiên kiểm duyệt.</div>
             </div>
           )}
@@ -334,29 +335,20 @@ export default function AdminModerationPage() {
         <div className="mx-auto max-w-[1440px]">
           
           {/* Header */}
-          <header className="mb-7 flex flex-col gap-4 border-b border-cview-dark/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[0.12em] text-cview-primary">
-                Quản trị CView <span className="text-cview-dark/40">/ Kiểm duyệt tin</span>
-              </div>
-              <div className="mt-1 text-xs text-cview-dark/50">
-                {lastUpdated
-                  ? `Tải dữ liệu lúc ${lastUpdated.toLocaleString('vi-VN')}`
-                  : 'Chưa có dữ liệu hàng đợi'}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-cview-dark/10 bg-white px-4 py-2 text-xs font-semibold text-cview-dark/70">Toàn hệ thống</span>
-              <span className="rounded-full bg-cview-mint px-4 py-2 text-xs font-bold text-cview-primary">{user?.username || 'Quản trị viên'}</span>
-            </div>
-          </header>
+          <AdminPageHeader
+            section="Kiểm duyệt tin"
+            lastUpdated={lastUpdated}
+            onRefresh={fetchPendingJobs}
+            loading={loadingList}
+            username={user?.username}
+          />
 
           {/* Title & Actions */}
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-3xl font-extrabold tracking-tight text-cview-dark">Kiểm duyệt tin</h2>
             <div className="flex flex-wrap gap-2">
               <select
-                aria-label="Khoảng thời gian hàng đợi"
+                aria-label="Khoảng thời gian thống kê"
                 value={dateRange}
                 onChange={(event) => {
                   setDateRange(event.target.value)
@@ -369,14 +361,6 @@ export default function AdminModerationPage() {
                 <option value="90">90 ngày gần nhất</option>
                 <option value="ALL">Toàn thời gian</option>
               </select>
-              <button
-                type="button"
-                onClick={fetchPendingJobs}
-                disabled={loadingList}
-                className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2.5 text-xs font-bold text-cview-dark disabled:opacity-50"
-              >
-                {loadingList ? 'Đang tải...' : 'Làm mới'}
-              </button>
               <button
                 type="button"
                 onClick={handleExport}
@@ -402,7 +386,7 @@ export default function AdminModerationPage() {
               </div>
             </div>
             <div className="rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-accent">Quá SLA (&gt; 24 giờ)</div>
+              <div className="mb-2 text-xs font-semibold text-cview-accent">Chờ quá 24 giờ</div>
               <div className="text-3xl font-extrabold text-cview-accent">
                 {Number(moderationStats?.topCards?.overdueSla ?? overdueCount).toLocaleString('vi-VN')}
               </div>
@@ -509,9 +493,9 @@ export default function AdminModerationPage() {
             </div>
           </div>
 
-          {/* 3. KHỐI HÀNG ĐỢI KIỂM DUYỆT TUYỂN DỤNG */}
+          {/* 3. DANH SÁCH TIN CHỜ DUYỆT */}
           <section className="rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
-            <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Hàng đợi kiểm duyệt tuyển dụng</h3>
+            <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Danh sách tin chờ duyệt</h3>
 
             {/* Thanh Bộ lọc & Tìm kiếm */}
             <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -527,13 +511,13 @@ export default function AdminModerationPage() {
                 Trạng thái: {getJobStatusLabel('PENDING')}
               </span>
               <select
-                aria-label="Lọc theo trạng thái SLA"
+                aria-label="Lọc theo thời gian chờ"
                 value={slaFilter}
                 onChange={(e) => setSlaFilter(e.target.value)}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
               >
-                <option value="ALL">SLA: Tất cả</option>
-                <option value="OVERDUE">Quá SLA 24h</option>
+                <option value="ALL">Thời gian chờ: Tất cả</option>
+                <option value="OVERDUE">Chờ quá 24 giờ</option>
               </select>
               <select
                 aria-label="Lọc theo lĩnh vực"
@@ -547,7 +531,7 @@ export default function AdminModerationPage() {
                 ))}
               </select>
               <select
-                aria-label="Sắp xếp hàng đợi"
+                aria-label="Sắp xếp tin chờ duyệt"
                 value={sortOrder}
                 onChange={(event) => setSortOrder(event.target.value)}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
@@ -603,7 +587,7 @@ export default function AdminModerationPage() {
                           <td className="py-3.5 px-3">
                             <div>{job.timeSent || (job.created_at ? new Date(job.created_at).toLocaleDateString('vi-VN') : '—')}</div>
                             <div className={`text-[10px] font-bold ${overdue ? 'text-cview-accent' : 'text-cview-dark/45'}`}>
-                              {job.slaText || (overdue ? 'Quá SLA 24 giờ' : 'Trong hạn SLA')}
+                              {overdue ? 'Chờ quá 24 giờ' : 'Chờ duyệt'}
                             </div>
                           </td>
                           <td className="py-3.5 px-3">

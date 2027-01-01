@@ -1,5 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { updateMyCandidateProfile } from '../../services/candidateService'
+import { getAnalysisAverageScore } from '../../utils/analysisHelpers'
+import CandidateAnalysisDashboard from './CandidateAnalysisDashboard'
 
 function getInitials(name = '') {
   return name
@@ -46,7 +49,7 @@ function Field({ label, value = '', placeholder, type = 'text', onChange, readOn
         readOnly={readOnly}
         {...(onChange ? { value, onChange } : { defaultValue: value })}
         placeholder={placeholder || label}
-        className={`h-11 w-full rounded-xl border border-[#E8DED6] px-3 text-sm text-[#332B29] outline-none transition placeholder:text-[#B3AAA4] focus:border-[#A66B50] focus:ring-2 focus:ring-[#A66B50]/10 ${readOnly ? 'bg-[#FAF6F2] text-[#786D66]' : 'bg-white'}`}
+        className={`h-11 w-full rounded-xl border border-[#E8DED6] px-3 text-sm text-[#332B29] outline-none transition placeholder:text-[#B3AAA4] focus:border-[#1E5631] focus:ring-2 focus:ring-[#1E5631]/10 ${readOnly ? 'bg-[#FAF6F2] text-[#786D66]' : 'bg-white'}`}
       />
     </label>
   )
@@ -56,7 +59,7 @@ function SectionCard({ number, title, children, className = '' }) {
   return (
     <section className={`rounded-[20px] border border-[#EEE8E2] bg-white p-5 sm:p-6 ${className}`}>
       <div className="mb-5 flex items-center gap-2">
-        <span className="text-sm font-bold text-[#A14A32]">{number}</span>
+        <span className="text-sm font-bold text-[#1E5631]">{number}</span>
         <h3 className="text-base font-semibold text-[#332B29]">{title}</h3>
       </div>
       {children}
@@ -78,12 +81,206 @@ function EmptyState({ icon, title, description, action, onAction }) {
         <button
           type="button"
           onClick={onAction}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#332B29] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#1E5631]"
+          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#1E5631] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#174426]"
         >
           {action}
           <AccountIcon name="arrow" className="h-4 w-4" />
         </button>
       )}
+    </div>
+  )
+}
+
+const JOB_TYPE_LABELS = {
+  FULL_TIME: 'Toàn thời gian',
+  PART_TIME: 'Bán thời gian',
+  INTERNSHIP: 'Thực tập',
+  CONTRACT: 'Hợp đồng',
+  FREELANCE: 'Tự do',
+}
+
+const WORKPLACE_LABELS = {
+  ON_SITE: 'Tại văn phòng',
+  REMOTE: 'Từ xa',
+  HYBRID: 'Linh hoạt',
+}
+
+function formatFilterSummary(item, domainMap = {}) {
+  const parts = []
+  if (item.target_domain_id != null) {
+    parts.push(`Lĩnh vực: ${domainMap[item.target_domain_id] || `#${item.target_domain_id}`}`)
+  }
+  if (item.target_city) {
+    parts.push(`Địa điểm: ${item.target_city}`)
+  }
+  if (item.target_experience_years != null) {
+    parts.push(`Kinh nghiệm: ${item.target_experience_years} năm`)
+  }
+  if (item.target_workplace_type) {
+    parts.push(`Hình thức: ${WORKPLACE_LABELS[item.target_workplace_type] || item.target_workplace_type}`)
+  }
+  if (item.target_job_type) {
+    parts.push(`Loại hình: ${JOB_TYPE_LABELS[item.target_job_type] || item.target_job_type}`)
+  }
+  if (item.target_position_title) {
+    parts.push(`Vị trí: ${item.target_position_title}`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'Không áp dụng bộ lọc (tất cả việc làm)'
+}
+
+function AnalysisDetailModal({ analysis, domainMap, onClose }) {
+  if (!analysis) return null
+  const evaluation = analysis.evaluation || null
+  const avgScore = getAnalysisAverageScore(analysis)
+  const matchedResults = Array.isArray(analysis.matched_results)
+    ? analysis.matched_results
+    : []
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chi tiết phiên phân tích CV"
+        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#1E5631]/15 bg-[#FFFFF8] p-5 shadow-2xl sm:p-7"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEE8E2] pb-4">
+          <div>
+            <h3 className="text-lg font-extrabold text-[#1E5631]">
+              Chi tiết phiên phân tích CV
+            </h3>
+            <p className="mt-1 text-xs text-[#786D66]">
+              Thời gian: {new Date(analysis.created_at).toLocaleString('vi-VN')} · Đã quét{' '}
+              {analysis.total_jobs_scanned} công việc
+            </p>
+            <p className="mt-1 text-xs text-[#514844]">
+              <span className="font-semibold">Bộ lọc:</span>{' '}
+              {formatFilterSummary(analysis, domainMap)}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="rounded-2xl border border-[#1E5631]/20 bg-[#E6FADD] px-3.5 py-1.5 text-sm font-extrabold text-[#1E5631]">
+              Điểm TB: {avgScore !== null ? `${avgScore.toFixed(1)}` : '—'}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng chi tiết"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#EEE8E2] bg-white text-sm font-bold text-[#514844] transition hover:bg-[#F2FAEF]"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* Nhận xét chung của CV */}
+        <div className="mt-5 space-y-4">
+          <h4 className="text-sm font-bold text-[#332B29]">
+            Nhận xét chung của CV
+          </h4>
+
+          {evaluation ? (
+            <div className="space-y-3">
+              <div className="rounded-2xl border-l-4 border-[#1E5631] bg-[#F2FAEF] p-4 text-xs leading-relaxed text-[#1A241E] sm:text-sm">
+                {evaluation.ai_summary}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {Array.isArray(evaluation.strengths) && evaluation.strengths.length > 0 && (
+                  <div className="rounded-2xl border border-[#1E5631]/20 bg-[#F2FAEF] p-4">
+                    <p className="mb-2 text-xs font-bold text-[#1E5631] sm:text-sm">
+                      Điểm mạnh
+                    </p>
+                    <ul className="space-y-1.5 text-xs text-[#26352B]">
+                      {evaluation.strengths.map((s, i) => (
+                        <li key={i}>✓ {s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {Array.isArray(evaluation.weaknesses) && evaluation.weaknesses.length > 0 && (
+                  <div className="rounded-2xl border border-red-200 bg-red-50/70 p-4">
+                    <p className="mb-2 text-xs font-bold text-red-700 sm:text-sm">
+                      Điểm yếu
+                    </p>
+                    <ul className="space-y-1.5 text-xs text-[#26352B]">
+                      {evaluation.weaknesses.map((w, i) => (
+                        <li key={i}>× {w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {Array.isArray(evaluation.recommendations) && evaluation.recommendations.length > 0 && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+                  <p className="mb-2 text-xs font-bold text-amber-800 sm:text-sm">
+                    Lời khuyên cải thiện
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-[#26352B]">
+                    {evaluation.recommendations.map((r, i) => (
+                      <li key={i}>→ {r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed border-[#E5DCD4] bg-white px-4 py-4 text-xs italic text-[#867B74]">
+              Phiên phân tích này được thực hiện trước khi bật lưu trữ nhận xét tổng quan.
+            </p>
+          )}
+        </div>
+
+        {/* Danh sách việc làm + điểm fit */}
+        <div className="mt-6">
+          <h4 className="mb-3 text-sm font-bold text-[#332B29]">
+            Danh sách việc làm phù hợp ({matchedResults.length})
+          </h4>
+
+          {matchedResults.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-[#E5DCD4] bg-white px-4 py-5 text-center text-xs text-[#867B74]">
+              Không có công việc phù hợp trong phiên phân tích này.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {matchedResults.map((job, idx) => (
+                <div
+                  key={job.job_post_id || job.match_id || idx}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-white p-3.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#1A241E]">
+                      #{idx + 1}. {job.job_title || job.position}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-[#786D66]">
+                      {job.company_name} · {job.city || 'Toàn quốc'}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span className="rounded-full bg-[#E6FADD] px-3 py-1 text-xs font-bold tabular-nums text-[#1E5631]">
+                      {Number(job.overall_score ?? 0).toFixed(1)} / 100
+                    </span>
+                    <Link
+                      to={`/jobs?jobId=${encodeURIComponent(job.job_post_id)}`}
+                      className="rounded-full border border-[#1E5631]/25 bg-white px-3 py-1 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+                    >
+                      Xem việc →
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -94,8 +291,13 @@ export function CandidateOverviewTab({
   savedJobs = [],
   analysesTotal = 0,
   savedJobsTotal = 0,
+  domainMap = {},
   loadingData,
 }) {
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState(null)
+  const selectedAnalysis =
+    analyses.find((item) => item.analysis_id === selectedAnalysisId) || null
+
   const totalMatched = analyses.reduce((sum, item) => sum + (item.matched_jobs_count || 0), 0)
   const statistics = [
     { label: 'CV đã phân tích', value: loadingData ? '...' : String(analysesTotal || analyses.length), icon: 'file' },
@@ -124,6 +326,11 @@ export function CandidateOverviewTab({
         ))}
       </div>
 
+      <CandidateAnalysisDashboard
+        analyses={analyses}
+        onSelectAnalysis={(analysisId) => setSelectedAnalysisId(analysisId)}
+      />
+
       <section className="rounded-[20px] bg-white p-5 sm:p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -135,7 +342,7 @@ export function CandidateOverviewTab({
           <button
             type="button"
             onClick={() => navigate('/cv-analysis')}
-            className="rounded-full bg-[#FFF7E9] px-4 py-2.5 text-xs font-semibold text-[#514237] transition hover:bg-[#F7EBD5]"
+            className="rounded-full bg-[#E6FADD] px-4 py-2.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#D5F5C7]"
           >
             Phân tích CV mới
           </button>
@@ -150,29 +357,62 @@ export function CandidateOverviewTab({
             onAction={() => navigate('/cv-analysis')}
           />
         ) : (
-          <div className="space-y-3">
-            {analyses.map((item) => (
-              <div
-                key={item.analysis_id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-4"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-[#332B29]">
-                    {item.target_position_title || 'Phân tích tổng quát toàn bộ việc làm'}
-                  </p>
-                  <p className="mt-1 text-xs text-[#867B74]">
-                    Quét {item.total_jobs_scanned} tin · Đề xuất {item.matched_jobs_count} việc làm ·{' '}
-                    {new Date(item.created_at).toLocaleString('vi-VN')}
-                  </p>
-                </div>
-                <span className="rounded-full bg-[#E8F4EC] px-3 py-1 text-xs font-semibold text-[#1E5631]">
-                  {item.status}
-                </span>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+            {analyses.map((item) => {
+              const avgScore = getAnalysisAverageScore(item)
+              return (
+                <article
+                  key={item.analysis_id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-4 transition hover:border-[#1E5631]/35"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#867B74]">
+                        {new Date(item.created_at).toLocaleString('vi-VN')}
+                      </p>
+                      <span className="shrink-0 rounded-full bg-[#E6FADD] px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#1E5631]">
+                        Điểm TB: {avgScore !== null ? avgScore.toFixed(1) : '—'}
+                      </span>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-[#514844]">
+                      <span className="font-semibold text-[#332B29]">Bộ lọc:</span>{' '}
+                      {formatFilterSummary(item, domainMap)}
+                    </p>
+
+                    <p className="text-xs text-[#786D66]">
+                      Số công việc đã quét:{' '}
+                      <span className="font-semibold text-[#332B29]">
+                        {item.total_jobs_scanned}
+                      </span>{' '}
+                      · Phù hợp:{' '}
+                      <span className="font-semibold text-[#1E5631]">
+                        {item.matched_jobs_count}
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="flex justify-end border-t border-[#EEE8E2] pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAnalysisId(item.analysis_id)}
+                      className="rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174426]"
+                    >
+                      Xem chi tiết →
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
           </div>
         )}
       </section>
+
+      <AnalysisDetailModal
+        analysis={selectedAnalysis}
+        domainMap={domainMap}
+        onClose={() => setSelectedAnalysisId(null)}
+      />
     </div>
   )
 }
@@ -212,7 +452,7 @@ export function CandidateSavedJobsTab({ navigate, savedJobs = [] }) {
                 <button
                   type="button"
                   onClick={() => navigate(`/jobs?jobId=${encodeURIComponent(job.job_post_id)}`)}
-                  className="rounded-full bg-[#332B29] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1E5631]"
+                  className="rounded-full bg-[#1E5631] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#174426]"
                 >
                   Xem việc làm
                 </button>
@@ -233,16 +473,56 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
     current_job_title: prof?.current_job_title || '',
     years_of_experience: String(prof?.years_of_experience ?? 0),
     education_level: prof?.education_level || 'BACHELOR',
+    education_major: prof?.education_major || '',
+    education_school: prof?.education_school || '',
+    skills: Array.isArray(prof?.skills) ? prof.skills : [],
+    social_links: {
+      facebook: prof?.social_links?.facebook || '',
+      linkedin: prof?.social_links?.linkedin || '',
+      github: prof?.social_links?.github || '',
+      youtube: prof?.social_links?.youtube || '',
+      blog: prof?.social_links?.blog || '',
+    },
     street_address: prof?.address?.street_address || '',
     city: prof?.address?.city || '',
   })
 
   const [formData, setFormData] = useState(() => buildFormState(profile))
+  const [skillInput, setSkillInput] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState({ type: '', text: '' })
 
   const updateField = (field) => (event) => {
     setFormData((prev) => ({ ...prev, [field]: event.target.value }))
+  }
+
+  const updateSocialField = (key) => (event) => {
+    const val = event.target.value
+    setFormData((prev) => ({
+      ...prev,
+      social_links: {
+        ...prev.social_links,
+        [key]: val,
+      },
+    }))
+  }
+
+  const handleAddSkill = () => {
+    const clean = skillInput.trim()
+    if (!clean) return
+    setFormData((prev) => {
+      const exists = prev.skills.some((s) => s.toLowerCase() === clean.toLowerCase())
+      if (exists) return prev
+      return { ...prev, skills: [...prev.skills, clean] }
+    })
+    setSkillInput('')
+  }
+
+  const handleRemoveSkill = (skillToRemove) => {
+    setFormData((prev) => ({
+      ...prev,
+      skills: prev.skills.filter((s) => s !== skillToRemove),
+    }))
   }
 
   const handleSave = async () => {
@@ -262,9 +542,13 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
       const payload = {
         full_name: formData.full_name.trim() || undefined,
         phone_number: formData.phone_number.trim() || undefined,
-        current_job_title: formData.current_job_title.trim() || undefined,
+        current_job_title: formData.current_job_title.trim(),
         years_of_experience: Number(formData.years_of_experience) || 0,
         education_level: formData.education_level || undefined,
+        education_major: formData.education_major.trim(),
+        education_school: formData.education_school.trim(),
+        skills: formData.skills,
+        social_links: formData.social_links,
         ...(hasStreet && hasCity
           ? {
               address: {
@@ -318,9 +602,9 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
       <SectionCard number="02" title="Công việc và học vấn">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
-            label="Vị trí công việc hiện tại"
+            label="Nghề nghiệp hiện tại"
             value={formData.current_job_title}
-            placeholder="Ví dụ: Backend Developer"
+            placeholder="Ví dụ: Sinh viên / Backend Developer"
             onChange={updateField('current_job_title')}
           />
           <Field
@@ -331,12 +615,12 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
           />
           <label className="block min-w-0">
             <span className="mb-2 block text-xs font-medium text-[#514844]">
-              Trình độ học vấn cao nhất
+              Bằng cấp / Trình độ học vấn
             </span>
             <select
               value={formData.education_level}
               onChange={updateField('education_level')}
-              className="h-11 w-full rounded-xl border border-[#E8DED6] bg-white px-3 text-sm text-[#332B29] outline-none transition focus:border-[#A66B50]"
+              className="h-11 w-full rounded-xl border border-[#E8DED6] bg-white px-3 text-sm text-[#332B29] outline-none transition focus:border-[#1E5631] focus:ring-2 focus:ring-[#1E5631]/10"
             >
               <option value="HIGH_SCHOOL">Trung học phổ thông</option>
               <option value="ASSOCIATE">Cao đẳng</option>
@@ -346,6 +630,111 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
               <option value="OTHER">Khác</option>
             </select>
           </label>
+          <Field
+            label="Ngành học"
+            value={formData.education_major}
+            placeholder="Ví dụ: Khoa học máy tính"
+            onChange={updateField('education_major')}
+          />
+          <Field
+            label="Trường"
+            value={formData.education_school}
+            placeholder="Ví dụ: ĐH Bách Khoa Hà Nội"
+            onChange={updateField('education_school')}
+          />
+        </div>
+
+        <div className="mt-4">
+          <label
+            htmlFor="candidate-skill-input"
+            className="mb-2 block text-xs font-medium text-[#514844]"
+          >
+            Kỹ năng
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="candidate-skill-input"
+              type="text"
+              value={skillInput}
+              onChange={(e) => setSkillInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  handleAddSkill()
+                }
+              }}
+              placeholder="Nhập kỹ năng rồi nhấn Enter hoặc Thêm (VD: Python, React)"
+              className="h-11 flex-1 rounded-xl border border-[#E8DED6] bg-white px-3 text-sm text-[#332B29] outline-none transition placeholder:text-[#B3AAA4] focus:border-[#1E5631] focus:ring-2 focus:ring-[#1E5631]/10"
+            />
+            <button
+              type="button"
+              onClick={handleAddSkill}
+              className="rounded-xl bg-[#E6FADD] px-4 text-xs font-semibold text-[#1E5631] transition hover:bg-[#D5F5C7]"
+            >
+              Thêm
+            </button>
+          </div>
+
+          {formData.skills.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {formData.skills.map((skill) => (
+                <span
+                  key={skill}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#1E5631]/20 bg-[#E6FADD] px-3 py-1 text-xs font-medium text-[#1E5631]"
+                >
+                  {skill}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSkill(skill)}
+                    aria-label={`Xóa kỹ năng ${skill}`}
+                    className="rounded-full text-[#1E5631]/70 transition hover:text-[#1E5631]"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </SectionCard>
+
+      <SectionCard number="03" title="Mạng xã hội và liên kết">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field
+            label="Facebook"
+            type="url"
+            value={formData.social_links.facebook}
+            placeholder="https://facebook.com/username"
+            onChange={updateSocialField('facebook')}
+          />
+          <Field
+            label="LinkedIn"
+            type="url"
+            value={formData.social_links.linkedin}
+            placeholder="https://linkedin.com/in/username"
+            onChange={updateSocialField('linkedin')}
+          />
+          <Field
+            label="GitHub"
+            type="url"
+            value={formData.social_links.github}
+            placeholder="https://github.com/username"
+            onChange={updateSocialField('github')}
+          />
+          <Field
+            label="YouTube"
+            type="url"
+            value={formData.social_links.youtube}
+            placeholder="https://youtube.com/@channel"
+            onChange={updateSocialField('youtube')}
+          />
+          <Field
+            label="Blog cá nhân"
+            type="url"
+            value={formData.social_links.blog}
+            placeholder="https://yourblog.com"
+            onChange={updateSocialField('blog')}
+          />
         </div>
 
         {saveMsg.text && (
@@ -366,7 +755,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
             type="button"
             onClick={handleReset}
             disabled={saving}
-            className="rounded-full bg-[#FFF7E9] px-6 py-3 text-xs font-medium text-[#514237] transition hover:bg-[#F7EBD5]"
+            className="rounded-full bg-[#F2FAEF] px-6 py-3 text-xs font-medium text-[#1E5631] transition hover:bg-[#E2F5DC]"
           >
             Hủy thay đổi
           </button>
@@ -374,7 +763,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="rounded-full bg-[#332B29] px-7 py-3 text-xs font-semibold text-white transition hover:bg-[#1E5631] disabled:opacity-50"
+            className="rounded-full bg-[#1E5631] px-7 py-3 text-xs font-semibold text-white transition hover:bg-[#174426] disabled:opacity-50"
           >
             {saving ? 'Đang lưu...' : 'Lưu hồ sơ'}
           </button>
