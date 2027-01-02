@@ -337,7 +337,9 @@ def delete_job_post(
     job_id: uuid.UUID,
     is_admin: bool = False,
 ) -> dict:
-    """Xóa tin tuyển dụng (kiểm tra quyền sở hữu của nhà tuyển dụng hoặc Admin)."""
+    """Xóa tin tuyển dụng (nếu còn hạn và có ứng viên đã ứng tuyển thì gửi thông báo ngừng tuyển)."""
+    from app.services.notification_service import create_other_notification
+
     job_post = db.scalar(select(JobPost).where(JobPost.job_post_id == job_id))
     if not job_post:
         raise HTTPException(
@@ -355,17 +357,55 @@ def delete_job_post(
                 detail="Bạn không có quyền xóa tin tuyển dụng này.",
             )
 
-    try:
-        db.delete(job_post)
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Không thể xóa tin tuyển dụng đã có hồ sơ ứng tuyển.",
-        ) from exc
+    now = datetime.now(timezone.utc)
+    deadline_dt = job_post.deadline
+    if deadline_dt is not None and deadline_dt.tzinfo is None:
+        deadline_dt = deadline_dt.replace(tzinfo=timezone.utc)
+    is_still_open = deadline_dt is None or deadline_dt >= now
 
-    return {"message": "Đã xóa tin tuyển dụng thành công.", "job_id": str(job_id)}
+    applicant_rows = db.execute(
+        text(
+            """
+            SELECT ja.status, cp.account_id
+            FROM job_applications ja
+            JOIN candidate_profiles cp ON cp.candidate_id = ja.candidate_id
+            WHERE ja.job_post_id = :job_id
+            """
+        ),
+        {"job_id": job_post.job_post_id},
+    ).mappings().all()
+
+    notified_count = 0
+    if applicant_rows and is_still_open:
+        seen_accounts: set[uuid.UUID] = set()
+        for row in applicant_rows:
+            candidate_account_id = row["account_id"]
+            if row["status"] == "WITHDRAWN" or candidate_account_id in seen_accounts:
+                continue
+            seen_accounts.add(candidate_account_id)
+            create_other_notification(
+                db=db,
+                account_id=candidate_account_id,
+                notification_type="APPLICATION_UPDATE",
+                title="Tin tuyển dụng đã ngừng tuyển",
+                message=f'Tin tuyển dụng "{job_post.title}" mà bạn đã ứng tuyển đã ngừng tuyển.',
+            )
+            notified_count += 1
+
+    if applicant_rows:
+        db.execute(
+            text("DELETE FROM job_applications WHERE job_post_id = :job_id"),
+            {"job_id": job_post.job_post_id},
+        )
+
+    db.delete(job_post)
+    db.commit()
+
+    return {
+        "message": "Đã xóa tin tuyển dụng thành công.",
+        "job_id": str(job_id),
+        "notified_applicants": notified_count,
+    }
 
 
 def get_job_detail(

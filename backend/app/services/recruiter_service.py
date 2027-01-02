@@ -658,7 +658,7 @@ def get_recruiter_job_applications(
             LEFT JOIN addresses addr ON addr.address_id = cp.address_id
             JOIN resumes r ON r.resume_id = ja.resume_id
             WHERE ja.job_post_id = :job_id
-            ORDER BY ja.applied_at DESC
+            ORDER BY (CASE WHEN ja.status = 'SHORTLISTED' THEN 0 ELSE 1 END), ja.applied_at DESC
             """
         ),
         {"job_id": job_id},
@@ -692,6 +692,58 @@ def get_recruiter_job_applications(
         "job_id": str(job_id),
         "total": len(items),
         "items": items,
+    }
+
+
+def set_application_potential(
+    db: Session,
+    account_id: str,
+    application_id: uuid.UUID,
+    is_potential: bool,
+    is_admin: bool = False,
+) -> dict:
+    """Đánh dấu hoặc bỏ đánh dấu CV tiềm năng (SHORTLISTED) cho hồ sơ ứng tuyển."""
+    row = db.execute(
+        text(
+            """
+            SELECT ja.application_id, rp.account_id
+            FROM job_applications ja
+            JOIN job_posts jp ON jp.job_post_id = ja.job_post_id
+            JOIN recruiter_profiles rp ON rp.recruiter_id = jp.recruiter_id
+            WHERE ja.application_id = :application_id
+            """
+        ),
+        {"application_id": application_id},
+    ).mappings().first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy hồ sơ ứng tuyển.",
+        )
+    if not is_admin and str(row["account_id"]) != str(account_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền cập nhật hồ sơ ứng tuyển này.",
+        )
+
+    new_status = "SHORTLISTED" if is_potential else "SUBMITTED"
+    db.execute(
+        text(
+            """
+            UPDATE job_applications
+            SET status = :status
+            WHERE application_id = :application_id
+            """
+        ),
+        {"status": new_status, "application_id": application_id},
+    )
+    db.commit()
+
+    return {
+        "application_id": str(application_id),
+        "status": new_status,
+        "is_potential": is_potential,
     }
 
 

@@ -6,6 +6,7 @@ from urllib.parse import quote
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -17,8 +18,13 @@ from app.services.recruiter_service import (
     get_recruiter_job_statistics,
     get_recruiter_profile,
     get_recruiter_statistics,
+    set_application_potential,
     update_recruiter_profile,
 )
+
+
+class ApplicationPotentialRequest(BaseModel):
+    is_potential: bool
 
 router = APIRouter(prefix="/recruiter", tags=["Recruiter Profile & Company (Hồ sơ Nhà tuyển dụng)"])
 
@@ -138,7 +144,30 @@ def download_application_resume(
         content=file_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}"
+            "Content-Disposition": f"inline; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}"
         },
+    )
+
+
+@router.patch(
+    "/applications/{application_id}/potential",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def toggle_application_potential(
+    application_id: uuid.UUID,
+    payload: ApplicationPotentialRequest,
+    token_payload: dict = Depends(require_roles("RECRUITER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Đánh dấu hoặc bỏ đánh dấu CV tiềm năng cho hồ sơ ứng tuyển."""
+    account_id = str(token_payload.get("sub"))
+    is_admin = str(token_payload.get("role", "")).upper() == "ADMIN"
+    return set_application_potential(
+        db=db,
+        account_id=account_id,
+        application_id=application_id,
+        is_potential=payload.is_potential,
+        is_admin=is_admin,
     )
 

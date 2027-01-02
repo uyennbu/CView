@@ -400,3 +400,89 @@ def get_candidate_applied_job_ids(db: Session, account_id: uuid.UUID) -> list[st
     ).scalars().all()
     return [str(r) for r in rows]
 
+
+def get_candidate_applications(
+    db: Session,
+    account_id: uuid.UUID,
+    page: int = 1,
+    limit: int = 20,
+) -> dict:
+    """Lấy danh sách các việc làm ứng viên đã ứng tuyển kèm thông tin CV đã nộp."""
+    profile = db.scalar(
+        select(CandidateProfile).where(CandidateProfile.account_id == account_id)
+    )
+    if not profile:
+        return {"items": [], "total": 0, "page": page, "limit": limit, "total_pages": 0}
+
+    total = db.execute(
+        text("SELECT COUNT(*) FROM job_applications WHERE candidate_id = :candidate_id"),
+        {"candidate_id": str(profile.candidate_id)},
+    ).scalar() or 0
+
+    rows = db.execute(
+        text(
+            """
+            SELECT
+                ja.application_id,
+                ja.job_post_id,
+                ja.resume_id,
+                ja.status,
+                ja.applied_at,
+                jp.title,
+                jp.position,
+                jp.job_type,
+                jp.workplace_type,
+                jp.salary_min,
+                jp.salary_max,
+                jp.is_salary_negotiable,
+                c.name AS company_name,
+                a.city,
+                r.title AS resume_title,
+                r.file_name AS resume_file_name
+            FROM job_applications ja
+            JOIN job_posts jp ON jp.job_post_id = ja.job_post_id
+            JOIN companies c ON c.company_id = jp.company_id
+            LEFT JOIN addresses a ON a.address_id = jp.address_id
+            LEFT JOIN resumes r ON r.resume_id = ja.resume_id
+            WHERE ja.candidate_id = :candidate_id
+            ORDER BY ja.applied_at DESC
+            LIMIT :limit OFFSET :offset
+            """
+        ),
+        {
+            "candidate_id": str(profile.candidate_id),
+            "limit": limit,
+            "offset": (page - 1) * limit,
+        },
+    ).mappings().all()
+
+    total_pages = (total + limit - 1) // limit if total > 0 else 0
+    items = [
+        {
+            "application_id": str(r["application_id"]),
+            "job_post_id": str(r["job_post_id"]),
+            "resume_id": str(r["resume_id"]),
+            "status": r["status"],
+            "applied_at": r["applied_at"].isoformat() if r["applied_at"] else None,
+            "title": r["title"],
+            "position": r["position"],
+            "job_type": r["job_type"],
+            "workplace_type": r["workplace_type"],
+            "salary_min": r["salary_min"],
+            "salary_max": r["salary_max"],
+            "is_salary_negotiable": r["is_salary_negotiable"],
+            "company_name": r["company_name"],
+            "city": r["city"],
+            "resume_title": r["resume_title"],
+            "resume_file_name": r["resume_file_name"],
+        }
+        for r in rows
+    ]
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+    }
+
