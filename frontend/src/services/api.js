@@ -1,32 +1,21 @@
 // frontend/src/services/api.js
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
 let refreshPromise = null;
 
 async function refreshAccessToken() {
   if (refreshPromise) return refreshPromise;
-  const refreshToken = localStorage.getItem('refresh_token');
-  if (!refreshToken) return null;
 
   refreshPromise = (async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
       });
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data?.access_token) {
-        localStorage.setItem('access_token', data.access_token);
-        if (data.refresh_token) {
-          localStorage.setItem('refresh_token', data.refresh_token);
-        }
-        return data.access_token;
-      }
-      return null;
+      return res.ok;
     } catch {
-      return null;
+      return false;
     } finally {
       refreshPromise = null;
     }
@@ -105,13 +94,11 @@ function extractErrorMessage(data, statusCode) {
 }
 
 export async function apiRequest(endpoint, options = {}) {
-  const token = localStorage.getItem('access_token');
   const { _retried, silentOnAuthError, ...fetchOptions } = options;
 
   const isFormData = fetchOptions.body instanceof FormData;
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...fetchOptions.headers,
   };
 
@@ -119,6 +106,7 @@ export async function apiRequest(endpoint, options = {}) {
   try {
     response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...fetchOptions,
+      credentials: 'include',
       headers,
     });
   } catch {
@@ -138,17 +126,15 @@ export async function apiRequest(endpoint, options = {}) {
   if (!response.ok) {
     if (
       response.status === 401 &&
-      token &&
       !_retried &&
       !endpoint.includes('/login') &&
-      !endpoint.includes('/auth/refresh')
+      !endpoint.includes('/auth/refresh') &&
+      !endpoint.includes('/auth/logout')
     ) {
-      const newToken = await refreshAccessToken();
-      if (newToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) {
         return apiRequest(endpoint, { ...fetchOptions, silentOnAuthError, _retried: true });
       }
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
       if (!silentOnAuthError) {
         window.dispatchEvent(new CustomEvent('cview:session-expired'));
       }

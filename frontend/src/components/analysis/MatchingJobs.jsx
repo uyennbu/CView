@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAppliedJobs } from '../../hooks/useAppliedJobs'
 import { useSavedJobs } from '../../hooks/useSavedJobs'
+import ApplyJobModal from '../jobs/ApplyJobModal'
 import JobMatchCard from './JobMatchCard'
 
 const WORKPLACE_FILTERS = [
@@ -18,9 +21,24 @@ const MIN_SCORE_FILTERS = [
 ]
 
 export default function MatchingJobs({ analysisId, matchedResults = [] }) {
+  const navigate = useNavigate()
   const [activeCategory, setActiveCategory] = useState('ALL')
   const [minScore, setMinScore] = useState(0)
   const { isSaved, isSaving, toggleSave, saveError } = useSavedJobs()
+  const { isCandidate, isApplied, markApplied } = useAppliedJobs()
+  const [applyTargetJob, setApplyTargetJob] = useState(null)
+
+  const handleOpenApply = (job, targetJobId) => {
+    if (!isCandidate) {
+      navigate('/login')
+      return
+    }
+    setApplyTargetJob({
+      id: targetJobId,
+      title: job.title,
+      company: job.company,
+    })
+  }
 
   // Đảm bảo dữ liệu đầu vào luôn là một mảng hợp lệ.
   const safeJobs = useMemo(
@@ -129,6 +147,8 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
                 isSaved={isSaved(targetJobId)}
                 isSaving={isSaving(targetJobId)}
                 onToggleSave={() => toggleSave(targetJobId)}
+                isApplied={isApplied(targetJobId)}
+                onApply={() => handleOpenApply(job, targetJobId)}
                 job={{
                   ...job,
                   rank: index + 1,
@@ -144,6 +164,13 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
           </div>
         )}
       </div>
+      {applyTargetJob && (
+        <ApplyJobModal
+          job={applyTargetJob}
+          onClose={() => setApplyTargetJob(null)}
+          onSuccess={(jobId) => markApplied(jobId)}
+        />
+      )}
     </section>
   )
 }

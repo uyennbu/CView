@@ -7,10 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
-from app.middlewares import ActivityAndSystemErrorLoggingMiddleware
-from app.routers import auth, candidate, chatbot, jobs, notifications, recruiter, resumes, statistics
+from app.middlewares import ActivityAndSystemErrorLoggingMiddleware, RateLimitMiddleware
+from app.routers import auth, candidate, chatbot, jobs, notifications, recruiter, resumes, statistics, pdfs
 from app.services.matching_engine import get_matching_engine
-
+from app.services.storage_service import ensure_bucket_exists
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -22,6 +22,10 @@ async def lifespan(_app: FastAPI):
             logging.getLogger(__name__).warning("DEBUG đang bật trong môi trường production.")
     if settings.APP_ENV != "testing":
         get_matching_engine()
+        try:
+            ensure_bucket_exists()
+        except Exception as exc:
+            logging.getLogger(__name__).warning("MinIO chưa sẵn sàng khi startup: %s", exc)
     yield
 
 
@@ -33,6 +37,7 @@ app = FastAPI(
     docs_url=None if settings.APP_ENV == "production" else "/docs",
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
     openapi_url=None if settings.APP_ENV == "production" else "/openapi.json",
+    
 )
 
 
@@ -111,15 +116,23 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
-    """Bổ sung HTTP security headers chống clickjacking, MIME sniffing (OWASP / CHECK_LIST.md)."""
+    """Bổ sung HTTP security headers chống XSS, clickjacking, MIME sniffing (OWASP / CHECK_LIST.md)."""
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    if request.url.path not in ("/docs", "/redoc", "/openapi.json"):
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+            "object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        )
     return response
 
 app.add_middleware(ActivityAndSystemErrorLoggingMiddleware)
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -135,6 +148,7 @@ app.include_router(jobs.router, prefix=settings.API_V1_PREFIX)
 app.include_router(resumes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
 app.include_router(statistics.router, prefix=settings.API_V1_PREFIX)
+app.include_router(pdfs.router, prefix=settings.API_V1_PREFIX)
 app.include_router(chatbot.router, prefix=settings.API_V1_PREFIX)
 
 

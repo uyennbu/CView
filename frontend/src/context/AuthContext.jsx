@@ -21,33 +21,29 @@ function clearChatbotHistory() {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('access_token')));
+  const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
-    const refreshToken = localStorage.getItem('refresh_token');
-    if (refreshToken) {
-      apiRequest('/auth/logout', {
-        method: 'POST',
-        silentOnAuthError: true,
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      }).catch(() => {});
-    }
+    apiRequest('/auth/logout', {
+      method: 'POST',
+      silentOnAuthError: true,
+    }).catch(() => {});
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     clearChatbotHistory();
     setUser(null);
   }, []);
 
-  // Khi tải lại trang: kiểm tra xem máy đã lưu access_token chưa
+  // Khi tải lại trang: xác thực phiên qua HttpOnly cookie (/auth/me)
   useEffect(() => {
-    const token = localStorage.getItem('access_token');
-    if (!token) return;
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
 
     apiRequest('/auth/me', { silentOnAuthError: true })
       .then((userData) => setUser(userData))
-      .catch(() => logout())
+      .catch(() => setUser(null))
       .finally(() => setLoading(false));
-  }, [logout]);
+  }, []);
 
   // Đồng bộ trạng thái đăng xuất khi nhận sự kiện hết phiên từ apiRequest
   useEffect(() => {
@@ -59,9 +55,7 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('cview:session-expired', onExpired);
   }, []);
 
-  const login = (tokenData) => {
-    localStorage.setItem('access_token', tokenData.access_token);
-    localStorage.setItem('refresh_token', tokenData.refresh_token);
+  const login = () => {
     return apiRequest('/auth/me').then((userData) => {
       setUser(userData);
       return userData;
