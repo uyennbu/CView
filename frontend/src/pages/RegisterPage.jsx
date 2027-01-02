@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
@@ -20,11 +20,47 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [codeSentMsg, setCodeSentMsg] = useState('')
+  const [sendingCode, setSendingCode] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined
+    const timer = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  const handleSendCode = async () => {
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Vui lòng nhập địa chỉ email hợp lệ trước khi gửi mã xác thực.')
+      return
+    }
+    if (sendingCode || cooldown > 0) return
+    setError('')
+    setCodeSentMsg('')
+    setSendingCode(true)
+    try {
+      const res = await apiRequest('/auth/register/send-code', {
+        method: 'POST',
+        body: JSON.stringify({ email: cleanEmail }),
+      })
+      setCooldown(60)
+      setCodeSentMsg(
+        res?.message || `Đã gửi mã xác thực 6 chữ số tới ${cleanEmail}.`
+      )
+    } catch (err) {
+      setError(err?.message || 'Không thể gửi mã xác thực email.')
+    } finally {
+      setSendingCode(false)
+    }
+  }
 
   // Tự động gợi ý username từ phần đầu email nếu người dùng chưa nhập
   const handleEmailChange = (val) => {
@@ -59,6 +95,12 @@ export default function RegisterPage() {
       return
     }
 
+    const cleanCode = verificationCode.trim()
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setError('Vui lòng nhập đủ 6 chữ số mã xác thực email.')
+      return
+    }
+
     setLoading(true)
 
     try {
@@ -69,6 +111,7 @@ export default function RegisterPage() {
           username: finalUsername,
           email: email.trim().toLowerCase(),
           password: password,
+          verification_code: cleanCode,
         }),
       })
 
@@ -149,6 +192,44 @@ export default function RegisterPage() {
               placeholder="VD: nguyenvana@gmail.com"
               className={inputClass}
             />
+          </div>
+
+          {/* Mã xác thực email */}
+          <div className="min-w-0">
+            <label htmlFor="verificationCode" className={labelClass}>
+              Mã xác thực email{' '}
+              <span className="text-xs font-normal text-gray-400">
+                (6 chữ số)
+              </span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="verificationCode"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="Nhập mã 6 số"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={handleSendCode}
+                disabled={sendingCode || cooldown > 0 || !email.trim()}
+                className="shrink-0 rounded-xl border border-[#1E5631] bg-[#F3F8F4] px-3.5 py-2.5 text-xs font-bold text-[#1E5631] transition hover:bg-[#E4F0E7] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {sendingCode
+                  ? 'Đang gửi...'
+                  : cooldown > 0
+                    ? `Gửi lại (${cooldown}s)`
+                    : 'Gửi mã'}
+              </button>
+            </div>
+            {codeSentMsg && (
+              <p className="mt-1.5 text-xs font-medium text-[#1E5631]">{codeSentMsg}</p>
+            )}
           </div>
 
           {/* Tên đăng nhập */}

@@ -3,7 +3,7 @@
 from typing import Any, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -166,6 +166,7 @@ def moderate_job(
     job_id: uuid.UUID,
     request: Request,
     payload: JobModerationRequest,
+    background_tasks: BackgroundTasks,
     token_payload: dict = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ):
@@ -181,6 +182,11 @@ def moderate_job(
         approval_status=status_val,
         rejection_reason=rejection_reason,
     )
+
+    if status_val.upper() == "APPROVED":
+        from app.services.notification_service import dispatch_job_alert_emails
+
+        background_tasks.add_task(dispatch_job_alert_emails, job_id)
 
     action = "REJECT_JOB_POST" if status_val.upper() == "REJECTED" else "APPROVE_JOB_POST"
     set_activity_log(

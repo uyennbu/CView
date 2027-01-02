@@ -38,6 +38,8 @@ def db_session_rollback(monkeypatch):
     # Override SessionLocal trong app_db và app_logger_utils để toàn bộ các tầng dùng chung session transaction này
     monkeypatch.setattr(app_db, "SessionLocal", lambda: session)
     monkeypatch.setattr(app_logger_utils, "SessionLocal", lambda: session)
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+    monkeypatch.setattr(settings, "EMAIL_VERIFICATION_REQUIRED", False)
 
     def override_get_db():
         try:
