@@ -950,7 +950,7 @@
       "description": "Kiểm thử các tình huống tấn công vượt quyền (Privilege Escalation), mật khẩu sai, tài khoản bị khóa và thiếu chứng thực.",
       "item": [
         {
-          "name": "5.1 Ứng viên cố tình gọi API Kiểm duyệt của Admin (Kỳ vọng 403 Forbidden)",
+          "name": "5.1 Ứng viên cố tình gọi API Kiểm duyệt của Quản trị viên (Kỳ vọng 403 Forbidden)",
           "event": [
             {
               "listen": "test",
@@ -959,7 +959,7 @@
                   "pm.test(\"Status code là 403 Forbidden\", function () {",
                   "    pm.response.to.have.status(403);",
                   "});",
-                  "pm.test(\"Báo lỗi thiếu quyền ADMIN\", function () {",
+                  "pm.test(\"Thông báo từ chối quyền Quản trị viên\", function () {",
                   "    var json = pm.response.json();",
                   "    pm.expect(json.detail).to.include(\"ADMIN\");",
                   "});"
@@ -1001,7 +1001,7 @@
                   "pm.test(\"Status code là 403 Forbidden\", function () {",
                   "    pm.response.to.have.status(403);",
                   "});",
-                  "pm.test(\"Báo lỗi thiếu quyền RECRUITER\", function () {",
+                  "pm.test(\"Thông báo từ chối quyền Nhà tuyển dụng\", function () {",
                   "    var json = pm.response.json();",
                   "    pm.expect(json.detail).to.include(\"RECRUITER\");",
                   "});"
@@ -1232,7 +1232,7 @@
           }
         },
         {
-          "name": "5.8 Candidate không được xem danh sách tin Recruiter",
+          "name": "5.8 Ứng viên không được xem danh sách tin Nhà tuyển dụng",
           "event": [
             {
               "listen": "test",
