@@ -1,4 +1,0 @@
-file,total_stmts,SELECT,INSERT,UPDATE,DELETE,OTHER,joins,distincts,ilikes,jsonb_ops,subqueries,weight,top_heavy_stmt
-statistics_admin_overview_service.sql,54,48,2,2,0,2,35,23,0,8,9,267,"#15 (WITH, w=58)"
-statistics_admin_overview_service_final.sql,19,16,1,1,0,1,10,7,0,0,4,70,"#17 (WITH, w=41)"
-statistics_admin_overview_service_v2.sql,2,2,0,0,0,0,0,0,0,0,0,0,"#2 (SELECT, w=0)"
