@@ -113,6 +113,7 @@ jobs:
           PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/migrations/010_add_rate_limit_buckets.sql
           PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/migrations/011_add_email_verification_codes.sql
           PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/migrations/012_add_notification_preferences.sql
+          PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/migrations/013_make_company_tax_code_nullable.sql
           PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/demomini/02_seed_system_table.sql
           PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/demomini/03_seed_company_table.sql
           PGPASSWORD=cview_password psql -h localhost -p 5432 -U cview_user -d cview_db -v ON_ERROR_STOP=1 -f database/demomini/04_seed_job_table.sql
