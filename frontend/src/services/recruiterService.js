@@ -15,6 +15,12 @@ export async function getMyRecruiterJobs({ page = 1, limit = 100 } = {}) {
   return apiRequest(`/jobs/my-jobs?page=${page}&limit=${limit}`);
 }
 
+export async function deleteRecruiterJob(jobId) {
+  return apiRequest(`/jobs/${jobId}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function getRecruiterStatistics() {
   return apiRequest('/recruiter/statistics');
 }

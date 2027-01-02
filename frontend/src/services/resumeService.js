@@ -46,6 +46,18 @@ export async function listMyAnalyses({ page = 1, limit = 10 } = {}) {
   return apiRequest(`/resumes/analyses?page=${page}&limit=${limit}`);
 }
 
+export async function deleteMyResume(resumeId) {
+  return apiRequest(`/resumes/${resumeId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function deleteMyAnalysis(analysisId) {
+  return apiRequest(`/resumes/analyses/${analysisId}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function getJobDetail(jobPostId) {
   return apiRequest(`/jobs/${jobPostId}`);
 }

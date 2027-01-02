@@ -331,6 +331,43 @@ def get_recruiter_jobs(
     return RecruiterJobListResponse(items=items, total=total, page=page, limit=limit)
 
 
+def delete_job_post(
+    db: Session,
+    account_id: uuid.UUID,
+    job_id: uuid.UUID,
+    is_admin: bool = False,
+) -> dict:
+    """Xóa tin tuyển dụng (kiểm tra quyền sở hữu của nhà tuyển dụng hoặc Admin)."""
+    job_post = db.scalar(select(JobPost).where(JobPost.job_post_id == job_id))
+    if not job_post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tin tuyển dụng.",
+        )
+
+    if not is_admin:
+        recruiter = db.scalar(
+            select(RecruiterProfile).where(RecruiterProfile.account_id == account_id)
+        )
+        if not recruiter or job_post.recruiter_id != recruiter.recruiter_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bạn không có quyền xóa tin tuyển dụng này.",
+            )
+
+    try:
+        db.delete(job_post)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Không thể xóa tin tuyển dụng đã có hồ sơ ứng tuyển.",
+        ) from exc
+
+    return {"message": "Đã xóa tin tuyển dụng thành công.", "job_id": str(job_id)}
+
+
 def get_job_detail(
     db: Session,
     job_id: uuid.UUID,

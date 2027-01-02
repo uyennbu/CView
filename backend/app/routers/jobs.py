@@ -150,6 +150,34 @@ def create_job_post(
     return job_post_resp
 
 
+@router.delete("/{job_id}", status_code=status.HTTP_200_OK)
+def delete_job_post(
+    job_id: uuid.UUID,
+    request: Request,
+    token_payload: dict = Depends(require_roles("RECRUITER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Xóa tin tuyển dụng thuộc sở hữu của nhà tuyển dụng (hoặc Admin)."""
+    account_id = uuid.UUID(token_payload.get("sub"))
+    roles = {str(r).upper() for r in (token_payload.get("roles") or [])}
+    is_admin = "ADMIN" in roles or str(token_payload.get("role", "")).upper() == "ADMIN"
+
+    result = job_service.delete_job_post(
+        db=db,
+        account_id=account_id,
+        job_id=job_id,
+        is_admin=is_admin,
+    )
+    set_activity_log(
+        request,
+        action_type="DELETE_JOB_POST",
+        target_entity="JOB_POST",
+        target_id=str(job_id),
+        details={"job_id": str(job_id)},
+    )
+    return result
+
+
 @router.get("/moderation/pending", response_model=RecruiterJobListResponse)
 def get_pending_jobs_for_moderation(
     page: int = Query(1, ge=1, description="Số trang hiển thị"),

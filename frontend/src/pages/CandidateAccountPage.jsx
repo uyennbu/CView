@@ -366,6 +366,22 @@ export default function CandidateAccountPage() {
               savedJobsTotal={savedJobsTotal}
               domainMap={domainMap}
               loadingData={loadingData}
+              onResumeDeleted={(deletedResumeId) => {
+                setResumes((prev) => prev.filter((r) => r.resume_id !== deletedResumeId))
+                setResumesTotal((prev) => Math.max(0, prev - 1))
+                setAnalyses((prev) => {
+                  const next = prev.filter((a) => a.resume_id !== deletedResumeId)
+                  const removedCount = prev.length - next.length
+                  if (removedCount > 0) {
+                    setAnalysesTotal((total) => Math.max(0, total - removedCount))
+                  }
+                  return next
+                })
+              }}
+              onAnalysisDeleted={(deletedAnalysisId) => {
+                setAnalyses((prev) => prev.filter((a) => a.analysis_id !== deletedAnalysisId))
+                setAnalysesTotal((prev) => Math.max(0, prev - 1))
+              }}
             />
           )}
           {activeTab === 'saved' && (

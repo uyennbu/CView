@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import DeleteAccountSection from './DeleteAccountSection'
 import { updateMyCandidateProfile } from '../../services/candidateService'
-import { openMyResumeFile } from '../../services/resumeService'
+import { deleteMyAnalysis, deleteMyResume, openMyResumeFile } from '../../services/resumeService'
 import { getAnalysisAverageScore } from '../../utils/analysisHelpers'
 import CandidateAnalysisDashboard from './CandidateAnalysisDashboard'
 
@@ -306,12 +306,52 @@ export function CandidateOverviewTab({
   savedJobsTotal = 0,
   domainMap = {},
   loadingData,
+  onResumeDeleted,
+  onAnalysisDeleted,
 }) {
   const [selectedAnalysisId, setSelectedAnalysisId] = useState(null)
   const [resumePage, setResumePage] = useState(1)
+  const [deletingResumeId, setDeletingResumeId] = useState(null)
+  const [deletingAnalysisId, setDeletingAnalysisId] = useState(null)
   const resumePageSize = 5
   const selectedAnalysis =
     analyses.find((item) => item.analysis_id === selectedAnalysisId) || null
+
+  const handleDeleteResume = async (cv) => {
+    if (!cv?.resume_id || deletingResumeId) return
+    const label = cv.file_name || cv.title || 'CV này'
+    if (!window.confirm(`Bạn có chắc muốn xóa "${label}"? Các lịch sử phân tích gắn với CV này cũng sẽ bị xóa.`)) {
+      return
+    }
+    setDeletingResumeId(cv.resume_id)
+    try {
+      await deleteMyResume(cv.resume_id)
+      onResumeDeleted?.(cv.resume_id)
+    } catch (err) {
+      window.alert(err?.message || 'Không thể xóa CV. Vui lòng thử lại.')
+    } finally {
+      setDeletingResumeId(null)
+    }
+  }
+
+  const handleDeleteAnalysis = async (item) => {
+    if (!item?.analysis_id || deletingAnalysisId) return
+    if (!window.confirm('Bạn có chắc muốn xóa phiên lịch sử phân tích CV này?')) {
+      return
+    }
+    setDeletingAnalysisId(item.analysis_id)
+    try {
+      await deleteMyAnalysis(item.analysis_id)
+      if (selectedAnalysisId === item.analysis_id) {
+        setSelectedAnalysisId(null)
+      }
+      onAnalysisDeleted?.(item.analysis_id)
+    } catch (err) {
+      window.alert(err?.message || 'Không thể xóa lịch sử phân tích CV. Vui lòng thử lại.')
+    } finally {
+      setDeletingAnalysisId(null)
+    }
+  }
 
   const totalResumesPages = Math.max(1, Math.ceil(resumes.length / resumePageSize))
   const safeResumePage = Math.min(resumePage, totalResumesPages)
@@ -413,6 +453,14 @@ export function CandidateOverviewTab({
                       className="rounded-full bg-[#1E5631] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174426]"
                     >
                       Phân tích lại
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingResumeId === cv.resume_id}
+                      onClick={() => handleDeleteResume(cv)}
+                      className="rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {deletingResumeId === cv.resume_id ? 'Đang xóa...' : 'Xóa'}
                     </button>
                   </div>
                 </div>
@@ -525,6 +573,14 @@ export function CandidateOverviewTab({
                       className="rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174426]"
                     >
                       Xem chi tiết →
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingAnalysisId === item.analysis_id}
+                      onClick={() => handleDeleteAnalysis(item)}
+                      className="rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {deletingAnalysisId === item.analysis_id ? 'Đang xóa...' : 'Xóa'}
                     </button>
                   </div>
                 </article>

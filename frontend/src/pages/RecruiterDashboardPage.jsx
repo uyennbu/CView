@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import {
+  deleteRecruiterJob,
   getRecruiterJobApplications,
   getRecruiterJobStatistics,
   openRecruiterApplicationResume,
@@ -138,6 +139,7 @@ export default function RecruiterDashboardPage() {
 
   // Modal chi tiết
   const [selectedJob, setSelectedJob] = useState(null)
+  const [deletingJobId, setDeletingJobId] = useState(null)
   const [jobStats, setJobStats] = useState(null)
   const [jobStatsPeriod, setJobStatsPeriod] = useState('14d')
   const [loadingJobStats, setLoadingJobStats] = useState(false)
@@ -627,15 +629,40 @@ export default function RecruiterDashboardPage() {
 
                           {/* Hành động */}
                           <td className="py-4 text-right">
-                            <button
-                              onClick={() => handleOpenJobDetail(item)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition cursor-pointer"
-                            >
-                              <span>Xem chi tiết</span>
-                              <svg className="h-3 w-3 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-                              </svg>
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => handleOpenJobDetail(item)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                              >
+                                <span>Xem chi tiết</span>
+                                <svg className="h-3 w-3 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                                </svg>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingJobId === item.id}
+                                onClick={async () => {
+                                  if (!window.confirm(`Bạn có chắc muốn xóa tin "${item.title}"?`)) return
+                                  setDeletingJobId(item.id)
+                                  try {
+                                    await deleteRecruiterJob(item.id)
+                                    setJobs((prev) => prev.filter((j) => j.id !== item.id))
+                                    setTotalDbCount((prev) => Math.max(0, prev - 1))
+                                    if (selectedJob?.id === item.id) {
+                                      setSelectedJob(null)
+                                    }
+                                  } catch (err) {
+                                    window.alert(err?.message || 'Không thể xóa tin tuyển dụng.')
+                                  } finally {
+                                    setDeletingJobId(null)
+                                  }
+                                }}
+                                className="inline-flex items-center rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 shadow-2xs hover:bg-red-50 transition cursor-pointer disabled:opacity-50"
+                              >
+                                {deletingJobId === item.id ? 'Đang xóa...' : 'Xóa'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
