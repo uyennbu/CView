@@ -178,21 +178,22 @@ def update_recruiter_profile(
                 company.verification_status = "PENDING"
 
         if comp_payload.tax_code is not None:
-            tcode = comp_payload.tax_code.strip()
+            tcode = comp_payload.tax_code.strip() or None
             if tcode != company.tax_code:
-                conflict_tax = db.scalar(
-                    select(Company).where(
-                        Company.tax_code == tcode,
-                        Company.company_id != company.company_id,
+                if tcode is not None:
+                    conflict_tax = db.scalar(
+                        select(Company).where(
+                            Company.tax_code == tcode,
+                            Company.company_id != company.company_id,
+                        )
                     )
-                )
-                if conflict_tax:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail="Mã số thuế này đã được đăng ký bởi doanh nghiệp khác.",
-                    )
+                    if conflict_tax:
+                        raise HTTPException(
+                            status_code=status.HTTP_409_CONFLICT,
+                            detail="Mã số thuế này đã được đăng ký bởi doanh nghiệp khác.",
+                        )
                 company.tax_code = tcode
-                company.verification_status = "PENDING"
+                company.verification_status = "PENDING" if tcode else "UNVERIFIED"
 
         if comp_payload.website is not None:
             company.website = comp_payload.website.strip() if comp_payload.website else None
