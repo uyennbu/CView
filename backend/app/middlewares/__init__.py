@@ -14,9 +14,12 @@ from app.middlewares.logger_utils import (
     set_activity_log,
 )
 from app.middlewares.logging_middleware import ActivityAndSystemErrorLoggingMiddleware
+from app.middlewares.rate_limit_middleware import RateLimitMiddleware, reset_rate_limiter
 
 __all__ = [
     "ActivityAndSystemErrorLoggingMiddleware",
+    "RateLimitMiddleware",
+    "reset_rate_limiter",
     "VALID_ACTION_TYPES",
     "VALID_TARGET_ENTITIES",
     "VALID_SEVERITIES",

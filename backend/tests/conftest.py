@@ -38,6 +38,8 @@ def db_session_rollback(monkeypatch):
     # Override SessionLocal trong app_db và app_logger_utils để toàn bộ các tầng dùng chung session transaction này
     monkeypatch.setattr(app_db, "SessionLocal", lambda: session)
     monkeypatch.setattr(app_logger_utils, "SessionLocal", lambda: session)
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+    monkeypatch.setattr(settings, "EMAIL_VERIFICATION_REQUIRED", False)
 
     def override_get_db():
         try:
@@ -88,10 +90,35 @@ def test_session_record(db_session):
 
 @pytest.fixture(scope="function")
 def isolated_upload_dir(monkeypatch):
-    """Giữ các file được tải lên khi chạy test ở ngoài kho mã nguồn (repo) và tự động xóa chúng sau mỗi bài test"""
-    with TemporaryDirectory(prefix="cview-test-uploads-") as upload_dir:
-        monkeypatch.setattr(settings, "UPLOAD_DIR", upload_dir)
-        yield upload_dir
+    """Giả lập MinIO storage trong bộ nhớ khi chạy test để không cần MinIO server thật."""
+    from fastapi import HTTPException, status
+    from app.services import storage_service
+
+    store: dict[str, bytes] = {}
+
+    def fake_upload(object_key: str, data: bytes, original_name: str) -> None:
+        store[object_key] = data
+
+    def fake_read(object_key: str) -> bytes:
+        if object_key not in store:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy file PDF gốc của CV trên MinIO.",
+            )
+        return store[object_key]
+
+    def fake_delete(object_key: str) -> None:
+        store.pop(object_key, None)
+
+    monkeypatch.setattr(storage_service, "upload_pdf_to_minio", fake_upload)
+    monkeypatch.setattr(storage_service, "read_pdf_from_minio", fake_read)
+    monkeypatch.setattr(storage_service, "delete_pdf_from_minio", fake_delete)
+    # Patch imported references in routers/services
+    from app.routers import resumes as resumes_router
+    monkeypatch.setattr(resumes_router, "upload_pdf_to_minio", fake_upload)
+    monkeypatch.setattr(resumes_router, "read_pdf_from_minio", fake_read)
+    monkeypatch.setattr(resumes_router, "delete_pdf_from_minio", fake_delete)
+    yield store
 
 
 @pytest.fixture(scope="function")

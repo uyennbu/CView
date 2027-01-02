@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
@@ -19,6 +19,7 @@ function isStrongPassword(val) {
 export default function RecruiterRegisterPage() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
   const [password, setPassword] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [jobTitle, setJobTitle] = useState('')
@@ -27,15 +28,58 @@ export default function RecruiterRegisterPage() {
   const [industry, setIndustry] = useState('Công nghệ Thông tin')
   const [city, setCity] = useState('TP. Hồ Chí Minh')
   const [error, setError] = useState('')
+  const [codeSentMsg, setCodeSentMsg] = useState('')
+  const [sendingCode, setSendingCode] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
   const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined
+    const timer = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  const handleSendCode = async () => {
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Vui lòng nhập email công vụ hợp lệ trước khi gửi mã xác thực.')
+      return
+    }
+    if (sendingCode || cooldown > 0) return
+    setError('')
+    setCodeSentMsg('')
+    setSendingCode(true)
+    try {
+      const res = await apiRequest('/auth/register/send-code', {
+        method: 'POST',
+        body: JSON.stringify({ email: cleanEmail }),
+      })
+      setCooldown(60)
+      setCodeSentMsg(
+        res?.message || `Đã gửi mã xác thực 6 chữ số tới ${cleanEmail}.`
+      )
+    } catch (err) {
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(err?.message || 'Không thể gửi mã xác thực email.')
+      }
+    } finally {
+      setSendingCode(false)
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     if (!isStrongPassword(password)) {
       setError(PASSWORD_RULE_MESSAGE)
+      return
+    }
+
+    const cleanCode = verificationCode.trim()
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setError('Vui lòng nhập đủ 6 chữ số mã xác thực email.')
       return
     }
 
@@ -60,10 +104,11 @@ export default function RecruiterRegisterPage() {
           phone_number: phoneNumber.trim() || null,
           job_title: jobTitle.trim(),
           company_name: companyName.trim(),
-          tax_code: taxCode.trim(),
+          tax_code: taxCode.trim() || null,
           industry: industry.trim() || 'Công nghệ Thông tin',
           street_address: 'Chưa cập nhật',
           city: city.trim() || 'TP. Hồ Chí Minh',
+          verification_code: cleanCode,
         }),
       })
 
@@ -71,10 +116,12 @@ export default function RecruiterRegisterPage() {
         state: { successMessage: 'Đăng ký tài khoản thành công!' },
       })
     } catch (err) {
-      setError(
-        err.message ||
-          'Đăng ký Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
-      )
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(
+          err.message ||
+            'Đăng ký Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
+        )
+      }
     } finally {
       setLoading(false)
     }
@@ -174,6 +221,44 @@ export default function RecruiterRegisterPage() {
             </div>
           </div>
 
+          {/* Mã xác thực email */}
+          <div className="min-w-0">
+            <label htmlFor="verificationCode" className={labelClass}>
+              Mã xác thực email *{' '}
+              <span className="text-xs font-normal text-gray-400">
+                (6 chữ số)
+              </span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="verificationCode"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="Nhập mã 6 số"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={handleSendCode}
+                disabled={sendingCode || cooldown > 0 || !email.trim()}
+                className="shrink-0 rounded-xl border border-[#1A241E] bg-[#F3F8F4] px-4 py-2.5 text-xs font-bold text-[#1A241E] transition hover:bg-[#E4F0E7] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {sendingCode
+                  ? 'Đang gửi...'
+                  : cooldown > 0
+                    ? `Gửi lại (${cooldown}s)`
+                    : 'Gửi mã'}
+              </button>
+            </div>
+            {codeSentMsg && (
+              <p className="mt-1.5 text-xs font-medium text-[#1E5631]">{codeSentMsg}</p>
+            )}
+          </div>
+
           {/* Số điện thoại và chức vụ */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
@@ -233,16 +318,15 @@ export default function RecruiterRegisterPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="min-w-0">
               <label htmlFor="taxCode" className={labelClass}>
-                Mã số thuế (MST) *
+                Mã số thuế
               </label>
               <input
                 id="taxCode"
                 type="text"
-                required
                 pattern="^[0-9]{10}(-[0-9]{3})?$"
                 value={taxCode}
                 onChange={(e) => setTaxCode(e.target.value)}
-                placeholder="VD: 0312345678"
+                placeholder="VD: 0312345678 (bổ sung sau khi xác thực)"
                 className={inputClass}
               />
             </div>

@@ -67,6 +67,16 @@ services:
       # Quản lý file PDF tải lên
       UPLOAD_DIR: "uploads/resumes"
       MAX_UPLOAD_SIZE_BYTES: 10485760
+
+      # MinIO AIStor (trong Docker trỏ qua host.docker.internal để không đụng 127.0.0.1 của backend/.env)
+      MINIO_ENDPOINT: "http://host.docker.internal:9000"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-pdfs}
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
     depends_on:
       postgres:
         condition: service_healthy

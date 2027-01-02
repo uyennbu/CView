@@ -15,6 +15,10 @@ export async function getMySavedJobs({ page = 1, limit = 10 } = {}) {
   return apiRequest(`/candidate/saved-jobs?page=${page}&limit=${limit}`);
 }
 
+export async function getMyApplications({ page = 1, limit = 50 } = {}) {
+  return apiRequest(`/candidate/applications?page=${page}&limit=${limit}`);
+}
+
 export async function saveJob(jobId) {
   return apiRequest(`/jobs/${jobId}/save`, {
     method: 'POST',

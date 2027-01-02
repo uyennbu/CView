@@ -72,6 +72,8 @@ class CandidateProfileResponse(BaseModel):
     education_school: Optional[str] = None
     skills: list[str] = Field(default_factory=list)
     social_links: SocialLinksSchema = Field(default_factory=SocialLinksSchema)
+    email_job_alerts_enabled: bool = True
+    web_job_alerts_enabled: bool = True
     address: Optional[AddressResponse] = None
     created_at: datetime
 
@@ -100,6 +102,12 @@ class CandidateProfileUpdateRequest(BaseModel):
     education_school: Optional[str] = Field(None, max_length=200, description="Trường học")
     skills: Optional[list[str]] = Field(None, max_length=50, description="Danh sách kỹ năng")
     social_links: Optional[SocialLinksSchema] = Field(None, description="Liên kết mạng xã hội")
+    email_job_alerts_enabled: Optional[bool] = Field(
+        None, description="Bật/tắt nhận email thông báo việc làm mới phù hợp"
+    )
+    web_job_alerts_enabled: Optional[bool] = Field(
+        None, description="Bật/tắt nhận thông báo việc làm mới phù hợp trên web"
+    )
     address: Optional[AddressUpdateRequest] = Field(None, description="Thông tin địa chỉ cư trú")
 
 

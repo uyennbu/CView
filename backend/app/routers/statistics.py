@@ -4,7 +4,7 @@ from datetime import date
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -163,14 +163,19 @@ def admin_quick_view_job_post(job_post_id: UUID, db: Session = Depends(get_db)):
 )
 def admin_approve_job_post(
     job_post_id: UUID,
+    background_tasks: BackgroundTasks,
     token_payload: dict = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ):
     """Phê duyệt tin tuyển dụng (APPROVED) và gửi thông báo vào other_notifications."""
     admin_account_id = UUID(str(token_payload.get("sub")))
-    return admin_overview_svc.admin_approve_job_post(
+    res = admin_overview_svc.admin_approve_job_post(
         db=db, job_post_id=job_post_id, admin_account_id=admin_account_id
     )
+    from app.services.notification_service import dispatch_job_alert_emails
+
+    background_tasks.add_task(dispatch_job_alert_emails, job_post_id)
+    return res
 
 
 @router.patch(

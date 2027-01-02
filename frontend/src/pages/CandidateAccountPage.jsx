@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
+  getMyApplications,
   getMyCandidateProfile,
   getMySavedJobs,
 } from '../services/candidateService'
 import { apiRequest } from '../services/api'
-import { listMyAnalyses } from '../services/resumeService'
+import { listMyAnalyses, listMyResumes } from '../services/resumeService'
 import {
   CandidateOverviewTab,
   CandidateSavedJobsTab,
@@ -194,8 +195,11 @@ export default function CandidateAccountPage() {
   const [activeTab, setActiveTab] = useState('overview')
   const [profile, setProfile] = useState(null)
   const [analyses, setAnalyses] = useState([])
+  const [resumes, setResumes] = useState([])
   const [savedJobs, setSavedJobs] = useState([])
+  const [appliedJobs, setAppliedJobs] = useState([])
   const [analysesTotal, setAnalysesTotal] = useState(0)
+  const [resumesTotal, setResumesTotal] = useState(0)
   const [savedJobsTotal, setSavedJobsTotal] = useState(0)
   const [domainMap, setDomainMap] = useState({})
   const [loadingData, setLoadingData] = useState(false)
@@ -216,9 +220,11 @@ export default function CandidateAccountPage() {
       Promise.allSettled([
         getMyCandidateProfile(),
         listMyAnalyses({ page: 1, limit: 50 }),
-        getMySavedJobs({ page: 1, limit: 10 }),
+        listMyResumes({ page: 1, limit: 50 }),
+        getMySavedJobs({ page: 1, limit: 100 }),
+        getMyApplications({ page: 1, limit: 100 }),
         apiRequest('/jobs/catalogs/domains'),
-      ]).then(([profRes, ansRes, savedRes, domRes]) => {
+      ]).then(([profRes, ansRes, resumesRes, savedRes, appsRes, domRes]) => {
         if (!active) return
         if (profRes.status === 'fulfilled' && profRes.value) {
           setProfile(profRes.value)
@@ -239,6 +245,15 @@ export default function CandidateAccountPage() {
           setAnalyses(ansItems)
           setAnalysesTotal(ansRes.value?.total ?? ansItems.length)
         }
+        if (resumesRes.status === 'fulfilled') {
+          const resItems = Array.isArray(resumesRes.value?.items)
+            ? resumesRes.value.items
+            : Array.isArray(resumesRes.value)
+              ? resumesRes.value
+              : []
+          setResumes(resItems)
+          setResumesTotal(resumesRes.value?.total ?? resItems.length)
+        }
         if (savedRes.status === 'fulfilled') {
           const savedItems = Array.isArray(savedRes.value?.items)
             ? savedRes.value.items
@@ -247,6 +262,14 @@ export default function CandidateAccountPage() {
               : []
           setSavedJobs(savedItems)
           setSavedJobsTotal(savedRes.value?.total ?? savedItems.length)
+        }
+        if (appsRes.status === 'fulfilled') {
+          const appItems = Array.isArray(appsRes.value?.items)
+            ? appsRes.value.items
+            : Array.isArray(appsRes.value)
+              ? appsRes.value
+              : []
+          setAppliedJobs(appItems)
         }
         setLoadingData(false)
       })
@@ -347,15 +370,37 @@ export default function CandidateAccountPage() {
             <CandidateOverviewTab
               navigate={navigate}
               analyses={analyses}
+              resumes={resumes}
               savedJobs={savedJobs}
               analysesTotal={analysesTotal}
+              resumesTotal={resumesTotal}
               savedJobsTotal={savedJobsTotal}
               domainMap={domainMap}
               loadingData={loadingData}
+              onResumeDeleted={(deletedResumeId) => {
+                setResumes((prev) => prev.filter((r) => r.resume_id !== deletedResumeId))
+                setResumesTotal((prev) => Math.max(0, prev - 1))
+                setAnalyses((prev) => {
+                  const next = prev.filter((a) => a.resume_id !== deletedResumeId)
+                  const removedCount = prev.length - next.length
+                  if (removedCount > 0) {
+                    setAnalysesTotal((total) => Math.max(0, total - removedCount))
+                  }
+                  return next
+                })
+              }}
+              onAnalysisDeleted={(deletedAnalysisId) => {
+                setAnalyses((prev) => prev.filter((a) => a.analysis_id !== deletedAnalysisId))
+                setAnalysesTotal((prev) => Math.max(0, prev - 1))
+              }}
             />
           )}
           {activeTab === 'saved' && (
-            <CandidateSavedJobsTab navigate={navigate} savedJobs={savedJobs} />
+            <CandidateSavedJobsTab
+              navigate={navigate}
+              savedJobs={savedJobs}
+              appliedJobs={appliedJobs}
+            />
           )}
           {activeTab === 'settings' && (
             <CandidateSettingsTab

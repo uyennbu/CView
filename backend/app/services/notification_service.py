@@ -5,7 +5,7 @@ import logging
 from typing import Any, Optional
 import uuid
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app.models.business import (
@@ -392,10 +392,25 @@ def delete_notification(
     return False
 
 
+def _format_job_salary_text(job: JobPost) -> str:
+    """Định dạng mức lương hiển thị trong email thông báo."""
+    if job.is_salary_negotiable:
+        return "Thỏa thuận"
+    s_min = int(job.salary_min) if job.salary_min is not None else 0
+    s_max = int(job.salary_max) if job.salary_max is not None else 0
+    if s_min > 0 and s_max > 0:
+        return f"{s_min // 1_000_000} - {s_max // 1_000_000} triệu VNĐ"
+    if s_min > 0:
+        return f"Từ {s_min // 1_000_000} triệu VNĐ"
+    if s_max > 0:
+        return f"Đến {s_max // 1_000_000} triệu VNĐ"
+    return "Thỏa thuận"
+
+
 def auto_generate_job_notifications_for_post(
     db: Session, job_post_id: uuid.UUID
 ) -> list[JobNotification]:
-    """Tự động quét lịch sử tìm kiếm và gửi job_notifications cho các ứng viên phù hợp khi tin được duyệt."""
+    """Chấm điểm nhanh theo hồ sơ, kết quả phân tích CV cũ và lịch sử tìm kiếm để tạo job_notifications."""
     job = db.get(JobPost, job_post_id)
     if not job:
         return []
@@ -404,55 +419,158 @@ def auto_generate_job_notifications_for_post(
     address = db.get(Address, job.address_id) if job.address_id else None
     city = address.city if address else None
 
-    # Lấy các domain_id gắn với job
-    job_domain_ids = [jd.domain_id for jd in job.domains]
+    job_domain_ids = [int(jd.domain_id) for jd in job.domains if jd.domain_id is not None]
+    job_skill_ids = [int(js.skill_id) for js in job.skills if js.skill_id is not None]
+    raw_words = [
+        w.strip()
+        for w in f"{job.title or ''} {job.position or ''}".split()
+        if len(w.strip()) >= 3
+    ]
+    kw_patterns = [f"%{w}%" for w in dict.fromkeys(raw_words)][:8]
 
-    # Tìm các ứng viên có lịch sử tìm kiếm tương đồng
-    search_conditions = []
-    if job_domain_ids:
-        search_conditions.append(SearchHistory.domain_id.in_(job_domain_ids))
-    if city:
-        search_conditions.append(SearchHistory.city.ilike(f"%{city}%"))
-    if job.title:
-        title_words = [w.strip() for w in job.title.split() if len(w.strip()) >= 2]
-        for kw in title_words:
-            search_conditions.append(SearchHistory.keyword.ilike(f"%{kw}%"))
-    if job.position:
-        pos_words = [w.strip() for w in job.position.split() if len(w.strip()) >= 2]
-        for kw in pos_words:
-            search_conditions.append(SearchHistory.keyword.ilike(f"%{kw}%"))
-
-    if not search_conditions:
+    if not job_domain_ids and not job_skill_ids and not kw_patterns and not city:
         return []
 
-    matched_candidate_ids = set(
-        db.scalars(
-            select(SearchHistory.candidate_id)
-            .where(or_(*search_conditions))
-            .distinct()
-            .limit(100)
-        ).all()
-    )
+    matched_rows = db.execute(
+        text(
+            """
+            WITH skill_hits AS (
+                SELECT r.candidate_id,
+                       COUNT(DISTINCT rs.skill_id) AS matched_skills
+                FROM resume_skills rs
+                JOIN resumes r ON r.resume_id = rs.resume_id
+                WHERE :has_skills IS TRUE
+                  AND rs.skill_id = ANY(:job_skill_ids)
+                GROUP BY r.candidate_id
+            ),
+            fit_topic_hits AS (
+                SELECT candidate_id,
+                       MAX(domain_hit) AS fit_domain_hit
+                FROM (
+                    SELECT r.candidate_id, 1 AS domain_hit
+                    FROM cv_analyses ca
+                    JOIN resumes r ON r.resume_id = ca.resume_id
+                    WHERE :has_domains IS TRUE
+                      AND ca.target_domain_id = ANY(:job_domain_ids)
+                      AND ca.created_at >= NOW() - INTERVAL '90 days'
+                    UNION ALL
+                    SELECT r.candidate_id, 1 AS domain_hit
+                    FROM matched_results mr
+                    JOIN cv_analyses ca ON ca.analysis_id = mr.analysis_id
+                    JOIN resumes r ON r.resume_id = ca.resume_id
+                    JOIN job_domains jd ON jd.job_post_id = mr.job_post_id
+                    WHERE :has_domains IS TRUE
+                      AND mr.overall_score >= 60
+                      AND jd.domain_id = ANY(:job_domain_ids)
+                      AND mr.created_at >= NOW() - INTERVAL '90 days'
+                ) t
+                GROUP BY candidate_id
+            ),
+            search_hits AS (
+                SELECT candidate_id,
+                       MAX(CASE WHEN :has_domains IS TRUE AND domain_id = ANY(:job_domain_ids) THEN 1 ELSE 0 END) AS search_domain_hit,
+                       MAX(CASE WHEN :has_kw IS TRUE AND keyword ILIKE ANY(:kw_patterns) THEN 1 ELSE 0 END) AS search_kw_hit,
+                       MAX(CASE WHEN :has_city IS TRUE AND city ILIKE :city_pattern THEN 1 ELSE 0 END) AS search_city_hit
+                FROM search_history
+                WHERE created_at >= NOW() - INTERVAL '30 days'
+                  AND (
+                      (:has_domains IS TRUE AND domain_id = ANY(:job_domain_ids))
+                      OR (:has_kw IS TRUE AND keyword ILIKE ANY(:kw_patterns))
+                      OR (:has_city IS TRUE AND city ILIKE :city_pattern)
+                  )
+                GROUP BY candidate_id
+            ),
+            candidate_pool AS (
+                SELECT candidate_id FROM skill_hits
+                UNION
+                SELECT candidate_id FROM fit_topic_hits
+                UNION
+                SELECT candidate_id FROM search_hits
+            ),
+            scored AS (
+                SELECT
+                    cp.candidate_id,
+                    COALESCE(sh.matched_skills, 0) AS matched_skills,
+                    COALESCE(ft.fit_domain_hit, 0) AS fit_domain_hit,
+                    COALESCE(sr.search_domain_hit, 0) AS search_domain_hit,
+                    COALESCE(sr.search_kw_hit, 0) AS search_kw_hit,
+                    COALESCE(sr.search_city_hit, 0) AS search_city_hit,
+                    (
+                        LEAST(40, COALESCE(sh.matched_skills, 0) * 15)
+                        + (COALESCE(ft.fit_domain_hit, 0) * 25)
+                        + LEAST(30,
+                            (COALESCE(sr.search_domain_hit, 0) * 15)
+                            + (COALESCE(sr.search_kw_hit, 0) * 15)
+                            + (COALESCE(sr.search_city_hit, 0) * 5)
+                        )
+                        + (CASE WHEN cp.years_of_experience >= :exp_min THEN 5 ELSE 0 END)
+                        + (CASE WHEN :has_city IS TRUE AND addr.city ILIKE :city_pattern THEN 5 ELSE 0 END)
+                    ) AS match_score
+                FROM candidate_pool pool
+                JOIN candidate_profiles cp ON cp.candidate_id = pool.candidate_id
+                JOIN accounts a ON a.account_id = cp.account_id
+                LEFT JOIN addresses addr ON addr.address_id = cp.address_id
+                LEFT JOIN skill_hits sh ON sh.candidate_id = cp.candidate_id
+                LEFT JOIN fit_topic_hits ft ON ft.candidate_id = cp.candidate_id
+                LEFT JOIN search_hits sr ON sr.candidate_id = cp.candidate_id
+                WHERE a.status = 'ACTIVE'
+                  AND COALESCE(cp.web_job_alerts_enabled, TRUE) IS TRUE
+                  AND NOT EXISTS (
+                      SELECT 1 FROM job_notifications jn
+                      WHERE jn.candidate_id = cp.candidate_id
+                        AND jn.job_post_id = :job_post_id
+                  )
+            )
+            SELECT candidate_id,
+                   matched_skills,
+                   fit_domain_hit,
+                   search_domain_hit,
+                   search_kw_hit,
+                   search_city_hit,
+                   match_score
+            FROM scored
+            WHERE match_score >= 25
+               OR matched_skills >= 1
+               OR fit_domain_hit = 1
+               OR search_domain_hit = 1
+               OR search_kw_hit = 1
+            ORDER BY match_score DESC
+            LIMIT 100
+            """
+        ),
+        {
+            "has_skills": bool(job_skill_ids),
+            "job_skill_ids": job_skill_ids or [-1],
+            "has_domains": bool(job_domain_ids),
+            "job_domain_ids": job_domain_ids or [-1],
+            "has_kw": bool(kw_patterns),
+            "kw_patterns": kw_patterns or [""],
+            "has_city": bool(city),
+            "city_pattern": f"%{city}%" if city else "",
+            "exp_min": float(job.experience_years_min or 0),
+            "job_post_id": job_post_id,
+        },
+    ).mappings().all()
 
     created_notifs: list[JobNotification] = []
-    for cand_id in matched_candidate_ids:
-        # Tránh gửi thông báo lặp lại cho cùng 1 ứng viên và 1 bài đăng
-        existing = db.scalar(
-            select(JobNotification).where(
-                JobNotification.candidate_id == cand_id,
-                JobNotification.job_post_id == job_post_id,
-            )
-        )
-        if existing:
-            continue
+    for row in matched_rows:
+        reasons: list[str] = []
+        if int(row["matched_skills"] or 0) > 0:
+            reasons.append(f"khớp {int(row['matched_skills'])} kỹ năng trong hồ sơ/CV")
+        if int(row["fit_domain_hit"] or 0) > 0:
+            reasons.append("cùng lĩnh vực bạn từng phân tích CV")
+        if int(row["search_domain_hit"] or 0) > 0 or int(row["search_kw_hit"] or 0) > 0:
+            reasons.append("phù hợp lịch sử tìm kiếm gần đây")
+        if not reasons and int(row["search_city_hit"] or 0) > 0:
+            reasons.append("phù hợp khu vực bạn đang tìm việc")
+        reason_text = ", ".join(reasons) if reasons else "phù hợp với hồ sơ của bạn"
 
         notif = JobNotification(
-            candidate_id=cand_id,
+            candidate_id=row["candidate_id"],
             job_post_id=job_post_id,
             title=f"Cơ hội việc làm mới: {job.title}",
             content=(
-                f"{company_name} vừa đăng tuyển vị trí '{job.title}' "
-                f"phù hợp với lịch sử tìm kiếm gần đây của bạn."
+                f"{company_name} vừa đăng tuyển vị trí '{job.title}' ({reason_text})."
             ),
             is_read=False,
         )
@@ -468,3 +586,75 @@ def auto_generate_job_notifications_for_post(
         )
 
     return created_notifs
+
+
+def dispatch_job_alert_emails(job_post_id: uuid.UUID) -> int:
+    """Chạy ở background task: gửi email cho các ứng viên đã bật nhận thông báo việc làm."""
+    from datetime import datetime, timezone
+    from app.core.config import settings
+    from app.core.database import SessionLocal
+    from app.models.system import Account
+    from app.services.email_service import send_job_recommendation_email
+
+    if not settings.SMTP_HOST:
+        return 0
+
+    sent_count = 0
+    db = SessionLocal()
+    try:
+        job = db.get(JobPost, job_post_id)
+        if not job or job.approval_status != "APPROVED":
+            return 0
+
+        company_name = job.company.name if job.company else "Nhà tuyển dụng"
+        address = db.get(Address, job.address_id) if job.address_id else None
+        city = address.city if address else None
+        salary_text = _format_job_salary_text(job)
+        base_url = settings.FRONTEND_BASE_URL.rstrip("/")
+        job_url = f"{base_url}/jobs?jobId={job_post_id}"
+        settings_url = f"{base_url}/candidate/account"
+
+        rows = db.execute(
+            select(
+                JobNotification.notification_id,
+                JobNotification.content,
+                CandidateProfile.full_name,
+                Account.email,
+            )
+            .join(CandidateProfile, CandidateProfile.candidate_id == JobNotification.candidate_id)
+            .join(Account, Account.account_id == CandidateProfile.account_id)
+            .where(
+                JobNotification.job_post_id == job_post_id,
+                JobNotification.email_sent_at.is_(None),
+                CandidateProfile.email_job_alerts_enabled.is_(True),
+                Account.status == "ACTIVE",
+            )
+        ).all()
+
+        for notif_id, content, full_name, email in rows:
+            ok = send_job_recommendation_email(
+                to_email=email,
+                candidate_name=full_name,
+                job_title=job.title,
+                company_name=company_name,
+                city=city,
+                salary_text=salary_text,
+                match_reasons=content,
+                job_url=job_url,
+                settings_url=settings_url,
+            )
+            if ok:
+                notif_obj = db.get(JobNotification, notif_id)
+                if notif_obj:
+                    notif_obj.email_sent_at = datetime.now(timezone.utc)
+                    sent_count += 1
+
+        if sent_count > 0:
+            db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Lỗi khi gửi background email cho job_post_id=%s: %s", job_post_id, exc)
+    finally:
+        db.close()
+
+    return sent_count

@@ -11,6 +11,7 @@ import {
 } from '../../services/chatbotService'
 import ChatComposer from './ChatComposer'
 import ChatMessageList from './ChatMessageList'
+import JobDetailModal from '../jobs/JobDetailModal'
 
 const HIDDEN_PATHS = ['/login', '/register', '/recruiter/login', '/admin']
 const STORAGE_PREFIX = 'cview_chatbot_history_'
@@ -50,6 +51,7 @@ function ChatbotPanel({
     }
   })
   const [inputValue, setInputValue] = useState('')
+  const [detailJobId, setDetailJobId] = useState(null)
   const [isSending, setIsSending] = useState(false)
   const isMountedRef = useRef(true)
 
@@ -288,6 +290,7 @@ function ChatbotPanel({
         quickReplies={getQuickReplies(roleKey)}
         onQuickReply={sendText}
         onRetry={handleRetry}
+        onViewJobDetail={(id) => setDetailJobId(id)}
       />
 
       {/* Thanh nhập liệu */}
@@ -296,6 +299,11 @@ function ChatbotPanel({
         onChange={setInputValue}
         onSend={() => sendText(inputValue)}
         disabled={isSending}
+      />
+
+      <JobDetailModal
+        jobId={detailJobId}
+        onClose={() => setDetailJobId(null)}
       />
     </section>
   )

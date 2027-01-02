@@ -40,10 +40,12 @@ export default function RecruiterLoginPage() {
           : null
       navigate(safeFrom || '/recruiter/dashboard', { replace: true })
     } catch (err) {
-      setError(
-        err.message ||
-          'Đăng nhập Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
-      )
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(
+          err.message ||
+            'Đăng nhập Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
+        )
+      }
     } finally {
       setLoading(false)
     }
@@ -117,6 +119,11 @@ export default function RecruiterLoginPage() {
               placeholder="••••••••"
               className={inputClass}
             />
+            <div className="mt-1.5 text-right">
+              <Link to="/forgot-password" className="text-xs font-semibold text-[#1E5631] hover:underline">
+                Quên mật khẩu?
+              </Link>
+            </div>
           </div>
 
           {/* Nút đăng nhập */}

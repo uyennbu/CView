@@ -25,12 +25,15 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    RATE_LIMIT_ENABLED: bool = True
+    EMAIL_VERIFICATION_REQUIRED: bool = True
+    COOKIE_SAMESITE: str = "lax"
+    COOKIE_SECURE: bool | None = None
 
     # CORS Origins (comma-separated string)
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
 
     # File Upload (Resumes PDF <= 10MB)
-    UPLOAD_DIR: str = "uploads/resumes"
     MAX_UPLOAD_SIZE_BYTES: int = 10_485_760
 
     # AI Matching Engine & DeepSeek LLM
@@ -38,6 +41,26 @@ class Settings(BaseSettings):
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
     DEEPSEEK_MODEL: str = "deepseek-chat"
+
+    # mini# MinIO / Object Storage (PDF upload & download)
+    MINIO_ENDPOINT: str = "http://127.0.0.1:9000"
+    MINIO_PUBLIC_ENDPOINT: str = ""
+    MINIO_ACCESS_KEY: str = ""
+    MINIO_SECRET_KEY: str = ""
+    MINIO_BUCKET: str = "pdfs"
+    MINIO_REGION: str = "us-east-1"
+    MINIO_SECURE: bool = False
+    MINIO_PRESIGNED_EXPIRES_IN: int = 120
+    MAX_PDF_SIZE_BYTES: int = 20 * 1024 * 1024
+    # Email / SMTP Notifications
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "no-reply@cview.vn"
+    SMTP_FROM_NAME: str = "CView"
+    SMTP_USE_TLS: bool = True
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
 
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"),

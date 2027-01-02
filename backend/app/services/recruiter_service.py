@@ -60,6 +60,9 @@ def get_recruiter_profile(db: Session, account_id: uuid.UUID) -> RecruiterProfil
         job_title=recruiter.job_title,
         work_email=recruiter.work_email,
         phone_number=recruiter.phone_number or account.phone_number,
+        notify_job_approval=bool(getattr(recruiter, "notify_job_approval", True)),
+        notify_company_verification=bool(getattr(recruiter, "notify_company_verification", True)),
+        notify_new_applications=bool(getattr(recruiter, "notify_new_applications", True)),
         company=CompanyResponse(
             company_id=company.company_id,
             name=company.name,
@@ -145,6 +148,13 @@ def update_recruiter_profile(
         )
         if not conflict_acc:
             account.phone_number = phone_clean
+
+    if payload.notify_job_approval is not None:
+        recruiter.notify_job_approval = bool(payload.notify_job_approval)
+    if payload.notify_company_verification is not None:
+        recruiter.notify_company_verification = bool(payload.notify_company_verification)
+    if payload.notify_new_applications is not None:
+        recruiter.notify_new_applications = bool(payload.notify_new_applications)
 
     # 2. Cập nhật thông tin doanh nghiệp (companies)
     if payload.company is not None:
@@ -242,6 +252,9 @@ def update_recruiter_profile(
         job_title=recruiter.job_title,
         work_email=recruiter.work_email,
         phone_number=recruiter.phone_number or account.phone_number,
+        notify_job_approval=bool(getattr(recruiter, "notify_job_approval", True)),
+        notify_company_verification=bool(getattr(recruiter, "notify_company_verification", True)),
+        notify_new_applications=bool(getattr(recruiter, "notify_new_applications", True)),
         company=CompanyResponse(
             company_id=company.company_id,
             name=company.name,
@@ -419,6 +432,14 @@ def get_recruiter_job_statistics(
         or 0
     )
 
+    applications_count = int(
+        db.execute(
+            text("SELECT COUNT(*) FROM job_applications WHERE job_post_id = :job_id"),
+            {"job_id": job_id},
+        ).scalar()
+        or 0
+    )
+
     search_appearances_count = int(job_row["search_appearances_count"] or 0)
 
     mr_summary = db.execute(
@@ -442,12 +463,15 @@ def get_recruiter_job_statistics(
     if normalized_period == "14d":
         view_date_filter = "AND created_at >= NOW() - INTERVAL '14 days'"
         analysis_date_filter = "AND COALESCE(ca.created_at, mr.created_at) >= NOW() - INTERVAL '14 days'"
+        app_date_filter = "AND applied_at >= NOW() - INTERVAL '14 days'"
     elif normalized_period == "30d":
         view_date_filter = "AND created_at >= NOW() - INTERVAL '30 days'"
         analysis_date_filter = "AND COALESCE(ca.created_at, mr.created_at) >= NOW() - INTERVAL '30 days'"
+        app_date_filter = "AND applied_at >= NOW() - INTERVAL '30 days'"
     else:
         view_date_filter = ""
         analysis_date_filter = ""
+        app_date_filter = ""
 
     view_trend_rows = db.execute(
         text(
@@ -482,6 +506,21 @@ def get_recruiter_job_statistics(
         {"job_id": job_id},
     ).mappings().all()
 
+    app_trend_rows = db.execute(
+        text(
+            f"""
+            SELECT DATE(applied_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS app_date,
+                   COUNT(*) AS cnt
+            FROM job_applications
+            WHERE job_post_id = :job_id
+              {app_date_filter}
+            GROUP BY app_date
+            ORDER BY app_date ASC
+            """
+        ),
+        {"job_id": job_id},
+    ).mappings().all()
+
     if normalized_period == "14d":
         start_date = today - timedelta(days=13)
     elif normalized_period == "30d":
@@ -494,6 +533,8 @@ def get_recruiter_job_statistics(
             candidate_starts.append(view_trend_rows[0]["view_date"])
         if trend_rows:
             candidate_starts.append(trend_rows[0]["analysis_date"])
+        if app_trend_rows:
+            candidate_starts.append(app_trend_rows[0]["app_date"])
         start_date = min(d for d in candidate_starts if d is not None)
         if start_date > today:
             start_date = today
@@ -502,6 +543,7 @@ def get_recruiter_job_statistics(
     day_keys = [start_date + timedelta(days=i) for i in range(total_days)]
     date_counts = {d: 0 for d in day_keys}
     view_date_counts = {d: 0 for d in day_keys}
+    app_date_counts = {d: 0 for d in day_keys}
 
     for row in view_trend_rows:
         d = row["view_date"]
@@ -513,11 +555,17 @@ def get_recruiter_job_statistics(
         if d in date_counts:
             date_counts[d] = int(row["cnt"] or 0)
 
+    for row in app_trend_rows:
+        d = row["app_date"]
+        if d in app_date_counts:
+            app_date_counts[d] = int(row["cnt"] or 0)
+
     return {
         "job_id": job_id_str,
         "period": normalized_period,
         "views_count": views_count,
         "saves_count": saves_count,
+        "applications_count": applications_count,
         "search_appearances_count": search_appearances_count,
         "cv_analyses_count": cv_analyses_count,
         "avg_fit_score": avg_fit_score,
@@ -526,6 +574,14 @@ def get_recruiter_job_statistics(
                 "date": d.isoformat(),
                 "label": d.strftime("%d/%m"),
                 "count": view_date_counts[d],
+            }
+            for d in day_keys
+        ],
+        "applications_by_date": [
+            {
+                "date": d.isoformat(),
+                "label": d.strftime("%d/%m"),
+                "count": app_date_counts[d],
             }
             for d in day_keys
         ],
@@ -538,4 +594,194 @@ def get_recruiter_job_statistics(
             for d in day_keys
         ],
     }
+
+
+def _verify_job_ownership(db: Session, account_id: str, job_id: uuid.UUID, is_admin: bool) -> None:
+    job_row = db.execute(
+        text(
+            """
+            SELECT rp.account_id
+            FROM job_posts jp
+            JOIN recruiter_profiles rp ON rp.recruiter_id = jp.recruiter_id
+            WHERE jp.job_post_id = :job_id
+            """
+        ),
+        {"job_id": job_id},
+    ).mappings().first()
+
+    if not job_row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tin tuyển dụng.",
+        )
+    if not is_admin and str(job_row["account_id"]) != str(account_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền xem dữ liệu của bài đăng này.",
+        )
+
+
+def get_recruiter_job_applications(
+    db: Session,
+    account_id: str,
+    job_id: uuid.UUID,
+    is_admin: bool = False,
+) -> dict:
+    """Lấy danh sách ứng viên đã ứng tuyển vào bài đăng của Nhà tuyển dụng (kèm thông tin hồ sơ & CV)."""
+    _verify_job_ownership(db, account_id, job_id, is_admin)
+
+    rows = db.execute(
+        text(
+            """
+            SELECT
+                ja.application_id,
+                ja.status,
+                ja.applied_at,
+                cp.candidate_id,
+                cp.full_name,
+                cp.current_job_title,
+                cp.years_of_experience,
+                cp.education_level,
+                cp.education_major,
+                cp.education_school,
+                cp.skills,
+                cp.social_links,
+                a.email,
+                a.phone_number,
+                addr.city,
+                r.resume_id,
+                r.title AS resume_title,
+                r.file_url AS resume_file_url
+            FROM job_applications ja
+            JOIN candidate_profiles cp ON cp.candidate_id = ja.candidate_id
+            JOIN accounts a ON a.account_id = cp.account_id
+            LEFT JOIN addresses addr ON addr.address_id = cp.address_id
+            JOIN resumes r ON r.resume_id = ja.resume_id
+            WHERE ja.job_post_id = :job_id
+            ORDER BY (CASE WHEN ja.status = 'SHORTLISTED' THEN 0 ELSE 1 END), ja.applied_at DESC
+            """
+        ),
+        {"job_id": job_id},
+    ).mappings().all()
+
+    items = []
+    for r in rows:
+        items.append(
+            {
+                "application_id": str(r["application_id"]),
+                "status": r["status"],
+                "applied_at": r["applied_at"].isoformat() if r["applied_at"] else None,
+                "candidate_id": str(r["candidate_id"]),
+                "full_name": r["full_name"],
+                "email": r["email"],
+                "phone_number": r["phone_number"],
+                "current_job_title": r["current_job_title"],
+                "years_of_experience": float(r["years_of_experience"] or 0),
+                "education_level": r["education_level"],
+                "education_major": r["education_major"],
+                "education_school": r["education_school"],
+                "skills": r["skills"] if isinstance(r["skills"], list) else [],
+                "social_links": r["social_links"] if isinstance(r["social_links"], dict) else {},
+                "city": r["city"],
+                "resume_id": str(r["resume_id"]),
+                "resume_title": r["resume_title"],
+            }
+        )
+
+    return {
+        "job_id": str(job_id),
+        "total": len(items),
+        "items": items,
+    }
+
+
+def set_application_potential(
+    db: Session,
+    account_id: str,
+    application_id: uuid.UUID,
+    is_potential: bool,
+    is_admin: bool = False,
+) -> dict:
+    """Đánh dấu hoặc bỏ đánh dấu CV tiềm năng (SHORTLISTED) cho hồ sơ ứng tuyển."""
+    row = db.execute(
+        text(
+            """
+            SELECT ja.application_id, rp.account_id
+            FROM job_applications ja
+            JOIN job_posts jp ON jp.job_post_id = ja.job_post_id
+            JOIN recruiter_profiles rp ON rp.recruiter_id = jp.recruiter_id
+            WHERE ja.application_id = :application_id
+            """
+        ),
+        {"application_id": application_id},
+    ).mappings().first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy hồ sơ ứng tuyển.",
+        )
+    if not is_admin and str(row["account_id"]) != str(account_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền cập nhật hồ sơ ứng tuyển này.",
+        )
+
+    new_status = "SHORTLISTED" if is_potential else "SUBMITTED"
+    db.execute(
+        text(
+            """
+            UPDATE job_applications
+            SET status = :status
+            WHERE application_id = :application_id
+            """
+        ),
+        {"status": new_status, "application_id": application_id},
+    )
+    db.commit()
+
+    return {
+        "application_id": str(application_id),
+        "status": new_status,
+        "is_potential": is_potential,
+    }
+
+
+def get_recruiter_application_resume_file(
+    db: Session,
+    account_id: str,
+    application_id: uuid.UUID,
+    is_admin: bool = False,
+) -> tuple[bytes, str]:
+    """Kiểm tra quyền sở hữu bài đăng và đọc file CV PDF từ MinIO."""
+    from app.services.storage_service import read_pdf_from_minio
+
+    row = db.execute(
+        text(
+            """
+            SELECT rp.account_id, r.file_url, r.title
+            FROM job_applications ja
+            JOIN job_posts jp ON jp.job_post_id = ja.job_post_id
+            JOIN recruiter_profiles rp ON rp.recruiter_id = jp.recruiter_id
+            JOIN resumes r ON r.resume_id = ja.resume_id
+            WHERE ja.application_id = :application_id
+            """
+        ),
+        {"application_id": application_id},
+    ).mappings().first()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy hồ sơ ứng tuyển.",
+        )
+    if not is_admin and str(row["account_id"]) != str(account_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền tải CV của ứng viên này.",
+        )
+
+    file_bytes = read_pdf_from_minio(str(row["file_url"] or ""))
+    filename = f"{row['title'] or 'CV'}.pdf"
+    return file_bytes, filename
 

@@ -331,6 +331,83 @@ def get_recruiter_jobs(
     return RecruiterJobListResponse(items=items, total=total, page=page, limit=limit)
 
 
+def delete_job_post(
+    db: Session,
+    account_id: uuid.UUID,
+    job_id: uuid.UUID,
+    is_admin: bool = False,
+) -> dict:
+    """Xóa tin tuyển dụng (nếu còn hạn và có ứng viên đã ứng tuyển thì gửi thông báo ngừng tuyển)."""
+    from app.services.notification_service import create_other_notification
+
+    job_post = db.scalar(select(JobPost).where(JobPost.job_post_id == job_id))
+    if not job_post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tin tuyển dụng.",
+        )
+
+    if not is_admin:
+        recruiter = db.scalar(
+            select(RecruiterProfile).where(RecruiterProfile.account_id == account_id)
+        )
+        if not recruiter or job_post.recruiter_id != recruiter.recruiter_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bạn không có quyền xóa tin tuyển dụng này.",
+            )
+
+    now = datetime.now(timezone.utc)
+    deadline_dt = job_post.deadline
+    if deadline_dt is not None and deadline_dt.tzinfo is None:
+        deadline_dt = deadline_dt.replace(tzinfo=timezone.utc)
+    is_still_open = deadline_dt is None or deadline_dt >= now
+
+    applicant_rows = db.execute(
+        text(
+            """
+            SELECT ja.status, cp.account_id
+            FROM job_applications ja
+            JOIN candidate_profiles cp ON cp.candidate_id = ja.candidate_id
+            WHERE ja.job_post_id = :job_id
+            """
+        ),
+        {"job_id": job_post.job_post_id},
+    ).mappings().all()
+
+    notified_count = 0
+    if applicant_rows and is_still_open:
+        seen_accounts: set[uuid.UUID] = set()
+        for row in applicant_rows:
+            candidate_account_id = row["account_id"]
+            if row["status"] == "WITHDRAWN" or candidate_account_id in seen_accounts:
+                continue
+            seen_accounts.add(candidate_account_id)
+            create_other_notification(
+                db=db,
+                account_id=candidate_account_id,
+                notification_type="APPLICATION_UPDATE",
+                title="Tin tuyển dụng đã ngừng tuyển",
+                message=f'Tin tuyển dụng "{job_post.title}" mà bạn đã ứng tuyển đã ngừng tuyển.',
+            )
+            notified_count += 1
+
+    if applicant_rows:
+        db.execute(
+            text("DELETE FROM job_applications WHERE job_post_id = :job_id"),
+            {"job_id": job_post.job_post_id},
+        )
+
+    db.delete(job_post)
+    db.commit()
+
+    return {
+        "message": "Đã xóa tin tuyển dụng thành công.",
+        "job_id": str(job_id),
+        "notified_applicants": notified_count,
+    }
+
+
 def get_job_detail(
     db: Session,
     job_id: uuid.UUID,
@@ -508,6 +585,15 @@ def apply_job_for_candidate(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Bạn đã nộp đơn ứng tuyển công việc này trước đó.",
             )
+        recruiter = db.get(RecruiterProfile, job_post.recruiter_id)
+        if recruiter and getattr(recruiter, "notify_new_applications", True):
+            notification_service.create_other_notification(
+                db=db,
+                account_id=recruiter.account_id,
+                notification_type="APPLICATION_UPDATE",
+                title="Có ứng viên mới ứng tuyển",
+                message=f'Ứng viên {candidate.full_name} vừa ứng tuyển vào tin "{job_post.title}".',
+            )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -593,7 +679,7 @@ def moderate_job_post(
     # Gửi thông báo đến tài khoản nhà tuyển dụng
     notification_id: Optional[int] = None
     recruiter = db.get(RecruiterProfile, job_post.recruiter_id)
-    if recruiter:
+    if recruiter and getattr(recruiter, "notify_job_approval", True):
         if status_upper == "APPROVED":
             notif_title = "Tin tuyển dụng của bạn đã được phê duyệt"
             notif_msg = (

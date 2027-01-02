@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import DeleteAccountSection from './DeleteAccountSection'
+import ConfirmDeleteModal from '../ConfirmDeleteModal'
+import JobDetailModal from '../jobs/JobDetailModal'
 import { updateMyCandidateProfile } from '../../services/candidateService'
+import { deleteMyAnalysis, deleteMyResume, openMyResumeFile } from '../../services/resumeService'
 import { getAnalysisAverageScore } from '../../utils/analysisHelpers'
 import CandidateAnalysisDashboard from './CandidateAnalysisDashboard'
 
@@ -128,7 +131,7 @@ function formatFilterSummary(item, domainMap = {}) {
   return parts.length > 0 ? parts.join(' · ') : 'Không áp dụng bộ lọc (tất cả việc làm)'
 }
 
-function AnalysisDetailModal({ analysis, domainMap, onClose }) {
+function AnalysisDetailModal({ analysis, domainMap, onClose, onOpenResume, onViewJobDetail }) {
   if (!analysis) return null
   const evaluation = analysis.evaluation || null
   const avgScore = getAnalysisAverageScore(analysis)
@@ -164,6 +167,15 @@ function AnalysisDetailModal({ analysis, domainMap, onClose }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {analysis.resume_id && (
+              <button
+                type="button"
+                onClick={() => onOpenResume?.(analysis.resume_id)}
+                className="rounded-full border border-[#1E5631]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+              >
+                Xem CV
+              </button>
+            )}
             <span className="rounded-2xl border border-[#1E5631]/20 bg-[#E6FADD] px-3.5 py-1.5 text-sm font-extrabold text-[#1E5631]">
               Điểm TB: {avgScore !== null ? `${avgScore.toFixed(1)}` : '—'}
             </span>
@@ -268,12 +280,13 @@ function AnalysisDetailModal({ analysis, domainMap, onClose }) {
                     <span className="rounded-full bg-[#E6FADD] px-3 py-1 text-xs font-bold tabular-nums text-[#1E5631]">
                       {Number(job.overall_score ?? 0).toFixed(1)} / 100
                     </span>
-                    <Link
-                      to={`/jobs?jobId=${encodeURIComponent(job.job_post_id)}`}
-                      className="rounded-full border border-[#1E5631]/25 bg-white px-3 py-1 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+                    <button
+                      type="button"
+                      onClick={() => onViewJobDetail?.(job.job_post_id)}
+                      className="rounded-full border border-[#1E5631]/25 bg-white px-3 py-1 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF] cursor-pointer"
                     >
                       Xem việc →
-                    </Link>
+                    </button>
                   </div>
                 </div>
               ))}
@@ -288,15 +301,99 @@ function AnalysisDetailModal({ analysis, domainMap, onClose }) {
 export function CandidateOverviewTab({
   navigate,
   analyses = [],
+  resumes = [],
   savedJobs = [],
   analysesTotal = 0,
+  resumesTotal = 0,
   savedJobsTotal = 0,
   domainMap = {},
   loadingData,
+  onResumeDeleted,
+  onAnalysisDeleted,
 }) {
   const [selectedAnalysisId, setSelectedAnalysisId] = useState(null)
+  const [detailJobId, setDetailJobId] = useState(null)
+  const [resumePage, setResumePage] = useState(1)
+  const [deletingResumeId, setDeletingResumeId] = useState(null)
+  const [deletingAnalysisId, setDeletingAnalysisId] = useState(null)
+  const [pendingDelete, setPendingDelete] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [fileError, setFileError] = useState('')
+  const resumePageSize = 5
   const selectedAnalysis =
     analyses.find((item) => item.analysis_id === selectedAnalysisId) || null
+
+  const handleOpenResume = (resumeId) => {
+    setFileError('')
+    openMyResumeFile(resumeId).catch((err) => {
+      setFileError(err?.message || 'Không thể mở file CV.')
+    })
+  }
+
+  const requestDeleteResume = (cv) => {
+    if (!cv?.resume_id || deletingResumeId) return
+    const label = cv.file_name || cv.title || 'CV này'
+    setDeleteError('')
+    setPendingDelete({
+      type: 'resume',
+      item: cv,
+      title: 'Xác nhận xóa CV',
+      description: `Bạn có chắc muốn xóa "${label}"? Các lịch sử phân tích gắn với CV này cũng sẽ bị xóa.`,
+    })
+  }
+
+  const requestDeleteAnalysis = (item) => {
+    if (!item?.analysis_id || deletingAnalysisId) return
+    setDeleteError('')
+    setPendingDelete({
+      type: 'analysis',
+      item,
+      title: 'Xác nhận xóa lịch sử phân tích CV',
+      description: 'Bạn có chắc muốn xóa phiên lịch sử phân tích CV này? Hành động này không thể hoàn tác.',
+    })
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return
+    setDeleteError('')
+    if (pendingDelete.type === 'resume') {
+      const cv = pendingDelete.item
+      setDeletingResumeId(cv.resume_id)
+      try {
+        await deleteMyResume(cv.resume_id)
+        onResumeDeleted?.(cv.resume_id)
+        setPendingDelete(null)
+      } catch (err) {
+        setDeleteError(err?.message || 'Không thể xóa CV. Vui lòng thử lại.')
+      } finally {
+        setDeletingResumeId(null)
+      }
+      return
+    }
+    if (pendingDelete.type === 'analysis') {
+      const item = pendingDelete.item
+      setDeletingAnalysisId(item.analysis_id)
+      try {
+        await deleteMyAnalysis(item.analysis_id)
+        if (selectedAnalysisId === item.analysis_id) {
+          setSelectedAnalysisId(null)
+        }
+        onAnalysisDeleted?.(item.analysis_id)
+        setPendingDelete(null)
+      } catch (err) {
+        setDeleteError(err?.message || 'Không thể xóa lịch sử phân tích CV. Vui lòng thử lại.')
+      } finally {
+        setDeletingAnalysisId(null)
+      }
+    }
+  }
+
+  const totalResumesPages = Math.max(1, Math.ceil(resumes.length / resumePageSize))
+  const safeResumePage = Math.min(resumePage, totalResumesPages)
+  const paginatedResumes = resumes.slice(
+    (safeResumePage - 1) * resumePageSize,
+    safeResumePage * resumePageSize
+  )
 
   const totalMatched = analyses.reduce((sum, item) => sum + (item.matched_jobs_count || 0), 0)
   const statistics = [
@@ -314,6 +411,22 @@ export function CandidateOverviewTab({
         </p>
       </div>
 
+      {fileError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
+        >
+          <span>{fileError}</span>
+          <button
+            type="button"
+            onClick={() => setFileError('')}
+            className="shrink-0 font-bold text-red-700 hover:underline"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {statistics.map((item) => (
           <div key={item.label} className="rounded-[18px] bg-white p-5 shadow-sm">
@@ -330,6 +443,109 @@ export function CandidateOverviewTab({
         analyses={analyses}
         onSelectAnalysis={(analysisId) => setSelectedAnalysisId(analysisId)}
       />
+
+      <section className="rounded-[20px] bg-white p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-[#332B29]">
+              CV đã tải lên ({resumesTotal || resumes.length})
+            </h3>
+            <p className="mt-1 text-xs text-[#93877F]">
+              Xem lại các tệp CV PDF đã tải lên hoặc gửi sang trang Phân tích CV để phân tích lại.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/cv-analysis')}
+            className="rounded-full bg-[#E6FADD] px-4 py-2 text-xs font-semibold text-[#1E5631] transition hover:bg-[#D5F5C7]"
+          >
+            + Tải CV mới
+          </button>
+        </div>
+
+        {resumes.length === 0 ? (
+          <EmptyState
+            icon="file"
+            title="Chưa có CV nào được tải lên"
+            description="Tải lên CV PDF của bạn để bắt đầu phân tích độ phù hợp với việc làm."
+            action="Tải lên CV"
+            onAction={() => navigate('/cv-analysis')}
+          />
+        ) : (
+          <>
+            <div className="space-y-2.5">
+              {paginatedResumes.map((cv) => (
+                <div
+                  key={cv.resume_id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-3.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#1A241E]">
+                      {cv.file_name || cv.title || 'CV đã tải lên.pdf'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#786D66]">
+                      Tải lên: {cv.created_at ? new Date(cv.created_at).toLocaleString('vi-VN') : '—'}
+                      {cv.file_size_kb ? ` · ${cv.file_size_kb} KB` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenResume(cv.resume_id)}
+                      className="rounded-full border border-[#1E5631]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+                    >
+                      Xem CV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/cv-analysis?resumeId=${encodeURIComponent(cv.resume_id)}&autoAnalyze=1`)
+                      }
+                      className="rounded-full bg-[#1E5631] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174426]"
+                    >
+                      Phân tích lại
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingResumeId === cv.resume_id}
+                      onClick={() => requestDeleteResume(cv)}
+                      className="rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {deletingResumeId === cv.resume_id ? 'Đang xóa...' : 'Xóa'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {resumes.length > resumePageSize && (
+              <div className="mt-3 flex items-center justify-between border-t border-[#EEE8E2] pt-3 text-xs text-[#786D66]">
+                <span>
+                  Trang {safeResumePage} / {totalResumesPages}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={safeResumePage <= 1}
+                    onClick={() => setResumePage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45"
+                  >
+                    Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeResumePage >= totalResumesPages}
+                    onClick={() => setResumePage((p) => Math.min(totalResumesPages, p + 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45"
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       <section className="rounded-[20px] bg-white p-5 sm:p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -392,13 +608,30 @@ export function CandidateOverviewTab({
                     </p>
                   </div>
 
-                  <div className="flex justify-end border-t border-[#EEE8E2] pt-2.5">
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-[#EEE8E2] pt-2.5">
+                    {item.resume_id && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenResume(item.resume_id)}
+                        className="rounded-full border border-[#1E5631]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+                      >
+                        Xem CV
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSelectedAnalysisId(item.analysis_id)}
                       className="rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174426]"
                     >
                       Xem chi tiết →
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingAnalysisId === item.analysis_id}
+                      onClick={() => requestDeleteAnalysis(item)}
+                      className="rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {deletingAnalysisId === item.analysis_id ? 'Đang xóa...' : 'Xóa'}
                     </button>
                   </div>
                 </article>
@@ -412,22 +645,195 @@ export function CandidateOverviewTab({
         analysis={selectedAnalysis}
         domainMap={domainMap}
         onClose={() => setSelectedAnalysisId(null)}
+        onOpenResume={handleOpenResume}
+        onViewJobDetail={(id) => setDetailJobId(id)}
+      />
+
+      <JobDetailModal
+        jobId={detailJobId}
+        onClose={() => setDetailJobId(null)}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDelete)}
+        title={pendingDelete?.title}
+        description={pendingDelete?.description}
+        error={deleteError}
+        loading={Boolean(deletingResumeId || deletingAnalysisId)}
+        onConfirm={handleConfirmDelete}
+        onClose={() => {
+          if (deletingResumeId || deletingAnalysisId) return
+          setPendingDelete(null)
+          setDeleteError('')
+        }}
       />
     </div>
   )
 }
 
-export function CandidateSavedJobsTab({ navigate, savedJobs = [] }) {
+export function CandidateSavedJobsTab({ navigate, savedJobs = [], appliedJobs = [] }) {
+  const [detailJobId, setDetailJobId] = useState(null)
+  const [fileError, setFileError] = useState('')
+  const [appliedPage, setAppliedPage] = useState(1)
+  const [savedPage, setSavedPage] = useState(1)
+  const pageSize = 5
+
+  const totalAppliedPages = Math.max(1, Math.ceil(appliedJobs.length / pageSize))
+  const safeAppliedPage = Math.min(appliedPage, totalAppliedPages)
+  const paginatedApplied = appliedJobs.slice(
+    (safeAppliedPage - 1) * pageSize,
+    safeAppliedPage * pageSize
+  )
+
+  const totalSavedPages = Math.max(1, Math.ceil(savedJobs.length / pageSize))
+  const safeSavedPage = Math.min(savedPage, totalSavedPages)
+  const paginatedSaved = savedJobs.slice(
+    (safeSavedPage - 1) * pageSize,
+    safeSavedPage * pageSize
+  )
+
+  const handleOpenCv = (resumeId) => {
+    if (!resumeId) return
+    setFileError('')
+    openMyResumeFile(resumeId).catch((err) => {
+      setFileError(err?.message || 'Không thể mở file CV đã gửi.')
+    })
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold text-[#332B29]">Việc làm đã lưu</h2>
+        <h2 className="text-xl font-semibold text-[#332B29]">Việc làm đã lưu & đã ứng tuyển</h2>
         <p className="mt-1 text-sm text-[#867B74]">
-          Quản lý những cơ hội nghề nghiệp bạn quan tâm.
+          Theo dõi các công việc bạn đã ứng tuyển và những cơ hội nghề nghiệp bạn đã lưu.
         </p>
       </div>
 
+      {fileError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700"
+        >
+          <span>{fileError}</span>
+          <button
+            type="button"
+            onClick={() => setFileError('')}
+            className="shrink-0 font-bold text-red-700 hover:underline"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {/* Mục 1: Danh sách các việc làm đã ứng tuyển */}
       <section className="rounded-[20px] bg-white p-5 sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold text-[#332B29]">1. Việc làm đã ứng tuyển</h3>
+            <p className="mt-0.5 text-xs text-[#867B74]">
+              Xem lại chi tiết công việc và CV bạn đã gửi cho từng đơn ứng tuyển.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-[#E6FADD] px-3 py-1 text-xs font-bold text-[#1E5631]">
+            {appliedJobs.length} đơn
+          </span>
+        </div>
+
+        {appliedJobs.length === 0 ? (
+          <EmptyState
+            icon="briefcase"
+            title="Bạn chưa ứng tuyển công việc nào"
+            description="Khi bạn nộp đơn ứng tuyển, trạng thái và CV đã gửi sẽ được lưu tại đây."
+            action="Tìm việc làm"
+            onAction={() => navigate('/jobs')}
+          />
+        ) : (
+          <>
+            <div className="space-y-3">
+              {paginatedApplied.map((app) => (
+                <div
+                  key={app.application_id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-semibold text-[#332B29]">{app.title}</h4>
+                    <p className="mt-1 text-xs text-[#867B74]">
+                      {app.company_name} · {app.city || app.workplace_type || 'Toàn quốc'}
+                      {app.applied_at ? ` · Nộp ngày ${new Date(app.applied_at).toLocaleDateString('vi-VN')}` : ''}
+                    </p>
+                    <p className="mt-1 truncate text-xs text-[#514844]">
+                      CV đã gửi:{' '}
+                      <span className="font-semibold text-[#1E5631]">
+                        {app.resume_file_name || app.resume_title || 'CV đã tải lên'}
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {app.resume_id && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCv(app.resume_id)}
+                        className="rounded-full border border-[#1E5631]/25 bg-white px-3.5 py-2 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF] cursor-pointer"
+                      >
+                        Xem CV đã gửi
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDetailJobId(app.job_post_id)}
+                      className="rounded-full bg-[#1E5631] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#174426] cursor-pointer"
+                    >
+                      Xem chi tiết
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {appliedJobs.length > pageSize && (
+              <div className="mt-3 flex items-center justify-between border-t border-[#EEE8E2] pt-3 text-xs text-[#786D66]">
+                <span>
+                  Trang {safeAppliedPage} / {totalAppliedPages}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={safeAppliedPage <= 1}
+                    onClick={() => setAppliedPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45 cursor-pointer"
+                  >
+                    Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeAppliedPage >= totalAppliedPages}
+                    onClick={() => setAppliedPage((p) => Math.min(totalAppliedPages, p + 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45 cursor-pointer"
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Mục 2: Danh sách việc làm đã lưu */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-semibold text-[#332B29]">2. Việc làm đã lưu</h3>
+            <p className="mt-0.5 text-xs text-[#867B74]">
+              Quản lý những cơ hội nghề nghiệp bạn quan tâm.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-[#F2FAEF] px-3 py-1 text-xs font-bold text-[#1E5631]">
+            {savedJobs.length} tin
+          </span>
+        </div>
+
         {savedJobs.length === 0 ? (
           <EmptyState
             icon="bookmark"
@@ -437,30 +843,63 @@ export function CandidateSavedJobsTab({ navigate, savedJobs = [] }) {
             onAction={() => navigate('/jobs')}
           />
         ) : (
-          <div className="space-y-3">
-            {savedJobs.map((job) => (
-              <div
-                key={job.job_post_id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-4"
-              >
-                <div>
-                  <h3 className="text-sm font-semibold text-[#332B29]">{job.title}</h3>
-                  <p className="mt-1 text-xs text-[#867B74]">
-                    {job.company_name} · {job.city || job.workplace_type}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/jobs?jobId=${encodeURIComponent(job.job_post_id)}`)}
-                  className="rounded-full bg-[#1E5631] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#174426]"
+          <>
+            <div className="space-y-3">
+              {paginatedSaved.map((job) => (
+                <div
+                  key={job.job_post_id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-4"
                 >
-                  Xem việc làm
-                </button>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-semibold text-[#332B29]">{job.title}</h4>
+                    <p className="mt-1 text-xs text-[#867B74]">
+                      {job.company_name} · {job.city || job.workplace_type || 'Toàn quốc'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailJobId(job.job_post_id)}
+                    className="rounded-full bg-[#1E5631] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#174426] cursor-pointer"
+                  >
+                    Xem chi tiết
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {savedJobs.length > pageSize && (
+              <div className="mt-3 flex items-center justify-between border-t border-[#EEE8E2] pt-3 text-xs text-[#786D66]">
+                <span>
+                  Trang {safeSavedPage} / {totalSavedPages}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={safeSavedPage <= 1}
+                    onClick={() => setSavedPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45 cursor-pointer"
+                  >
+                    Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeSavedPage >= totalSavedPages}
+                    onClick={() => setSavedPage((p) => Math.min(totalSavedPages, p + 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45 cursor-pointer"
+                  >
+                    Sau
+                  </button>
+                </div>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </section>
+
+      <JobDetailModal
+        jobId={detailJobId}
+        onClose={() => setDetailJobId(null)}
+      />
     </div>
   )
 }
@@ -483,6 +922,8 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
       youtube: prof?.social_links?.youtube || '',
       blog: prof?.social_links?.blog || '',
     },
+    email_job_alerts_enabled: prof?.email_job_alerts_enabled ?? true,
+    web_job_alerts_enabled: prof?.web_job_alerts_enabled ?? true,
     street_address: prof?.address?.street_address || '',
     city: prof?.address?.city || '',
   })
@@ -549,6 +990,8 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
         education_school: formData.education_school.trim(),
         skills: formData.skills,
         social_links: formData.social_links,
+        email_job_alerts_enabled: Boolean(formData.email_job_alerts_enabled),
+        web_job_alerts_enabled: Boolean(formData.web_job_alerts_enabled),
         ...(hasStreet && hasCity
           ? {
               address: {
@@ -737,6 +1180,60 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
           />
         </div>
 
+        <div className="mt-6 space-y-3 border-t border-[#EEE8E2] pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5ECE6] bg-[#F8FCF9] px-4 py-3.5">
+            <div>
+              <p className="text-sm font-semibold text-[#18271E]">
+                Nhận thông báo việc làm mới phù hợp trên Web
+              </p>
+              <p className="mt-0.5 text-xs text-[#6B7B70]">
+                Hiển thị thông báo trên CView khi có tin tuyển dụng mới phù hợp với kỹ năng, chủ đề CV đã phân tích và lịch sử tìm kiếm.
+              </p>
+            </div>
+            <label className="relative inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.web_job_alerts_enabled)}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    web_job_alerts_enabled: e.target.checked,
+                  }))
+                }
+                className="peer sr-only"
+                aria-label="Bật hoặc tắt nhận thông báo việc làm mới phù hợp trên web"
+              />
+              <span className="h-6 w-11 rounded-full bg-gray-300 transition peer-checked:bg-[#1E5631] after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-xs after:transition-all peer-checked:after:translate-x-5" />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5ECE6] bg-[#F8FCF9] px-4 py-3.5">
+            <div>
+              <p className="text-sm font-semibold text-[#18271E]">
+                Nhận email thông báo việc làm mới phù hợp
+              </p>
+              <p className="mt-0.5 text-xs text-[#6B7B70]">
+                Gửi email khi có tin tuyển dụng mới phù hợp với hồ sơ, kỹ năng, chủ đề CV đã phân tích và lịch sử tìm kiếm của bạn.
+              </p>
+            </div>
+            <label className="relative inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.email_job_alerts_enabled)}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    email_job_alerts_enabled: e.target.checked,
+                  }))
+                }
+                className="peer sr-only"
+                aria-label="Bật hoặc tắt nhận email thông báo việc làm mới phù hợp"
+              />
+              <span className="h-6 w-11 rounded-full bg-gray-300 transition peer-checked:bg-[#1E5631] after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-xs after:transition-all peer-checked:after:translate-x-5" />
+            </label>
+          </div>
+        </div>
+
         {saveMsg.text && (
           <p
             role="alert"
@@ -769,6 +1266,8 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
           </button>
         </div>
       </SectionCard>
+
+      <DeleteAccountSection />
     </div>
   )
 }

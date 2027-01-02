@@ -1,10 +1,13 @@
 """Endpoints for CV upload, skill extraction, CV-Job matching analysis, and LLM explanations."""
 
 from pathlib import Path
+import unicodedata
+from urllib.parse import quote
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import settings
@@ -36,8 +39,13 @@ from app.services.matching_engine import explain_matched_job, run_cv_analysis
 from app.services.pdf_parser import (
     map_and_save_resume_skills,
     parse_resume_pdf,
-    save_pdf_file,
     validate_pdf_upload,
+)
+from app.services.storage_service import (
+    build_pdf_key,
+    delete_pdf_from_minio,
+    read_pdf_from_minio,
+    upload_pdf_to_minio,
 )
 
 router = APIRouter(
@@ -59,18 +67,6 @@ def _get_candidate_profile(db: Session, token_payload: dict) -> CandidateProfile
             detail="Không tìm thấy hồ sơ ứng viên tương ứng với tài khoản.",
         )
     return candidate
-
-
-def _read_stored_pdf(file_url: str) -> bytes:
-    """Đọc file PDF đã lưu trong UPLOAD_DIR với kiểm tra chống Path Traversal."""
-    upload_dir = Path(settings.UPLOAD_DIR).resolve()
-    target_path = (upload_dir / Path(file_url).name).resolve()
-    if not target_path.is_relative_to(upload_dir) or not target_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy file PDF gốc của CV trên hệ thống.",
-        )
-    return target_path.read_bytes()
 
 
 def _serialize_resume(resume: Resume) -> ResumeResponse:
@@ -205,15 +201,18 @@ async def upload_cv(
     safe_name = validate_pdf_upload(file.filename, file_bytes)
 
     parsed = await run_in_threadpool(parse_resume_pdf, file_bytes)
-    file_url, file_size = await run_in_threadpool(save_pdf_file, file_bytes)
+    resume_id = uuid.uuid4()
+    object_key = build_pdf_key(resume_id)
+    await run_in_threadpool(upload_pdf_to_minio, object_key, file_bytes, safe_name)
     resume_title = (title.strip() if title and title.strip() else Path(safe_name).stem)[:150]
 
     resume = Resume(
+        resume_id=resume_id,
         candidate_id=candidate.candidate_id,
         title=resume_title,
         file_name=safe_name,
-        file_url=file_url,
-        file_size_bytes=file_size,
+        file_url=object_key,
+        file_size_bytes=len(file_bytes),
     )
     try:
         db.add(resume)
@@ -230,7 +229,10 @@ async def upload_cv(
         db.refresh(resume)
     except Exception:
         db.rollback()
-        (Path(settings.UPLOAD_DIR).resolve() / Path(file_url).name).unlink(missing_ok=True)
+        try:
+            await run_in_threadpool(delete_pdf_from_minio, object_key)
+        except Exception:
+            pass
         raise
 
     return ResumeUploadResponse(
@@ -274,6 +276,85 @@ def list_my_resumes(
     )
 
 
+@router.get(
+    "/{resume_id}/file",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def get_my_resume_file(
+    resume_id: uuid.UUID,
+    token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Mở/tải file PDF CV thuộc sở hữu của ứng viên hiện tại."""
+    candidate = _get_candidate_profile(db, token_payload)
+    resume = (
+        db.query(Resume)
+        .filter(
+            Resume.resume_id == resume_id,
+            Resume.candidate_id == candidate.candidate_id,
+        )
+        .first()
+    )
+    if not resume:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy CV hoặc bạn không có quyền truy cập.",
+        )
+    file_bytes = read_pdf_from_minio(resume.file_url)
+    raw_name = (resume.file_name or "cv.pdf").replace('"', "").replace("\n", "").replace("\r", "").strip() or "cv.pdf"
+    ascii_name = unicodedata.normalize("NFKD", raw_name).encode("ascii", "ignore").decode("ascii").strip() or "cv.pdf"
+    utf8_name = quote(raw_name)
+    return Response(
+        content=file_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"inline; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}"
+        },
+    )
+
+
+@router.delete(
+    "/{resume_id}",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def delete_my_resume(
+    resume_id: uuid.UUID,
+    token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Xóa CV của ứng viên hiện tại khỏi cơ sở dữ liệu và MinIO."""
+    candidate = _get_candidate_profile(db, token_payload)
+    resume = (
+        db.query(Resume)
+        .filter(
+            Resume.resume_id == resume_id,
+            Resume.candidate_id == candidate.candidate_id,
+        )
+        .first()
+    )
+    if not resume:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy CV hoặc bạn không có quyền xóa.",
+        )
+
+    object_key = resume.file_url
+    try:
+        db.delete(resume)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Không thể xóa CV đang được sử dụng trong đơn ứng tuyển hoặc dữ liệu liên quan.",
+        ) from exc
+
+    delete_pdf_from_minio(object_key)
+    return {"message": "Đã xóa CV thành công.", "resume_id": str(resume_id)}
+
+
 @router.post(
     "/analyze",
     response_model=CVAnalysisResponse,
@@ -301,7 +382,7 @@ def analyze_cv(
             detail="Không tìm thấy CV hoặc bạn không có quyền phân tích CV này.",
         )
 
-    file_bytes = _read_stored_pdf(resume.file_url)
+    file_bytes = read_pdf_from_minio(resume.file_url)
     cv_profile = parse_resume_pdf(file_bytes)
 
     analysis = CVAnalysis(
@@ -416,6 +497,38 @@ def get_analysis_detail(
     return _serialize_analysis(analysis, analysis.matched_results)
 
 
+@router.delete(
+    "/analyses/{analysis_id}",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def delete_my_analysis(
+    analysis_id: uuid.UUID,
+    token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Xóa một phiên lịch sử phân tích CV của ứng viên hiện tại."""
+    candidate = _get_candidate_profile(db, token_payload)
+    analysis = (
+        db.query(CVAnalysis)
+        .join(Resume, CVAnalysis.resume_id == Resume.resume_id)
+        .filter(
+            CVAnalysis.analysis_id == analysis_id,
+            Resume.candidate_id == candidate.candidate_id,
+        )
+        .first()
+    )
+    if analysis is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy phiên phân tích CV hoặc bạn không có quyền xóa.",
+        )
+
+    db.delete(analysis)
+    db.commit()
+    return {"message": "Đã xóa lịch sử phân tích CV thành công.", "analysis_id": str(analysis_id)}
+
+
 @router.post(
     "/analyses/{analysis_id}/jobs/{job_post_id}/explain",
     response_model=JobExplanationResponse,
@@ -451,7 +564,7 @@ def explain_analysis_job(
             detail="Không tìm thấy kết quả so khớp cho cặp CV và tin tuyển dụng này.",
         )
 
-    file_bytes = _read_stored_pdf(matched.analysis.resume.file_url)
+    file_bytes = read_pdf_from_minio(matched.analysis.resume.file_url)
     cv_profile = parse_resume_pdf(file_bytes)
     feedback, cached = explain_matched_job(
         db=db, matched=matched, cv_text=cv_profile["text"], cv_profile=cv_profile

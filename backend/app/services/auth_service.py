@@ -1,12 +1,15 @@
 """Authentication, RBAC, session management, and auth_logs service."""
 from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
@@ -15,7 +18,15 @@ from app.core.security import (
     verify_password,
 )
 from app.models.business import Address, CandidateProfile, Company, RecruiterProfile
-from app.models.system import Account, AccountRole, AuthLog, Role, SessionRecord
+from app.models.system import (
+    Account,
+    AccountRole,
+    AuthLog,
+    EmailVerificationCode,
+    PasswordResetToken,
+    Role,
+    SessionRecord,
+)
 from app.schemas.auth import (
     CandidateRegisterRequest,
     CurrentAccountResponse,
@@ -43,6 +54,71 @@ def _get_account_roles(db: Session, account_id: uuid.UUID) -> list[str]:
     return list(db.scalars(stmt).all())
 
 
+def request_email_verification_code(db: Session, email: str) -> tuple[str, str]:
+    """Tạo mã OTP 6 chữ số (hết hạn 10 phút) để xác thực email trước khi đăng ký."""
+    normalized_email = email.strip().lower()
+    if db.scalar(select(Account).where(func.lower(Account.email) == normalized_email)):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Email này đã được đăng ký tài khoản trên hệ thống.",
+        )
+
+    now = datetime.now(timezone.utc)
+    db.execute(
+        update(EmailVerificationCode)
+        .where(
+            func.lower(EmailVerificationCode.email) == normalized_email,
+            EmailVerificationCode.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+
+    raw_code = f"{secrets.randbelow(1_000_000):06d}"
+    record = EmailVerificationCode(
+        email=normalized_email,
+        code_hash=_hash_reset_token(raw_code),
+        expires_at=now + timedelta(minutes=10),
+    )
+    db.add(record)
+    db.commit()
+    return normalized_email, raw_code
+
+
+def _consume_email_verification_code(
+    db: Session, email: str, verification_code: str | None
+) -> None:
+    """Kiểm tra và tiêu thụ mã OTP đăng ký theo kiểu atomic UPDATE RETURNING."""
+    if not settings.EMAIL_VERIFICATION_REQUIRED:
+        return
+
+    cleaned_code = (verification_code or "").strip()
+    if not cleaned_code:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Vui lòng nhập mã xác thực email.",
+        )
+
+    now = datetime.now(timezone.utc)
+    normalized_email = email.strip().lower()
+    consumed = db.execute(
+        update(EmailVerificationCode)
+        .where(
+            func.lower(EmailVerificationCode.email) == normalized_email,
+            EmailVerificationCode.code_hash == _hash_reset_token(cleaned_code),
+            EmailVerificationCode.used_at.is_(None),
+            EmailVerificationCode.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(EmailVerificationCode.code_id)
+    ).first()
+    if not consumed:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Mã xác thực email không đúng hoặc đã hết hạn.",
+        )
+
+
 def register_candidate_account(
     db: Session, payload: CandidateRegisterRequest
 ) -> CurrentAccountResponse:
@@ -52,6 +128,8 @@ def register_candidate_account(
         raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc Email đã tồn tại trên hệ thống.")
     if payload.phone_number and db.scalar(select(Account).where(Account.phone_number == payload.phone_number)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Số điện thoại đã được sử dụng.")
+
+    _consume_email_verification_code(db, email_lower, payload.verification_code)
 
     try:
         role = _get_or_create_role(db, "CANDIDATE", "Ứng viên tìm kiếm việc làm")
@@ -106,10 +184,14 @@ def register_recruiter_account(
         raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc Email tài khoản đã tồn tại.")
     if payload.phone_number and db.scalar(select(Account).where(Account.phone_number == payload.phone_number)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Số điện thoại đã được sử dụng.")
-    if db.scalar(select(Company).where(or_(Company.name == payload.company_name, Company.tax_code == payload.tax_code))):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Tên doanh nghiệp hoặc Mã số thuế đã được đăng ký.")
+    if db.scalar(select(Company).where(Company.name == payload.company_name)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Tên doanh nghiệp đã được đăng ký.")
+    if payload.tax_code and db.scalar(select(Company).where(Company.tax_code == payload.tax_code)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Mã số thuế đã được đăng ký.")
     if db.scalar(select(RecruiterProfile).where(RecruiterProfile.work_email == work_email_lower)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email công vụ (work_email) đã được sử dụng.")
+
+    _consume_email_verification_code(db, email_lower, payload.verification_code)
 
     try:
         role = _get_or_create_role(db, "RECRUITER", "Nhà tuyển dụng doanh nghiệp")
@@ -134,7 +216,7 @@ def register_recruiter_account(
             tax_code=payload.tax_code,
             website=payload.website,
             industry=payload.industry,
-            verification_status="PENDING",
+            verification_status="PENDING" if payload.tax_code else "UNVERIFIED",
         )
         db.add(company)
         db.flush()
@@ -237,7 +319,16 @@ def authenticate_and_login(
 
     roles = _get_account_roles(db, account.account_id)
     if required_role not in roles and "ADMIN" not in roles:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Tài khoản không thuộc nhóm quyền {required_role}.")
+        role_labels = {
+            "CANDIDATE": "Ứng viên",
+            "RECRUITER": "Nhà tuyển dụng",
+            "ADMIN": "Quản trị viên",
+        }
+        role_label = role_labels.get(required_role, required_role)
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Tài khoản không thuộc nhóm quyền {role_label}.",
+        )
 
     raw_refresh, refresh_hash, expires_at = generate_refresh_token()
     session_record = SessionRecord(
@@ -344,3 +435,152 @@ def get_current_account_info(db: Session, account_id_str: str) -> CurrentAccount
         company_id=recruiter.company_id if recruiter else None,
         created_at=account.created_at,
     )
+
+
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def request_password_reset(
+    db: Session,
+    email: str,
+    ip_address: str = "127.0.0.1",
+    user_agent: str | None = None,
+) -> tuple[str, str, str] | None:
+    """Tạo token đặt lại mật khẩu 15 phút nếu tài khoản tồn tại và đang ACTIVE; trả về None để chống User Enumeration."""
+    normalized_email = email.strip().lower()
+    account = db.scalar(
+        select(Account).where(func.lower(Account.email) == normalized_email)
+    )
+    if not account or account.status != "ACTIVE":
+        return None
+
+    now = datetime.now(timezone.utc)
+    # Vô hiệu hóa các token cũ chưa sử dụng của tài khoản này
+    db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.account_id == account.account_id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+
+    raw_token = secrets.token_urlsafe(32)
+    reset_record = PasswordResetToken(
+        account_id=account.account_id,
+        token_hash=_hash_reset_token(raw_token),
+        expires_at=now + timedelta(minutes=15),
+    )
+    db.add(reset_record)
+    db.add(
+        AuthLog(
+            account_id=account.account_id,
+            event_type="PASSWORD_RESET_REQUEST",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    )
+    db.commit()
+
+    base_url = settings.FRONTEND_BASE_URL.rstrip("/")
+    reset_url = f"{base_url}/reset-password?token={raw_token}"
+    return (account.email, account.username, reset_url)
+
+
+def reset_password_with_token(
+    db: Session,
+    raw_token: str,
+    new_password: str,
+    ip_address: str = "127.0.0.1",
+    user_agent: str | None = None,
+) -> dict:
+    """Đặt lại mật khẩu mới bằng token hợp lệ, thu hồi toàn bộ phiên cũ."""
+    now = datetime.now(timezone.utc)
+    token_hash = _hash_reset_token(raw_token.strip())
+    consumed_row = db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.token_hash == token_hash,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(PasswordResetToken.account_id)
+    ).first()
+    if not consumed_row:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.",
+        )
+
+    account = db.get(Account, consumed_row[0])
+    if not account or account.status != "ACTIVE":
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tài khoản không hợp lệ hoặc đang bị khóa.",
+        )
+
+    account.password_hash = hash_password(new_password)
+
+    # Thu hồi mọi phiên đăng nhập cũ sau khi đổi mật khẩu
+    db.execute(
+        update(SessionRecord)
+        .where(SessionRecord.account_id == account.account_id, SessionRecord.is_revoked.is_(False))
+        .values(is_revoked=True)
+    )
+    db.add(
+        AuthLog(
+            account_id=account.account_id,
+            event_type="PASSWORD_CHANGE",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    )
+    db.commit()
+
+    return {"message": "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới."}
+
+
+def delete_own_account(
+    db: Session,
+    account_id: str,
+    password: str,
+    ip_address: str = "127.0.0.1",
+    user_agent: str | None = None,
+) -> dict:
+    """Xác thực mật khẩu và xóa mềm tài khoản (chuyển status='DELETED', thu hồi toàn bộ phiên)."""
+    try:
+        acc_uuid = uuid.UUID(str(account_id))
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Định dạng account_id không hợp lệ.") from exc
+
+    account = db.get(Account, acc_uuid)
+    if not account or account.status == "DELETED":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy tài khoản.")
+
+    roles = _get_account_roles(db, account.account_id)
+    if "ADMIN" in roles:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Không thể tự xóa tài khoản Quản trị viên.")
+
+    if not verify_password(password, account.password_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Mật khẩu xác nhận không chính xác.")
+
+    account.status = "DELETED"
+    db.execute(
+        update(SessionRecord)
+        .where(SessionRecord.account_id == account.account_id, SessionRecord.is_revoked.is_(False))
+        .values(is_revoked=True)
+    )
+    db.add(
+        AuthLog(
+            account_id=account.account_id,
+            event_type="LOGOUT",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    )
+    db.commit()
+    return {"message": "Tài khoản của bạn đã được xóa thành công."}
