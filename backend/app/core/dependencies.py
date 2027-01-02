@@ -102,13 +102,19 @@ def get_optional_token_payload(
 
 def require_roles(*allowed_roles: str) -> Callable:
     """Dependency factory to enforce RBAC roles ('CANDIDATE', 'RECRUITER', 'ADMIN')."""
+    role_labels = {
+        "CANDIDATE": "Ứng viên",
+        "RECRUITER": "Nhà tuyển dụng",
+        "ADMIN": "Quản trị viên",
+    }
 
     def role_checker(payload: dict = Depends(get_current_token_payload)) -> dict:
         user_roles: list[str] = payload.get("roles", [])
         if not any(role in allowed_roles for role in user_roles):
+            readable_roles = ", ".join(role_labels.get(role, role) for role in allowed_roles)
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Yêu cầu quyền truy cập thuộc nhóm: {', '.join(allowed_roles)}",
+                detail=f"Yêu cầu quyền truy cập thuộc nhóm: {readable_roles}.",
             )
         return payload
 

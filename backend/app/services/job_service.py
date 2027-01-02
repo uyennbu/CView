@@ -508,6 +508,15 @@ def apply_job_for_candidate(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Bạn đã nộp đơn ứng tuyển công việc này trước đó.",
             )
+        recruiter = db.get(RecruiterProfile, job_post.recruiter_id)
+        if recruiter and getattr(recruiter, "notify_new_applications", True):
+            notification_service.create_other_notification(
+                db=db,
+                account_id=recruiter.account_id,
+                notification_type="APPLICATION_UPDATE",
+                title="Có ứng viên mới ứng tuyển",
+                message=f'Ứng viên {candidate.full_name} vừa ứng tuyển vào tin "{job_post.title}".',
+            )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -593,7 +602,7 @@ def moderate_job_post(
     # Gửi thông báo đến tài khoản nhà tuyển dụng
     notification_id: Optional[int] = None
     recruiter = db.get(RecruiterProfile, job_post.recruiter_id)
-    if recruiter:
+    if recruiter and getattr(recruiter, "notify_job_approval", True):
         if status_upper == "APPROVED":
             notif_title = "Tin tuyển dụng của bạn đã được phê duyệt"
             notif_msg = (

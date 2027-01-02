@@ -60,6 +60,9 @@ def get_recruiter_profile(db: Session, account_id: uuid.UUID) -> RecruiterProfil
         job_title=recruiter.job_title,
         work_email=recruiter.work_email,
         phone_number=recruiter.phone_number or account.phone_number,
+        notify_job_approval=bool(getattr(recruiter, "notify_job_approval", True)),
+        notify_company_verification=bool(getattr(recruiter, "notify_company_verification", True)),
+        notify_new_applications=bool(getattr(recruiter, "notify_new_applications", True)),
         company=CompanyResponse(
             company_id=company.company_id,
             name=company.name,
@@ -145,6 +148,13 @@ def update_recruiter_profile(
         )
         if not conflict_acc:
             account.phone_number = phone_clean
+
+    if payload.notify_job_approval is not None:
+        recruiter.notify_job_approval = bool(payload.notify_job_approval)
+    if payload.notify_company_verification is not None:
+        recruiter.notify_company_verification = bool(payload.notify_company_verification)
+    if payload.notify_new_applications is not None:
+        recruiter.notify_new_applications = bool(payload.notify_new_applications)
 
     # 2. Cập nhật thông tin doanh nghiệp (companies)
     if payload.company is not None:
@@ -242,6 +252,9 @@ def update_recruiter_profile(
         job_title=recruiter.job_title,
         work_email=recruiter.work_email,
         phone_number=recruiter.phone_number or account.phone_number,
+        notify_job_approval=bool(getattr(recruiter, "notify_job_approval", True)),
+        notify_company_verification=bool(getattr(recruiter, "notify_company_verification", True)),
+        notify_new_applications=bool(getattr(recruiter, "notify_new_applications", True)),
         company=CompanyResponse(
             company_id=company.company_id,
             name=company.name,

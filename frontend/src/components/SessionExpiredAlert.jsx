@@ -2,31 +2,52 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 export default function SessionExpiredAlert() {
-  const [open, setOpen] = useState(false)
+  const [alertState, setAlertState] = useState(null)
   const navigate = useNavigate()
   const location = useLocation()
 
   useEffect(() => {
-    const handleExpired = () => setOpen(true)
+    const handleExpired = () => {
+      setAlertState({
+        type: 'session',
+        title: 'Thông báo phiên đăng nhập',
+        message: 'Đã hết phiên đăng nhập, yêu cầu đăng nhập lại.',
+      })
+    }
+    const handleServerError = (event) => {
+      setAlertState({
+        type: 'server',
+        title: 'Thông báo lỗi hệ thống',
+        message:
+          event?.detail?.message ||
+          'Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau.',
+      })
+    }
     window.addEventListener('cview:session-expired', handleExpired)
-    return () => window.removeEventListener('cview:session-expired', handleExpired)
+    window.addEventListener('cview:server-error', handleServerError)
+    return () => {
+      window.removeEventListener('cview:session-expired', handleExpired)
+      window.removeEventListener('cview:server-error', handleServerError)
+    }
   }, [])
 
-  if (!open) return null
+  if (!alertState) return null
 
   const handleGoToLogin = () => {
-    setOpen(false)
+    setAlertState(null)
     const loginPath = location.pathname.startsWith('/recruiter') ? '/recruiter/login' : '/login'
     navigate(loginPath, { state: { from: location.pathname } })
   }
+
+  const isSession = alertState.type === 'session'
 
   return (
     <div
       role="alertdialog"
       aria-modal="true"
-      aria-labelledby="session-expired-title"
+      aria-labelledby="global-alert-title"
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
-      onClick={() => setOpen(false)}
+      onClick={() => setAlertState(null)}
     >
       <div
         className="w-full max-w-md rounded-2xl border border-[#DCE8D8] bg-white p-6 shadow-2xl"
@@ -34,20 +55,24 @@ export default function SessionExpiredAlert() {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 font-bold">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${
+                isSession ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'
+              }`}
+            >
               !
             </div>
             <h2
-              id="session-expired-title"
+              id="global-alert-title"
               className="text-base font-extrabold text-cview-dark sm:text-lg"
             >
-              Thông báo phiên đăng nhập
+              {alertState.title}
             </h2>
           </div>
 
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={() => setAlertState(null)}
             aria-label="Đóng thông báo"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-lg font-bold text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
           >
@@ -56,24 +81,26 @@ export default function SessionExpiredAlert() {
         </div>
 
         <p className="mt-3 text-sm leading-relaxed text-gray-600">
-          Đã hết phiên đăng nhập, yêu cầu đăng nhập lại.
+          {alertState.message}
         </p>
 
         <div className="mt-5 flex flex-wrap justify-end gap-2.5">
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={() => setAlertState(null)}
             className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 sm:text-sm"
           >
             Đóng
           </button>
-          <button
-            type="button"
-            onClick={handleGoToLogin}
-            className="rounded-xl bg-[#1E5631] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#2b7a46] sm:text-sm"
-          >
-            Đăng nhập lại
-          </button>
+          {isSession && (
+            <button
+              type="button"
+              onClick={handleGoToLogin}
+              className="rounded-xl bg-[#1E5631] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#2b7a46] sm:text-sm"
+            >
+              Đăng nhập lại
+            </button>
+          )}
         </div>
       </div>
     </div>

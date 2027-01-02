@@ -800,7 +800,20 @@ def admin_verify_company_tax_code(
     company_id: UUID,
     db: Session,
 ):
-    """Phê duyệt xác thực mã số thuế doanh nghiệp (nút 'Duyệt MST' -> cập nhật companies.verification_status = 'VERIFIED' và gửi thông báo cho Recruiter)."""
+    """Phê duyệt xác thực mã số thuế doanh nghiệp (yêu cầu doanh nghiệp đã nhập đủ mã số thuế)."""
+    existing = db.execute(
+        text("SELECT company_id, name, tax_code FROM companies WHERE company_id = :company_id"),
+        {"company_id": str(company_id)},
+    ).mappings().first()
+
+    if not existing:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thông tin doanh nghiệp.")
+    if not existing["tax_code"] or not str(existing["tax_code"]).strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Doanh nghiệp chưa cập nhật đầy đủ mã số thuế nên chưa thể duyệt xác thực.",
+        )
+
     comp = db.execute(
         text("""
             UPDATE companies
@@ -811,11 +824,12 @@ def admin_verify_company_tax_code(
         {"company_id": str(company_id)},
     ).mappings().first()
 
-    if not comp:
-        raise HTTPException(status_code=404, detail="Không tìm thấy thông tin doanh nghiệp.")
-
     recruiter_accounts = db.execute(
-        text("SELECT account_id FROM recruiter_profiles WHERE company_id = :company_id"),
+        text("""
+            SELECT account_id FROM recruiter_profiles
+            WHERE company_id = :company_id
+              AND COALESCE(notify_company_verification, TRUE) IS TRUE
+        """),
         {"company_id": str(company_id)},
     ).mappings().all()
 
@@ -863,7 +877,11 @@ def admin_reject_company_tax_code(
         raise HTTPException(status_code=404, detail="Không tìm thấy thông tin doanh nghiệp.")
 
     recruiter_accounts = db.execute(
-        text("SELECT account_id FROM recruiter_profiles WHERE company_id = :company_id"),
+        text("""
+            SELECT account_id FROM recruiter_profiles
+            WHERE company_id = :company_id
+              AND COALESCE(notify_company_verification, TRUE) IS TRUE
+        """),
         {"company_id": str(company_id)},
     ).mappings().all()
 

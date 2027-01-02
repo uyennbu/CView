@@ -14,7 +14,7 @@ class CompanyResponse(BaseModel):
 
     company_id: uuid.UUID
     name: str
-    tax_code: str
+    tax_code: Optional[str] = None
     website: Optional[str] = None
     logo_url: Optional[str] = None
     industry: str
@@ -51,6 +51,9 @@ class RecruiterProfileResponse(BaseModel):
     job_title: str
     work_email: EmailStr
     phone_number: Optional[str] = None
+    notify_job_approval: bool = True
+    notify_company_verification: bool = True
+    notify_new_applications: bool = True
     company: CompanyResponse
     created_at: datetime
 
@@ -69,4 +72,13 @@ class RecruiterProfileUpdateRequest(BaseModel):
         description="Số điện thoại liên hệ trực tiếp",
     )
     company: Optional[CompanyUpdateRequest] = Field(None, description="Thông tin cập nhật của công ty")
+    notify_job_approval: Optional[bool] = Field(
+        None, description="Bật/tắt thông báo trạng thái duyệt tin tuyển dụng"
+    )
+    notify_company_verification: Optional[bool] = Field(
+        None, description="Bật/tắt thông báo trạng thái xác thực doanh nghiệp"
+    )
+    notify_new_applications: Optional[bool] = Field(
+        None, description="Bật/tắt thông báo khi có ứng viên mới ứng tuyển"
+    )
 

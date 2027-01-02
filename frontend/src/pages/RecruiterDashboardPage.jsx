@@ -231,6 +231,8 @@ export default function RecruiterDashboardPage() {
           city: (item.address && item.address.city) || 'Toàn quốc',
           skills: (item.skills && item.skills.map((s) => s.skill_name)) || [],
           description: item.job_description || '',
+          requirements: item.requirements || '',
+          benefits: item.benefits || '',
           views: item.view_count || item.views || 0,
         }))
         setJobs(mapped)
@@ -239,7 +241,9 @@ export default function RecruiterDashboardPage() {
       setIsDbConnected(false)
       setJobs([])
       setTotalDbCount(0)
-      setErrorMessage(err?.message || 'Không thể tải danh sách tin tuyển dụng từ máy chủ.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setErrorMessage(err?.message || 'Không thể tải danh sách tin tuyển dụng từ máy chủ.')
+      }
     } finally {
       setLoadingJobs(false)
     }
@@ -778,8 +782,22 @@ export default function RecruiterDashboardPage() {
 
               <div>
                 <span className="block text-gray-500 text-xs mb-1">Mô tả công việc:</span>
-                <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100 leading-relaxed max-h-32 overflow-y-auto">
-                  {selectedJob.description}
+                <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100 leading-relaxed max-h-32 overflow-y-auto whitespace-pre-line">
+                  {selectedJob.description || 'Chưa cập nhật mô tả công việc.'}
+                </p>
+              </div>
+
+              <div>
+                <span className="block text-gray-500 text-xs mb-1">Yêu cầu công việc:</span>
+                <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100 leading-relaxed max-h-32 overflow-y-auto whitespace-pre-line">
+                  {selectedJob.requirements || 'Chưa cập nhật yêu cầu công việc.'}
+                </p>
+              </div>
+
+              <div>
+                <span className="block text-gray-500 text-xs mb-1">Quyền lợi:</span>
+                <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl border border-gray-100 leading-relaxed max-h-32 overflow-y-auto whitespace-pre-line">
+                  {selectedJob.benefits || 'Chưa cập nhật thông tin quyền lợi.'}
                 </p>
               </div>
 

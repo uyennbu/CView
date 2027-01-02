@@ -1268,7 +1268,7 @@ def admin_approve_job_post(
             FROM recruiter_profiles rp
             WHERE jp.job_post_id = :job_post_id
               AND jp.recruiter_id = rp.recruiter_id
-            RETURNING jp.job_post_id, jp.title, rp.account_id AS recruiter_account_id
+            RETURNING jp.job_post_id, jp.title, rp.account_id AS recruiter_account_id, COALESCE(rp.notify_job_approval, TRUE) AS notify_job_approval
         """),
         {"job_post_id": str(job_post_id)},
     ).mappings().first()
@@ -1276,17 +1276,18 @@ def admin_approve_job_post(
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài đăng tuyển dụng.")
 
-    db.execute(
-        text("""
-            INSERT INTO other_notifications (account_id, notification_type, title, message)
-            VALUES (:account_id, 'JOB_APPROVAL_STATUS', :title, :message)
-        """),
-        {
-            "account_id": str(row["recruiter_account_id"]),
-            "title": "Tin tuyển dụng đã được phê duyệt",
-            "message": f"Bài đăng '{row['title']}' đã được Admin phê duyệt và hiển thị công khai.",
-        },
-    )
+    if row["notify_job_approval"]:
+        db.execute(
+            text("""
+                INSERT INTO other_notifications (account_id, notification_type, title, message)
+                VALUES (:account_id, 'JOB_APPROVAL_STATUS', :title, :message)
+            """),
+            {
+                "account_id": str(row["recruiter_account_id"]),
+                "title": "Tin tuyển dụng đã được phê duyệt",
+                "message": f"Bài đăng '{row['title']}' đã được Admin phê duyệt và hiển thị công khai.",
+            },
+        )
     db.commit()
 
     return {
@@ -1329,7 +1330,7 @@ def admin_reject_job_post(
             FROM recruiter_profiles rp
             WHERE jp.job_post_id = :job_post_id
               AND jp.recruiter_id = rp.recruiter_id
-            RETURNING jp.job_post_id, jp.title, rp.account_id AS recruiter_account_id
+            RETURNING jp.job_post_id, jp.title, rp.account_id AS recruiter_account_id, COALESCE(rp.notify_job_approval, TRUE) AS notify_job_approval
         """),
         {"job_post_id": str(job_post_id), "rejection_reason": rejection_reason},
     ).mappings().first()
@@ -1337,17 +1338,18 @@ def admin_reject_job_post(
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài đăng tuyển dụng.")
 
-    db.execute(
-        text("""
-            INSERT INTO other_notifications (account_id, notification_type, title, message)
-            VALUES (:account_id, 'JOB_APPROVAL_STATUS', :title, :message)
-        """),
-        {
-            "account_id": str(row["recruiter_account_id"]),
-            "title": "Tin tuyển dụng bị từ chối duyệt",
-            "message": f"Bài đăng '{row['title']}' bị từ chối với lý do: {rejection_reason}",
-        },
-    )
+    if row["notify_job_approval"]:
+        db.execute(
+            text("""
+                INSERT INTO other_notifications (account_id, notification_type, title, message)
+                VALUES (:account_id, 'JOB_APPROVAL_STATUS', :title, :message)
+            """),
+            {
+                "account_id": str(row["recruiter_account_id"]),
+                "title": "Tin tuyển dụng bị từ chối duyệt",
+                "message": f"Bài đăng '{row['title']}' bị từ chối với lý do: {rejection_reason}",
+            },
+        )
     db.commit()
 
     return {

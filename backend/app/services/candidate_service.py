@@ -105,6 +105,7 @@ def _serialize_candidate_profile(
         skills=profile.skills if profile.skills is not None else cv_skills,
         social_links=SocialLinksSchema(**(profile.social_links or {})),
         email_job_alerts_enabled=bool(getattr(profile, "email_job_alerts_enabled", True)),
+        web_job_alerts_enabled=bool(getattr(profile, "web_job_alerts_enabled", True)),
         address=AddressResponse.model_validate(address) if address else None,
         created_at=profile.created_at,
     )
@@ -242,6 +243,9 @@ def update_candidate_profile(
 
     if payload.email_job_alerts_enabled is not None:
         profile.email_job_alerts_enabled = bool(payload.email_job_alerts_enabled)
+
+    if payload.web_job_alerts_enabled is not None:
+        profile.web_job_alerts_enabled = bool(payload.web_job_alerts_enabled)
 
     # 8. Cập nhật hoặc tạo mới thông tin địa chỉ cư trú (bảng addresses)
     if payload.address is not None:

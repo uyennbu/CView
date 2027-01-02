@@ -324,7 +324,7 @@ def test_suspended_candidate_and_wrong_role_login_are_forbidden(client, db_sessi
         },
     )
     assert wrong_role_login.status_code == 403
-    assert "RECRUITER" in wrong_role_login.json()["detail"]
+    assert "Nhà tuyển dụng" in wrong_role_login.json()["detail"]
 
 
 def test_candidate_registration_cannot_assign_admin_role(client, db_session):

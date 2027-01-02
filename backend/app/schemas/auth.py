@@ -77,7 +77,7 @@ class RecruiterRegisterRequest(BaseModel):
     work_email: EmailStr
     phone_number: str | None = None
     company_name: str = Field(..., min_length=3, max_length=255)
-    tax_code: str = Field(..., pattern=r"^[0-9]{10}(-[0-9]{3})?$")
+    tax_code: str | None = None
     industry: str = Field(..., min_length=2, max_length=100)
     street_address: str = Field(default="Chưa cập nhật", min_length=2, max_length=255)
     ward: str | None = None
@@ -95,6 +95,18 @@ class RecruiterRegisterRequest(BaseModel):
     def validate_phone_number(cls, v: str | None) -> str | None:
         return _validate_optional_vn_phone(v)
 
+    @field_validator("tax_code", mode="before")
+    @classmethod
+    def validate_tax_code(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if not re.match(r"^[0-9]{10}(-[0-9]{3})?$", cleaned):
+            raise ValueError("Mã số thuế phải gồm 10 chữ số hoặc 10-3 chữ số.")
+        return cleaned
+
     @field_validator("website", mode="before")
     @classmethod
     def validate_website(cls, v: str | None) -> str | None:
@@ -106,6 +118,12 @@ class RecruiterRegisterRequest(BaseModel):
         if not _WEBSITE_URL_RE.match(cleaned):
             raise ValueError("Website công ty phải bắt đầu bằng http:// hoặc https://.")
         return cleaned
+
+
+class DeleteAccountRequest(BaseModel):
+    """Schema xác nhận mật khẩu khi người dùng tự xóa tài khoản."""
+
+    password: str = Field(..., min_length=6, max_length=128)
 
 
 class RefreshTokenRequest(BaseModel):

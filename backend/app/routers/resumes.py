@@ -1,9 +1,11 @@
 """Endpoints for CV upload, skill extraction, CV-Job matching analysis, and LLM explanations."""
 
 from pathlib import Path
+import unicodedata
+from urllib.parse import quote
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -271,6 +273,44 @@ def list_my_resumes(
         page=page,
         limit=limit,
         total_pages=total_pages,
+    )
+
+
+@router.get(
+    "/{resume_id}/file",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def get_my_resume_file(
+    resume_id: uuid.UUID,
+    token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Mở/tải file PDF CV thuộc sở hữu của ứng viên hiện tại."""
+    candidate = _get_candidate_profile(db, token_payload)
+    resume = (
+        db.query(Resume)
+        .filter(
+            Resume.resume_id == resume_id,
+            Resume.candidate_id == candidate.candidate_id,
+        )
+        .first()
+    )
+    if not resume:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy CV hoặc bạn không có quyền truy cập.",
+        )
+    file_bytes = _read_stored_pdf(resume.file_url)
+    raw_name = (resume.file_name or "cv.pdf").replace('"', "").replace("\n", "").replace("\r", "").strip() or "cv.pdf"
+    ascii_name = unicodedata.normalize("NFKD", raw_name).encode("ascii", "ignore").decode("ascii").strip() or "cv.pdf"
+    utf8_name = quote(raw_name)
+    return Response(
+        content=file_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"inline; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}"
+        },
     )
 
 

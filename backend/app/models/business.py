@@ -55,7 +55,7 @@ class Company(Base):
         unique=True,
         nullable=False,
     )
-    tax_code: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    tax_code: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
     website: Mapped[str | None] = mapped_column(String(255), nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     industry: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -90,6 +90,15 @@ class RecruiterProfile(Base):
     job_title: Mapped[str] = mapped_column(String(100), nullable=False)
     work_email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     phone_number: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    notify_job_approval: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    notify_company_verification: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    notify_new_applications: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -129,6 +138,9 @@ class CandidateProfile(Base):
     skills: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     social_links: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
     email_job_alerts_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    web_job_alerts_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
     created_at: Mapped[datetime] = mapped_column(

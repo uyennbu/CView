@@ -184,8 +184,10 @@ def register_recruiter_account(
         raise HTTPException(status.HTTP_409_CONFLICT, "Username hoặc Email tài khoản đã tồn tại.")
     if payload.phone_number and db.scalar(select(Account).where(Account.phone_number == payload.phone_number)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Số điện thoại đã được sử dụng.")
-    if db.scalar(select(Company).where(or_(Company.name == payload.company_name, Company.tax_code == payload.tax_code))):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Tên doanh nghiệp hoặc Mã số thuế đã được đăng ký.")
+    if db.scalar(select(Company).where(Company.name == payload.company_name)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Tên doanh nghiệp đã được đăng ký.")
+    if payload.tax_code and db.scalar(select(Company).where(Company.tax_code == payload.tax_code)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Mã số thuế đã được đăng ký.")
     if db.scalar(select(RecruiterProfile).where(RecruiterProfile.work_email == work_email_lower)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email công vụ (work_email) đã được sử dụng.")
 
@@ -214,7 +216,7 @@ def register_recruiter_account(
             tax_code=payload.tax_code,
             website=payload.website,
             industry=payload.industry,
-            verification_status="PENDING",
+            verification_status="PENDING" if payload.tax_code else "UNVERIFIED",
         )
         db.add(company)
         db.flush()
@@ -317,7 +319,16 @@ def authenticate_and_login(
 
     roles = _get_account_roles(db, account.account_id)
     if required_role not in roles and "ADMIN" not in roles:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Tài khoản không thuộc nhóm quyền {required_role}.")
+        role_labels = {
+            "CANDIDATE": "Ứng viên",
+            "RECRUITER": "Nhà tuyển dụng",
+            "ADMIN": "Quản trị viên",
+        }
+        role_label = role_labels.get(required_role, required_role)
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Tài khoản không thuộc nhóm quyền {role_label}.",
+        )
 
     raw_refresh, refresh_hash, expires_at = generate_refresh_token()
     session_record = SessionRecord(
@@ -531,3 +542,45 @@ def reset_password_with_token(
     db.commit()
 
     return {"message": "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới."}
+
+
+def delete_own_account(
+    db: Session,
+    account_id: str,
+    password: str,
+    ip_address: str = "127.0.0.1",
+    user_agent: str | None = None,
+) -> dict:
+    """Xác thực mật khẩu và xóa mềm tài khoản (chuyển status='DELETED', thu hồi toàn bộ phiên)."""
+    try:
+        acc_uuid = uuid.UUID(str(account_id))
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Định dạng account_id không hợp lệ.") from exc
+
+    account = db.get(Account, acc_uuid)
+    if not account or account.status == "DELETED":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy tài khoản.")
+
+    roles = _get_account_roles(db, account.account_id)
+    if "ADMIN" in roles:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Không thể tự xóa tài khoản Quản trị viên.")
+
+    if not verify_password(password, account.password_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Mật khẩu xác nhận không chính xác.")
+
+    account.status = "DELETED"
+    db.execute(
+        update(SessionRecord)
+        .where(SessionRecord.account_id == account.account_id, SessionRecord.is_revoked.is_(False))
+        .values(is_revoked=True)
+    )
+    db.add(
+        AuthLog(
+            account_id=account.account_id,
+            event_type="LOGOUT",
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    )
+    db.commit()
+    return {"message": "Tài khoản của bạn đã được xóa thành công."}

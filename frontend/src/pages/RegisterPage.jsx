@@ -56,7 +56,9 @@ export default function RegisterPage() {
         res?.message || `Đã gửi mã xác thực 6 chữ số tới ${cleanEmail}.`
       )
     } catch (err) {
-      setError(err?.message || 'Không thể gửi mã xác thực email.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(err?.message || 'Không thể gửi mã xác thực email.')
+      }
     } finally {
       setSendingCode(false)
     }
@@ -119,10 +121,12 @@ export default function RegisterPage() {
         state: { successMessage: 'Đăng ký tài khoản thành công!' },
       })
     } catch (err) {
-      setError(
-        err.message ||
-          'Đăng ký không thành công. Vui lòng kiểm tra lại thông tin.'
-      )
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(
+          err.message ||
+            'Đăng ký không thành công. Vui lòng kiểm tra lại thông tin.'
+        )
+      }
     } finally {
       setLoading(false)
     }

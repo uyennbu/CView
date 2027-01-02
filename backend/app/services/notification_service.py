@@ -514,6 +514,7 @@ def auto_generate_job_notifications_for_post(
                 LEFT JOIN fit_topic_hits ft ON ft.candidate_id = cp.candidate_id
                 LEFT JOIN search_hits sr ON sr.candidate_id = cp.candidate_id
                 WHERE a.status = 'ACTIVE'
+                  AND COALESCE(cp.web_job_alerts_enabled, TRUE) IS TRUE
                   AND NOT EXISTS (
                       SELECT 1 FROM job_notifications jn
                       WHERE jn.candidate_id = cp.candidate_id

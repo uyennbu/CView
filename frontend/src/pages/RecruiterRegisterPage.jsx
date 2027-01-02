@@ -61,7 +61,9 @@ export default function RecruiterRegisterPage() {
         res?.message || `Đã gửi mã xác thực 6 chữ số tới ${cleanEmail}.`
       )
     } catch (err) {
-      setError(err?.message || 'Không thể gửi mã xác thực email.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(err?.message || 'Không thể gửi mã xác thực email.')
+      }
     } finally {
       setSendingCode(false)
     }
@@ -102,7 +104,7 @@ export default function RecruiterRegisterPage() {
           phone_number: phoneNumber.trim() || null,
           job_title: jobTitle.trim(),
           company_name: companyName.trim(),
-          tax_code: taxCode.trim(),
+          tax_code: taxCode.trim() || null,
           industry: industry.trim() || 'Công nghệ Thông tin',
           street_address: 'Chưa cập nhật',
           city: city.trim() || 'TP. Hồ Chí Minh',
@@ -114,10 +116,12 @@ export default function RecruiterRegisterPage() {
         state: { successMessage: 'Đăng ký tài khoản thành công!' },
       })
     } catch (err) {
-      setError(
-        err.message ||
-          'Đăng ký Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
-      )
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(
+          err.message ||
+            'Đăng ký Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
+        )
+      }
     } finally {
       setLoading(false)
     }
@@ -314,16 +318,15 @@ export default function RecruiterRegisterPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="min-w-0">
               <label htmlFor="taxCode" className={labelClass}>
-                Mã số thuế (MST) *
+                Mã số thuế
               </label>
               <input
                 id="taxCode"
                 type="text"
-                required
                 pattern="^[0-9]{10}(-[0-9]{3})?$"
                 value={taxCode}
                 onChange={(e) => setTaxCode(e.target.value)}
-                placeholder="VD: 0312345678"
+                placeholder="VD: 0312345678 (bổ sung sau khi xác thực)"
                 className={inputClass}
               />
             </div>
