@@ -1,7 +1,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useAppliedJobs } from '../hooks/useAppliedJobs'
 import { useSavedJobs } from '../hooks/useSavedJobs'
+import ApplyJobModal from '../components/jobs/ApplyJobModal'
 import { apiRequest } from '../services/api'
 import {
   CITY_OPTIONS,
@@ -60,7 +62,8 @@ const JOBS_PER_PAGE = 8
 
 export default function JobsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const jobIdParam = searchParams.get('jobId')
+  const { jobId: jobIdRouteParam } = useParams()
+  const jobIdParam = jobIdRouteParam || searchParams.get('jobId')
   const [filters, setFilters] = useState(initialFilters)
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedJob, setSelectedJob] = useState(null)
@@ -71,16 +74,31 @@ export default function JobsPage() {
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [domains, setDomains] = useState([])
+  const navigate = useNavigate()
   const { isSaved, isSaving, toggleSave, saveError } = useSavedJobs()
+  const { isCandidate, isApplied, markApplied } = useAppliedJobs()
+  const [applyTargetJob, setApplyTargetJob] = useState(null)
+
+  const handleOpenApply = (job) => {
+    if (!isCandidate) {
+      navigate('/login')
+      return
+    }
+    setApplyTargetJob(job)
+  }
 
   const handleCloseModal = useCallback(() => {
     setSelectedJob(null)
-    if (jobIdParam) {
+    if (jobIdRouteParam) {
+      navigate('/jobs', { replace: true })
+      return
+    }
+    if (searchParams.get('jobId')) {
       const nextParams = new URLSearchParams(searchParams)
       nextParams.delete('jobId')
       setSearchParams(nextParams, { replace: true })
     }
-  }, [jobIdParam, searchParams, setSearchParams])
+  }, [jobIdRouteParam, navigate, searchParams, setSearchParams])
 
   // Mở chi tiết công việc khi điều hướng từ trang phân tích CV (?jobId=...)
   useEffect(() => {
@@ -508,8 +526,21 @@ export default function JobsPage() {
 
                     <button
                       type="button"
+                      disabled={isApplied(job.id)}
+                      onClick={() => handleOpenApply(job)}
+                      className={`flex-1 rounded-full px-4 py-2 text-xs font-semibold transition sm:flex-none ${
+                        isApplied(job.id)
+                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 cursor-default'
+                          : 'border border-[#1E5631] bg-[#1E5631] text-white hover:bg-[#174426] cursor-pointer'
+                      }`}
+                    >
+                      {isApplied(job.id) ? '✓ Đã ứng tuyển' : 'Ứng tuyển'}
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setSelectedJob(job)}
-                      className="flex-1 rounded-full bg-[#1E5631] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#43A047] cursor-pointer sm:flex-none"
+                      className="flex-1 rounded-full border border-[#1E5631]/25 bg-white px-4 py-2 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF] cursor-pointer sm:flex-none"
                     >
                       Xem chi tiết
                     </button>
@@ -724,6 +755,19 @@ export default function JobsPage() {
             <div className="mt-7 flex flex-col gap-2.5 sm:mt-8 sm:flex-row">
               <button
                 type="button"
+                disabled={isApplied(selectedJob.id)}
+                onClick={() => handleOpenApply(selectedJob)}
+                className={`w-full rounded-full py-3 font-bold transition ${
+                  isApplied(selectedJob.id)
+                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 cursor-default'
+                    : 'bg-[#1E5631] text-white hover:bg-[#174426] cursor-pointer'
+                }`}
+              >
+                {isApplied(selectedJob.id) ? '✓ Đã ứng tuyển' : 'Ứng tuyển ngay'}
+              </button>
+
+              <button
+                type="button"
                 disabled={isSaving(selectedJob.id)}
                 onClick={() => toggleSave(selectedJob.id)}
                 aria-pressed={isSaved(selectedJob.id)}
@@ -750,6 +794,13 @@ export default function JobsPage() {
             </div>
           </div>
         </div>
+      )}
+      {applyTargetJob && (
+        <ApplyJobModal
+          job={applyTargetJob}
+          onClose={() => setApplyTargetJob(null)}
+          onSuccess={(jobId) => markApplied(jobId)}
+        />
       )}
     </main>
   )

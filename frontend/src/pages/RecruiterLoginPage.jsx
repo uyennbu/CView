@@ -117,6 +117,11 @@ export default function RecruiterLoginPage() {
               placeholder="••••••••"
               className={inputClass}
             />
+            <div className="mt-1.5 text-right">
+              <Link to="/forgot-password" className="text-xs font-semibold text-[#1E5631] hover:underline">
+                Quên mật khẩu?
+              </Link>
+            </div>
           </div>
 
           {/* Nút đăng nhập */}

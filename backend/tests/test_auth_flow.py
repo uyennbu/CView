@@ -287,24 +287,24 @@ def test_login_failures_use_generic_error_and_record_known_account_failure(
     assert failure_log.failure_reason == "INVALID_CREDENTIALS"
 
 
-def test_pending_candidate_and_wrong_role_login_are_forbidden(client, db_session):
+def test_suspended_candidate_and_wrong_role_login_are_forbidden(client, db_session):
     payload = _candidate_payload()
     registration = client.post("/api/v1/auth/candidate/register", json=payload)
     assert registration.status_code == 201
     account_id = uuid.UUID(registration.json()["account_id"])
     account = db_session.get(Account, account_id)
-    account.status = "PENDING"
+    account.status = "SUSPENDED"
     db_session.flush()
 
-    pending_login = client.post(
+    suspended_login = client.post(
         "/api/v1/auth/candidate/login",
         json={
             "username_or_email": payload["email"],
             "password": payload["password"],
         },
     )
-    assert pending_login.status_code == 403
-    assert "PENDING" in pending_login.json()["detail"]
+    assert suspended_login.status_code == 403
+    assert "SUSPENDED" in suspended_login.json()["detail"]
 
     locked_log = db_session.scalar(
         select(AuthLog).where(

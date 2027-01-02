@@ -4,12 +4,15 @@ from typing import Literal
 import uuid
 
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import bearer_scheme, require_roles
 from app.schemas.recruiter import RecruiterProfileResponse, RecruiterProfileUpdateRequest
 from app.services.recruiter_service import (
+    get_recruiter_application_resume_path,
+    get_recruiter_job_applications,
     get_recruiter_job_statistics,
     get_recruiter_profile,
     get_recruiter_statistics,
@@ -84,5 +87,52 @@ def get_my_recruiter_job_statistics(
         job_id=job_id,
         is_admin=is_admin,
         period=period,
+    )
+
+
+@router.get(
+    "/jobs/{job_id}/applications",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def get_my_recruiter_job_applications(
+    job_id: uuid.UUID,
+    token_payload: dict = Depends(require_roles("RECRUITER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Lấy danh sách ứng viên đã ứng tuyển vào bài đăng của Nhà tuyển dụng."""
+    account_id = str(token_payload.get("sub"))
+    is_admin = str(token_payload.get("role", "")).upper() == "ADMIN"
+    return get_recruiter_job_applications(
+        db=db,
+        account_id=account_id,
+        job_id=job_id,
+        is_admin=is_admin,
+    )
+
+
+@router.get(
+    "/applications/{application_id}/resume",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def download_application_resume(
+    application_id: uuid.UUID,
+    token_payload: dict = Depends(require_roles("RECRUITER", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Tải hoặc xem file CV PDF đã nộp trong đơn ứng tuyển."""
+    account_id = str(token_payload.get("sub"))
+    is_admin = str(token_payload.get("role", "")).upper() == "ADMIN"
+    file_path, filename = get_recruiter_application_resume_path(
+        db=db,
+        account_id=account_id,
+        application_id=application_id,
+        is_admin=is_admin,
+    )
+    return FileResponse(
+        path=file_path,
+        media_type="application/pdf",
+        filename=filename,
     )
 
