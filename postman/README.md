@@ -4,8 +4,9 @@ Tài liệu này hướng dẫn thiết lập và thực thi bộ kiểm thử t
 
 - **Sprint 1 (Hạ tầng Auth & Session):** Kiểm thử luồng Xác thực (Auth), Quản lý phiên (Session Lifecycle) và Phân quyền cho cả 3 vai trò (`CANDIDATE`, `RECRUITER`, `ADMIN`).
 - **Sprint 2 (Nghiệp vụ cốt lõi):** Kiểm thử luồng Đăng nhập 2 cổng (Ứng viên / Nhà tuyển dụng), Đăng bài tuyển dụng, Kiểm duyệt bài đăng và Tìm kiếm việc làm theo từ khóa/bộ lọc.
+- **Email, Ứng tuyển & Khôi phục mật khẩu:** Kiểm thử gửi mã xác minh, chống dò email khi quên mật khẩu, quyền ứng tuyển, đơn trùng lặp và token reset chỉ sử dụng một lần.
 
-> **Phạm vi:** Bộ collection này chỉ tự động hóa API thuộc Sprint 1 và Sprint 2.
+> **Phạm vi:** Các collection trong thư mục này tự động hóa những API nêu trên.
 > Các luồng Sprint 3-8 (CV/Matching, thông báo, thống kê, concurrency,
 > backup/restore, pentest và stress test) được thực hiện bằng pytest,
 > công cụ CSDL hoặc kiểm thử thủ công theo [`docs/TEST_PLAN.md`](../docs/TEST_PLAN.md).
@@ -21,7 +22,8 @@ Tài liệu này hướng dẫn thiết lập và thực thi bộ kiểm thử t
    - **Kiểm thử API Security:** So sánh lỗi login để phát hiện user enumeration, từ chối JWT bị sửa, chặn truy cập sai role (`403`), kiểm tra mass assignment không cấp quyền hoặc tự duyệt tin.
    - **Negative Auth:** Sai mật khẩu (`401`), tài khoản `PENDING` (`403`), gọi thiếu token (`401`).
    - **Quản lý Phiên làm việc (Session Lifecycle):** Xoay vòng Refresh Token (Token Rotation), phát hiện và chặn sử dụng lại token cũ (Reuse Detection), đăng xuất thu hồi session (`is_revoked = True`).
-2. **`CView_Local_Environment.postman_environment.json`**: Môi trường biến chứa `base_url` và các biến lưu tự động tài khoản/token cho các request nối tiếp.
+2. **`CView_Email_Application_PasswordReset.postman_collection.json`**: Tập hợp 13 requests kiểm thử gửi email xác minh, quên/đặt lại mật khẩu, chống User Enumeration, ứng tuyển, quyền truy cập và ngăn nộp đơn trùng.
+3. **`CView_Local_Environment.postman_environment.json`**: Environment dùng chung, chứa `base_url` và các biến lưu tự động tài khoản/token cho các request nối tiếp.
 
 ---
 
@@ -50,10 +52,28 @@ Tài liệu này hướng dẫn thiết lập và thực thi bộ kiểm thử t
 
 **Quy trình chạy:**
 1. Mở Postman → Chọn nút **Import** ở góc trên bên trái.
-2. Kéo thả 2 file `CView_Auth_RBAC_Session.postman_collection.json` và `CView_Local_Environment.postman_environment.json` vào Postman.
+2. Kéo thả các file collection muốn chạy cùng `CView_Local_Environment.postman_environment.json` vào Postman:
+   - `CView_Auth_RBAC_Session.postman_collection.json`
+   - `CView_Email_Application_PasswordReset.postman_collection.json`
+   - `CView_Local_Environment.postman_environment.json`
 3. Ở góc trên bên phải, chọn môi trường active là **"CView - Local / VM2 Environment"**, mở môi trường đó và điền `admin_password`, `pending_candidate_password` vào cột **Current Value** rồi lưu lại (`Ctrl + S`).
-4. Chọn collection **"CView - Auth, RBAC, Session & Sprint 2 Jobs"** → Bấm nút **Run Collection** (hoặc Runner).
-5. Chạy tuần tự các thư mục từ **1 đến 6** để các token và mã bài đăng được lưu, dùng ở các request tiếp theo.
+4. Chọn collection muốn chạy → Bấm nút **Run Collection** (hoặc Runner).
+5. Với collection Auth/RBAC cũ, chạy tuần tự các thư mục từ **1 đến 6** để các token và mã bài đăng được lưu, dùng ở các request tiếp theo.
+
+> **Cập nhật environment trong Postman:** Postman không tự đồng bộ khi file JSON trên máy được sửa. Nếu đã import environment trước đó, hãy import lại file mới và chọn environment vừa cập nhật, hoặc thêm các biến còn thiếu thủ công trong **Environments → CView - Local / VM2 Environment → Edit → Save**. Import lại có thể tạo environment thứ hai; kiểm tra environment đang được chọn trước khi chạy.
+
+### Collection Email, Ứng tuyển & Khôi phục mật khẩu
+
+Collection mới dùng chung environment ở trên nhưng có điều kiện dữ liệu riêng:
+
+- **Thư xác minh (`1.1`):** Có thể để `email_verification_test_email` trống để kiểm tra response API; request sẽ tạo địa chỉ `example.com`. Muốn nhận email thật, điền một địa chỉ email bạn kiểm soát và đảm bảo SMTP đã cấu hình. OTP được gửi bất đồng bộ, không trả về trong response API.
+- **Quên mật khẩu (`2.1`–`2.2`):** Điền `password_reset_test_email` bằng email tài khoản `ACTIVE` bạn kiểm soát. Chạy `2.1` trước `2.2` để lưu thông báo so sánh chống User Enumeration. Có thể chạy folder này độc lập.
+- **Ứng tuyển (`3.1`–`3.5`):** Cần `candidate_dynamic_email` của Candidate có mật khẩu `Password@123`, `created_job_id` của tin đã duyệt và ít nhất một CV thuộc Candidate đó. Cần `recruiter_access_token` hợp lệ để chạy kiểm tra Recruiter bị từ chối ở `3.5`. Request `3.3` tạo đơn ứng tuyển; chạy lại cùng Candidate/job sẽ làm `3.4` kiểm tra đơn trùng.
+- **Đặt lại mật khẩu (`4.1`–`4.4`):** `4.1` và `4.2` là kiểm tra lỗi, chạy độc lập được. Để chạy thành công, trước tiên gọi `2.1`, lấy `token` từ link trong email, điền `password_reset_token` và `password_reset_new_password`, rồi chạy `4.3` và ngay sau đó `4.4`. Mật khẩu mới cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt. `4.3` đổi mật khẩu thật của tài khoản test.
+
+Các biến `unknown_password_reset_email`, `password_reset_known_message` và `application_id` được collection tự tạo/cập nhật; không cần điền trước. Chỉ chạy trên local/staging cô lập, không dùng tài khoản cá nhân hoặc production.
+
+> **OTP khi đăng ký:** Backend mặc định bật `EMAIL_VERIFICATION_REQUIRED`; các request đăng ký Candidate/Recruiter trong collection Auth/RBAC hiện chưa gửi `verification_code`, và API gửi mã không trả OTP trong response. Vì vậy, không thể chạy liền mạch các request đăng ký đó nếu chưa lấy OTP từ email và bổ sung thủ công. Để kiểm thử ứng tuyển, dùng Candidate đã đăng ký/xác minh và có CV; không tắt xác minh email trên production.
 
 **Lưu ý thứ tự phụ thuộc:**
 
@@ -114,6 +134,25 @@ npx --yes newman run `
   --reporters cli,json `
   --reporter-json-export postman/test-results.json
 ```
+
+Chạy collection mới:
+
+```powershell
+npx --yes newman run `
+  postman/CView_Email_Application_PasswordReset.postman_collection.json `
+  -e postman/CView_Local_Environment.postman_environment.json
+```
+
+Chỉ chạy một folder bằng `--folder`, ví dụ:
+
+```powershell
+npx --yes newman run `
+  postman/CView_Email_Application_PasswordReset.postman_collection.json `
+  -e postman/CView_Local_Environment.postman_environment.json `
+  --folder "2. Quên mật khẩu và chống dò tài khoản"
+```
+
+Trước khi chạy các folder ứng tuyển hoặc reset password, bảo đảm đã chuẩn bị dữ liệu/token/email theo mục **Collection Email, Ứng tuyển & Khôi phục mật khẩu** ở trên. Newman chỉ cập nhật environment trong phiên chạy; các giá trị được tạo tự động không tự ghi ngược vào file environment nếu không xuất environment.
 
 ### Ghi đè URL và credential khi chạy Newman
 
