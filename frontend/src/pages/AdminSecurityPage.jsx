@@ -28,12 +28,6 @@ const emptySecurityData = {
   activityLogs: [],
 }
 
-function toCsvCell(value) {
-  const text = String(value ?? '')
-  const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-  return `"${safeText.replace(/"/g, '""')}"`
-}
-
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -196,6 +190,62 @@ export default function AdminSecurityPage() {
     return () => clearTimeout(timer)
   }, [toastMessage])
 
+  // Tính tổng bảng lỗi theo phân hệ
+  const errorTotals = useMemo(() => {
+    return securityData.serviceErrors.reduce(
+      (acc, row) => ({
+        warning: acc.warning + row.warning,
+        error: acc.error + row.error,
+        critical: acc.critical + row.critical,
+      }),
+      { warning: 0, error: 0, critical: 0 }
+    )
+  }, [securityData.serviceErrors])
+
+  // Lọc và sắp xếp nhật ký sự cố
+  const query = searchQuery.trim().toLowerCase()
+  const matchingIncidents = (Array.isArray(securityData.incidentLogs) ? securityData.incidentLogs : []).filter((item) => {
+    const matchService = serviceFilter === 'ALL' || item.service === serviceFilter
+    const matchSeverity = severityFilter === 'ALL' || item.severity === severityFilter
+    const matchSearch =
+      !query ||
+      String(item.errorCode ?? '').toLowerCase().includes(query) ||
+      String(item.traceId ?? '').toLowerCase().includes(query) ||
+      String(item.message ?? '').toLowerCase().includes(query)
+    return matchService && matchSeverity && matchSearch
+  })
+  const filteredIncidents = sortOrder === 'OLDEST'
+    ? [...matchingIncidents].reverse()
+    : matchingIncidents
+
+  const incidentTotalPages = Math.max(1, Math.ceil(filteredIncidents.length / incidentPageSize))
+  const safeIncidentPage = Math.min(incidentPage, incidentTotalPages)
+  const paginatedIncidents = filteredIncidents.slice(
+    (safeIncidentPage - 1) * incidentPageSize,
+    safeIncidentPage * incidentPageSize
+  )
+
+  const filteredActivities = useMemo(() => {
+    const q = activitySearch.trim().toLowerCase()
+    return (Array.isArray(securityData.activityLogs) ? securityData.activityLogs : []).filter((item) => {
+      const matchAction = activityActionFilter === 'ALL' || item.actionType === activityActionFilter
+      const matchQuery =
+        !q ||
+        String(item.username ?? '').toLowerCase().includes(q) ||
+        String(item.path ?? '').toLowerCase().includes(q) ||
+        String(item.actionType ?? '').toLowerCase().includes(q) ||
+        String(item.targetId ?? '').toLowerCase().includes(q)
+      return matchAction && matchQuery
+    })
+  }, [securityData.activityLogs, activityActionFilter, activitySearch])
+
+  const activityTotalPages = Math.max(1, Math.ceil(filteredActivities.length / activityPageSize))
+  const safeActivityPage = Math.min(activityPage, activityTotalPages)
+  const paginatedActivities = filteredActivities.slice(
+    (safeActivityPage - 1) * activityPageSize,
+    safeActivityPage * activityPageSize
+  )
+
   const handleExport = () => {
     const overviewRows = [
       ['Chỉ số', 'Giá trị'],
@@ -276,62 +326,6 @@ export default function AdminSecurityPage() {
     )
     setToastMessage('Đã xuất báo cáo Excel (.xlsx) với đầy đủ các sheet dữ liệu.')
   }
-
-  // Tính tổng bảng lỗi theo phân hệ
-  const errorTotals = useMemo(() => {
-    return securityData.serviceErrors.reduce(
-      (acc, row) => ({
-        warning: acc.warning + row.warning,
-        error: acc.error + row.error,
-        critical: acc.critical + row.critical,
-      }),
-      { warning: 0, error: 0, critical: 0 }
-    )
-  }, [securityData.serviceErrors])
-
-  // Lọc và sắp xếp nhật ký sự cố
-  const query = searchQuery.trim().toLowerCase()
-  const matchingIncidents = (Array.isArray(securityData.incidentLogs) ? securityData.incidentLogs : []).filter((item) => {
-    const matchService = serviceFilter === 'ALL' || item.service === serviceFilter
-    const matchSeverity = severityFilter === 'ALL' || item.severity === severityFilter
-    const matchSearch =
-      !query ||
-      String(item.errorCode ?? '').toLowerCase().includes(query) ||
-      String(item.traceId ?? '').toLowerCase().includes(query) ||
-      String(item.message ?? '').toLowerCase().includes(query)
-    return matchService && matchSeverity && matchSearch
-  })
-  const filteredIncidents = sortOrder === 'OLDEST'
-    ? [...matchingIncidents].reverse()
-    : matchingIncidents
-
-  const incidentTotalPages = Math.max(1, Math.ceil(filteredIncidents.length / incidentPageSize))
-  const safeIncidentPage = Math.min(incidentPage, incidentTotalPages)
-  const paginatedIncidents = filteredIncidents.slice(
-    (safeIncidentPage - 1) * incidentPageSize,
-    safeIncidentPage * incidentPageSize
-  )
-
-  const filteredActivities = useMemo(() => {
-    const q = activitySearch.trim().toLowerCase()
-    return (Array.isArray(securityData.activityLogs) ? securityData.activityLogs : []).filter((item) => {
-      const matchAction = activityActionFilter === 'ALL' || item.actionType === activityActionFilter
-      const matchQuery =
-        !q ||
-        String(item.username ?? '').toLowerCase().includes(q) ||
-        String(item.path ?? '').toLowerCase().includes(q) ||
-        String(item.actionType ?? '').toLowerCase().includes(q) ||
-        String(item.targetId ?? '').toLowerCase().includes(q)
-      return matchAction && matchQuery
-    })
-  }, [securityData.activityLogs, activityActionFilter, activitySearch])
-
-  const activityTotalPages = Math.max(1, Math.ceil(filteredActivities.length / activityPageSize))
-  const safeActivityPage = Math.min(activityPage, activityTotalPages)
-  const paginatedActivities = filteredActivities.slice(
-    (safeActivityPage - 1) * activityPageSize,
-    safeActivityPage * activityPageSize
-  )
 
   const sortedEndpointLatencies = useMemo(() => {
     const items = Array.isArray(securityData.endpointLatencies) ? [...securityData.endpointLatencies] : []

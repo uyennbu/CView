@@ -44,12 +44,6 @@ function getJobSalary(job) {
   return 'Thỏa thuận'
 }
 
-function toCsvCell(value) {
-  const text = String(value ?? '')
-  const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-  return `"${safeText.replace(/"/g, '""')}"`
-}
-
 export default function AdminModerationPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')

@@ -73,30 +73,34 @@ export default function CVAnalysisPage() {
 
   useEffect(() => {
     if (!isCandidate) {
-      setSavedResumes([])
-      return undefined
+      const timer = setTimeout(() => setSavedResumes([]), 0)
+      return () => clearTimeout(timer)
     }
     let active = true
-    setLoadingSavedResumes(true)
-    listMyResumes({ page: 1, limit: 50 })
-      .then((res) => {
-        if (!active) return
-        const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : []
-        setSavedResumes(items)
-        const paramResumeId = searchParams.get('resumeId')
-        if (paramResumeId && items.some((r) => r.resume_id === paramResumeId)) {
-          setSelectedResumeId(paramResumeId)
-          setCvSourceMode('existing')
-        } else if (items.length > 0 && !selectedResumeId) {
-          setSelectedResumeId(items[0].resume_id)
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadingSavedResumes(false)
-      })
+    const timer = setTimeout(() => {
+      if (!active) return
+      setLoadingSavedResumes(true)
+      listMyResumes({ page: 1, limit: 50 })
+        .then((res) => {
+          if (!active) return
+          const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : []
+          setSavedResumes(items)
+          const paramResumeId = searchParams.get('resumeId')
+          if (paramResumeId && items.some((r) => r.resume_id === paramResumeId)) {
+            setSelectedResumeId(paramResumeId)
+            setCvSourceMode('existing')
+          } else if (items.length > 0 && !selectedResumeId) {
+            setSelectedResumeId(items[0].resume_id)
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingSavedResumes(false)
+        })
+    }, 0)
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [isCandidate]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -141,13 +145,17 @@ export default function CVAnalysisPage() {
   useEffect(() => {
     const paramResumeId = searchParams.get('resumeId')
     const shouldAuto = searchParams.get('autoAnalyze') === '1'
-    if (!isCandidate || !paramResumeId || !shouldAuto || autoTriggeredRef.current) return
-    if (loadingSavedResumes) return
+    if (!isCandidate || !paramResumeId || !shouldAuto || autoTriggeredRef.current) return undefined
+    if (loadingSavedResumes) return undefined
 
-    autoTriggeredRef.current = true
     const matched = savedResumes.find((r) => r.resume_id === paramResumeId) || null
-    setSearchParams({ resumeId: paramResumeId }, { replace: true })
-    handleAnalyzeExisting(paramResumeId, matched)
+    const timer = setTimeout(() => {
+      if (autoTriggeredRef.current) return
+      autoTriggeredRef.current = true
+      setSearchParams({ resumeId: paramResumeId }, { replace: true })
+      handleAnalyzeExisting(paramResumeId, matched)
+    }, 0)
+    return () => clearTimeout(timer)
   }, [handleAnalyzeExisting, isCandidate, loadingSavedResumes, savedResumes, searchParams, setSearchParams])
 
   const handleResetFilters = () => {
