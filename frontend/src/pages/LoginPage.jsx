@@ -66,10 +66,12 @@ export default function LoginPage() {
         navigate('/')
       }
     } catch (err) {
-      setError(
-        err.message ||
-        'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.'
-      )
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(
+          err.message ||
+          'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.'
+        )
+      }
     } finally {
       setLoading(false)
     }

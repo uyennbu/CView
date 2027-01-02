@@ -93,6 +93,10 @@ function extractErrorMessage(data, statusCode) {
   return 'Thao tác không thành công. Vui lòng thử lại.'
 }
 
+export function isGlobalAlertError(err) {
+  return Boolean(err?.isSessionExpired || err?.isServerError);
+}
+
 export async function apiRequest(endpoint, options = {}) {
   const { _retried, silentOnAuthError, ...fetchOptions } = options;
 
@@ -110,7 +114,13 @@ export async function apiRequest(endpoint, options = {}) {
       headers,
     });
   } catch {
-    throw new Error('Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+    const netMsg = 'Không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại.';
+    if (!silentOnAuthError) {
+      window.dispatchEvent(new CustomEvent('cview:server-error', { detail: { message: netMsg } }));
+    }
+    const netErr = new Error(netMsg);
+    netErr.isServerError = true;
+    throw netErr;
   }
 
   let data = null;
@@ -141,6 +151,16 @@ export async function apiRequest(endpoint, options = {}) {
       const sessionErr = new Error('Đã hết phiên đăng nhập, yêu cầu đăng nhập lại.');
       sessionErr.isSessionExpired = true;
       throw sessionErr;
+    }
+
+    if (response.status >= 500) {
+      const serverMsg = extractErrorMessage(data, response.status);
+      if (!silentOnAuthError) {
+        window.dispatchEvent(new CustomEvent('cview:server-error', { detail: { message: serverMsg } }));
+      }
+      const serverErr = new Error(serverMsg);
+      serverErr.isServerError = true;
+      throw serverErr;
     }
 
     throw new Error(extractErrorMessage(data, response.status));

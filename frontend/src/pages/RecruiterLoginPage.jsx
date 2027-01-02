@@ -40,10 +40,12 @@ export default function RecruiterLoginPage() {
           : null
       navigate(safeFrom || '/recruiter/dashboard', { replace: true })
     } catch (err) {
-      setError(
-        err.message ||
-          'Đăng nhập Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
-      )
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(
+          err.message ||
+            'Đăng nhập Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
+        )
+      }
     } finally {
       setLoading(false)
     }

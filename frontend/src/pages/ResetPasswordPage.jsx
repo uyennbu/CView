@@ -48,7 +48,9 @@ export default function ResetPasswordPage() {
       setNewPassword('')
       setConfirmPassword('')
     } catch (err) {
-      setErrorMsg(err?.message || 'Không thể đặt lại mật khẩu. Liên kết có thể đã hết hạn.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setErrorMsg(err?.message || 'Không thể đặt lại mật khẩu. Liên kết có thể đã hết hạn.')
+      }
     } finally {
       setLoading(false)
     }

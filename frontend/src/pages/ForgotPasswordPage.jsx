@@ -36,7 +36,9 @@ export default function ForgotPasswordPage() {
             : `Nếu ${cleanEmail} đã đăng ký và đang hoạt động, liên kết đặt lại mật khẩu đã được gửi.`)
       )
     } catch (err) {
-      setErrorMsg(err?.message || 'Không thể gửi yêu cầu khôi phục mật khẩu.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setErrorMsg(err?.message || 'Không thể gửi yêu cầu khôi phục mật khẩu.')
+      }
     } finally {
       setLoading(false)
     }
