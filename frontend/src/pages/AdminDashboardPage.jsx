@@ -166,6 +166,47 @@ function TrendBadge({ diff = 0, changePct = 0 }) {
   )
 }
 
+function paginateList(items, currentPage, pageSize) {
+  const validItems = Array.isArray(items)
+    ? items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+    : []
+  const totalPages = Math.max(1, Math.ceil(validItems.length / pageSize))
+  const safePage = Math.max(1, Math.min(currentPage, totalPages))
+  const pagedItems = validItems.slice((safePage - 1) * pageSize, safePage * pageSize)
+  return { pagedItems, safePage, totalPages }
+}
+
+function SectionPagination({ page, totalPages, onPageChange }) {
+  if (totalPages <= 1) return null
+  const safePage = Math.max(1, Math.min(page, totalPages))
+
+  return (
+    <div className="mt-2 flex items-center justify-between text-xs text-cview-dark/60">
+      <span>
+        Trang {safePage} / {totalPages}
+      </span>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(Math.max(1, safePage - 1))}
+          className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
+        >
+          Trước
+        </button>
+        <button
+          type="button"
+          disabled={safePage >= totalPages}
+          onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
+          className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
+        >
+          Sau
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function AdminDashboardPage() {
   const location = useLocation()
   const { user, isAuthenticated, loading } = useAuth()
@@ -205,10 +246,8 @@ export default function AdminDashboardPage() {
       const payload = statsResult.value?.summary ?? statsResult.value ?? null
       setSummary(payload)
       setLastUpdated(new Date().toLocaleString('vi-VN'))
-    } else {
-      if (!statsResult.reason?.isSessionExpired && !statsResult.reason?.isServerError) {
-        errors.push(statsResult.reason?.message || 'Không thể tải số liệu thống kê tổng quan.')
-      }
+    } else if (!statsResult.reason?.isSessionExpired && !statsResult.reason?.isServerError) {
+      errors.push(statsResult.reason?.message || 'Không thể tải số liệu thống kê tổng quan.')
     }
 
     if (jobsResult.status === 'fulfilled') {
@@ -225,7 +264,9 @@ export default function AdminDashboardPage() {
       setPendingJobs([])
       setTotalPending(0)
       setTotalPages(1)
-      errors.push(jobsResult.reason?.message || 'Không thể tải danh sách tin chờ duyệt.')
+      if (!jobsResult.reason?.isSessionExpired && !jobsResult.reason?.isServerError) {
+        errors.push(jobsResult.reason?.message || 'Không thể tải danh sách tin chờ duyệt.')
+      }
     }
 
     if (errors.length > 0) {
@@ -341,6 +382,10 @@ export default function AdminDashboardPage() {
   const incidentSummary = incidents.summary || {}
   const incidentItems = incidents.items || []
   const totalNewAccounts = (growth.total_new_candidates || 0) + (growth.total_new_recruiters || 0)
+
+  const skillPagination = paginateList(skillGaps, skillPage, sectionPageSize)
+  const suspiciousPagination = paginateList(suspiciousLogins, suspiciousPage, sectionPageSize)
+  const incidentPagination = paginateList(incidentItems, incidentPage, sectionPageSize)
 
   return (
     <div className="min-h-screen bg-transparent font-sans text-cview-dark">
@@ -557,8 +602,8 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-cview-dark/5">
-                      {pendingJobs.length > 0 ? pendingJobs.map((job) => {
-                        const jobId = job.id ?? job.job_id ?? `pending-${pendingJobs.indexOf(job)}`
+                      {pendingJobs.length > 0 ? pendingJobs.map((job, index) => {
+                        const jobId = job.id ?? job.job_id ?? `pending-${index}`
                         const isVerified = job.verified !== undefined ? Boolean(job.verified) : job.company_verified === true
                         const createdMs = job.created_at ? Date.parse(job.created_at) : Number.NaN
                         const isOverdue = job.isOverdue ?? (!Number.isNaN(createdMs) && slaAnchorMs - createdMs > 24 * 3600 * 1000)
@@ -735,65 +780,34 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-cview-dark/5">
-                      {(() => {
-                        const validSkillGaps = Array.isArray(skillGaps)
-                          ? skillGaps.filter((item) => item && typeof item === 'object')
-                          : []
-                        const totalSkillPages = Math.max(1, Math.ceil(validSkillGaps.length / sectionPageSize))
-                        const safeSkillPage = Math.min(skillPage, totalSkillPages)
-                        const pagedSkills = validSkillGaps.slice(
-                          (safeSkillPage - 1) * sectionPageSize,
-                          safeSkillPage * sectionPageSize
-                        )
-                        return pagedSkills.length > 0 ? (
-                          pagedSkills.map((item, index) => (
-                            <tr key={item.skill_id ?? item.skill_name ?? index}>
-                              <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill_name ?? '—'}</td>
-                              <td className="py-2.5 px-3 text-cview-dark/60">{item.mandatory_jobs_count ?? 0} tin</td>
-                              <td className="py-2.5 px-3">
-                                <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.missing_rate_pct ?? 0}% cặp còn thiếu</div>
-                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                                  <div className="h-full bg-cview-primary" style={{ width: `${item.missing_rate_pct ?? 0}%` }}></div>
-                                </div>
-                              </td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={3} className="py-6 text-center text-cview-dark/50">
-                              Chưa có dữ liệu khoảng trống kỹ năng.
+                      {skillPagination.pagedItems.length > 0 ? (
+                        skillPagination.pagedItems.map((item, index) => (
+                          <tr key={item.skill_id ?? item.skill_name ?? index}>
+                            <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill_name ?? '—'}</td>
+                            <td className="py-2.5 px-3 text-cview-dark/60">{item.mandatory_jobs_count ?? 0} tin</td>
+                            <td className="py-2.5 px-3">
+                              <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.missing_rate_pct ?? 0}% cặp còn thiếu</div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-cview-dark/10">
+                                <div className="h-full bg-cview-primary" style={{ width: `${item.missing_rate_pct ?? 0}%` }}></div>
+                              </div>
                             </td>
                           </tr>
-                        )
-                      })()}
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={3} className="py-6 text-center text-cview-dark/50">
+                            Chưa có dữ liệu khoảng trống kỹ năng.
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
-                {Array.isArray(skillGaps) && skillGaps.length > sectionPageSize && (
-                  <div className="mt-2 flex items-center justify-between text-xs text-cview-dark/60">
-                    <span>
-                      Trang {Math.min(skillPage, Math.ceil(skillGaps.length / sectionPageSize))} / {Math.ceil(skillGaps.length / sectionPageSize)}
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={skillPage <= 1}
-                        onClick={() => setSkillPage((p) => Math.max(1, p - 1))}
-                        className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
-                      >
-                        Trước
-                      </button>
-                      <button
-                        type="button"
-                        disabled={skillPage >= Math.ceil(skillGaps.length / sectionPageSize)}
-                        onClick={() => setSkillPage((p) => Math.min(Math.ceil(skillGaps.length / sectionPageSize), p + 1))}
-                        className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
-                      >
-                        Sau
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <SectionPagination
+                  page={skillPagination.safePage}
+                  totalPages={skillPagination.totalPages}
+                  onPageChange={setSkillPage}
+                />
               </div>
 
             </section>
@@ -804,55 +818,24 @@ export default function AdminDashboardPage() {
                 <p className="mb-4 text-xs text-cview-dark/50">24 giờ · Cảnh báo ≥5 lần thất bại / IP</p>
 
                 <div className="space-y-2 mb-4">
-                  {(() => {
-                    const validSuspicious = Array.isArray(suspiciousLogins)
-                      ? suspiciousLogins.filter((item) => item && typeof item === 'object')
-                      : []
-                    const totalSuspPages = Math.max(1, Math.ceil(validSuspicious.length / sectionPageSize))
-                    const safeSuspPage = Math.min(suspiciousPage, totalSuspPages)
-                    const pagedSusp = validSuspicious.slice(
-                      (safeSuspPage - 1) * sectionPageSize,
-                      safeSuspPage * sectionPageSize
-                    )
-                    return pagedSusp.length > 0 ? (
-                      pagedSusp.map((item, index) => (
-                        <div key={item.ip_address ?? index} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
-                          <span className="font-mono font-semibold text-cview-dark">{item.ip_address ?? '—'}</span>
-                          <span className="font-bold text-cview-accent">{item.failed_attempts ?? 0} lần thất bại</span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-cview-dark/15 p-4 text-center text-xs text-cview-dark/50">
-                        Không phát hiện đăng nhập bất thường trong 24 giờ qua.
+                  {suspiciousPagination.pagedItems.length > 0 ? (
+                    suspiciousPagination.pagedItems.map((item, index) => (
+                      <div key={item.ip_address ?? index} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                        <span className="font-mono font-semibold text-cview-dark">{item.ip_address ?? '—'}</span>
+                        <span className="font-bold text-cview-accent">{item.failed_attempts ?? 0} lần thất bại</span>
                       </div>
-                    )
-                  })()}
-                </div>
-                {Array.isArray(suspiciousLogins) && suspiciousLogins.length > sectionPageSize && (
-                  <div className="mt-2 flex items-center justify-between text-xs text-cview-dark/60">
-                    <span>
-                      Trang {Math.min(suspiciousPage, Math.ceil(suspiciousLogins.length / sectionPageSize))} / {Math.ceil(suspiciousLogins.length / sectionPageSize)}
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={suspiciousPage <= 1}
-                        onClick={() => setSuspiciousPage((p) => Math.max(1, p - 1))}
-                        className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
-                      >
-                        Trước
-                      </button>
-                      <button
-                        type="button"
-                        disabled={suspiciousPage >= Math.ceil(suspiciousLogins.length / sectionPageSize)}
-                        onClick={() => setSuspiciousPage((p) => Math.min(Math.ceil(suspiciousLogins.length / sectionPageSize), p + 1))}
-                        className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
-                      >
-                        Sau
-                      </button>
+                    ))
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-cview-dark/15 p-4 text-center text-xs text-cview-dark/50">
+                      Không phát hiện đăng nhập bất thường trong 24 giờ qua.
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
+                <SectionPagination
+                  page={suspiciousPagination.safePage}
+                  totalPages={suspiciousPagination.totalPages}
+                  onPageChange={setSuspiciousPage}
+                />
               </div>
 
             </section>
@@ -865,60 +848,29 @@ export default function AdminDashboardPage() {
                 </p>
 
                 <div className="space-y-2 mb-4">
-                  {(() => {
-                    const validIncidents = Array.isArray(incidentItems)
-                      ? incidentItems.filter((item) => item && typeof item === 'object')
-                      : []
-                    const totalIncPages = Math.max(1, Math.ceil(validIncidents.length / sectionPageSize))
-                    const safeIncPage = Math.min(incidentPage, totalIncPages)
-                    const pagedInc = validIncidents.slice(
-                      (safeIncPage - 1) * sectionPageSize,
-                      safeIncPage * sectionPageSize
-                    )
-                    return pagedInc.length > 0 ? (
-                      pagedInc.map((item, index) => (
-                        <div key={item.error_id ?? `${item.time ?? index}-${item.error_code ?? ''}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
-                          <div className="flex gap-3 items-center">
-                            <span className="text-[11px] text-cview-dark/45">{item.time ?? '—'}</span>
-                            <div>
-                              <div className="font-bold text-cview-dark">{item.service_name ?? '—'}</div>
-                              <div className="font-mono text-[10px] text-cview-accent">{item.error_code ?? '—'}</div>
-                            </div>
+                  {incidentPagination.pagedItems.length > 0 ? (
+                    incidentPagination.pagedItems.map((item, index) => (
+                      <div key={item.error_id ?? `${item.time ?? index}-${item.error_code ?? ''}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                        <div className="flex gap-3 items-center">
+                          <span className="text-[11px] text-cview-dark/45">{item.time ?? '—'}</span>
+                          <div>
+                            <div className="font-bold text-cview-dark">{item.service_name ?? '—'}</div>
+                            <div className="font-mono text-[10px] text-cview-accent">{item.error_code ?? '—'}</div>
                           </div>
                         </div>
-                      ))
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-cview-dark/15 p-4 text-center text-xs text-cview-dark/50">
-                        Không có sự cố nào trong 24 giờ qua.
                       </div>
-                    )
-                  })()}
-                </div>
-                {Array.isArray(incidentItems) && incidentItems.length > sectionPageSize && (
-                  <div className="mt-2 flex items-center justify-between text-xs text-cview-dark/60">
-                    <span>
-                      Trang {Math.min(incidentPage, Math.ceil(incidentItems.length / sectionPageSize))} / {Math.ceil(incidentItems.length / sectionPageSize)}
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={incidentPage <= 1}
-                        onClick={() => setIncidentPage((p) => Math.max(1, p - 1))}
-                        className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
-                      >
-                        Trước
-                      </button>
-                      <button
-                        type="button"
-                        disabled={incidentPage >= Math.ceil(incidentItems.length / sectionPageSize)}
-                        onClick={() => setIncidentPage((p) => Math.min(Math.ceil(incidentItems.length / sectionPageSize), p + 1))}
-                        className="rounded-lg border border-cview-dark/15 px-2.5 py-1 font-semibold hover:bg-cview-background disabled:opacity-45"
-                      >
-                        Sau
-                      </button>
+                    ))
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-cview-dark/15 p-4 text-center text-xs text-cview-dark/50">
+                      Không có sự cố nào trong 24 giờ qua.
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
+                <SectionPagination
+                  page={incidentPagination.safePage}
+                  totalPages={incidentPagination.totalPages}
+                  onPageChange={setIncidentPage}
+                />
               </div>
             </section>
           </div>
@@ -927,7 +879,7 @@ export default function AdminDashboardPage() {
 
       {rejectTarget && (
         <RejectJobModal
-          key={rejectTarget.job_id || rejectTarget.job_post_id}
+          key={rejectTarget.id ?? rejectTarget.job_id ?? rejectTarget.job_post_id}
           job={rejectTarget}
           onClose={() => {
             setRejectTarget(null)

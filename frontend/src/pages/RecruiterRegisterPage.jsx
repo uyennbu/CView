@@ -1,10 +1,11 @@
-
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../services/api'
 
 const PASSWORD_RULE_MESSAGE =
   'Mật khẩu phải có ít nhất 8 ký tự, gồm chữ in hoa, chữ in thường, số và ký tự đặc biệt.'
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const TAX_CODE_REGEX = /^[0-9]{10}(-[0-9]{3})?$/
 
 function isStrongPassword(val) {
   return (
@@ -43,7 +44,7 @@ export default function RecruiterRegisterPage() {
 
   const handleSendCode = async () => {
     const cleanEmail = email.trim().toLowerCase()
-    if (!cleanEmail || !cleanEmail.includes('@')) {
+    if (!EMAIL_REGEX.test(cleanEmail)) {
       setError('Vui lòng nhập email công vụ hợp lệ trước khi gửi mã xác thực.')
       return
     }
@@ -71,21 +72,62 @@ export default function RecruiterRegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (loading) return
     setError('')
+
+    const cleanFullName = fullName.trim()
+    const cleanEmail = email.trim().toLowerCase()
+    const cleanCode = verificationCode.trim()
+    const cleanPhone = phoneNumber.trim()
+    const cleanJobTitle = jobTitle.trim()
+    const cleanCompanyName = companyName.trim()
+    const cleanTaxCode = taxCode.trim()
+    const cleanIndustry = industry.trim()
+    const cleanCity = city.trim()
+
+    if (!cleanFullName) {
+      setError('Vui lòng nhập họ và tên.')
+      return
+    }
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      setError('Vui lòng nhập email công vụ hợp lệ.')
+      return
+    }
     if (!isStrongPassword(password)) {
       setError(PASSWORD_RULE_MESSAGE)
       return
     }
-
-    const cleanCode = verificationCode.trim()
     if (!/^\d{6}$/.test(cleanCode)) {
       setError('Vui lòng nhập đủ 6 chữ số mã xác thực email.')
+      return
+    }
+    if (!cleanPhone) {
+      setError('Vui lòng nhập số điện thoại.')
+      return
+    }
+    if (!cleanJobTitle) {
+      setError('Vui lòng nhập chức vụ / vị trí.')
+      return
+    }
+    if (!cleanCompanyName) {
+      setError('Vui lòng nhập tên công ty / doanh nghiệp.')
+      return
+    }
+    if (cleanTaxCode && !TAX_CODE_REGEX.test(cleanTaxCode)) {
+      setError('Mã số thuế gồm 10 chữ số hoặc 10 chữ số kèm -3 chữ số (VD: 0312345678-001).')
+      return
+    }
+    if (cleanIndustry.length < 2) {
+      setError('Vui lòng nhập lĩnh vực hoạt động (tối thiểu 2 ký tự).')
+      return
+    }
+    if (cleanCity.length < 2) {
+      setError('Vui lòng nhập tỉnh / thành phố (tối thiểu 2 ký tự).')
       return
     }
 
     setLoading(true)
 
-    const cleanEmail = email.trim().toLowerCase()
     const rawPrefix = cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')
     const autoUsername =
       rawPrefix.length >= 6
@@ -96,18 +138,18 @@ export default function RecruiterRegisterPage() {
       await apiRequest('/auth/recruiter/register', {
         method: 'POST',
         body: JSON.stringify({
-          full_name: fullName.trim(),
+          full_name: cleanFullName,
           email: cleanEmail,
           password: password,
           username: autoUsername,
           work_email: cleanEmail,
-          phone_number: phoneNumber.trim() || null,
-          job_title: jobTitle.trim(),
-          company_name: companyName.trim(),
-          tax_code: taxCode.trim() || null,
-          industry: industry.trim() || 'Công nghệ Thông tin',
+          phone_number: cleanPhone,
+          job_title: cleanJobTitle,
+          company_name: cleanCompanyName,
+          tax_code: cleanTaxCode || null,
+          industry: cleanIndustry,
           street_address: 'Chưa cập nhật',
-          city: city.trim() || 'TP. Hồ Chí Minh',
+          city: cleanCity,
           verification_code: cleanCode,
         }),
       })
@@ -118,7 +160,7 @@ export default function RecruiterRegisterPage() {
     } catch (err) {
       if (!err?.isSessionExpired && !err?.isServerError) {
         setError(
-          err.message ||
+          err?.message ||
             'Đăng ký Nhà tuyển dụng không thành công. Vui lòng kiểm tra lại thông tin.'
         )
       }
@@ -189,7 +231,13 @@ export default function RecruiterRegisterPage() {
                 required
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  const nextEmail = e.target.value
+                  setEmail(nextEmail)
+                  if (codeSentMsg && nextEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
+                    setCodeSentMsg('')
+                  }
+                }}
                 placeholder="hr@congty.com"
                 className={inputClass}
               />
@@ -209,13 +257,14 @@ export default function RecruiterRegisterPage() {
                 required
                 minLength={8}
                 autoComplete="new-password"
+                aria-describedby="password-hint"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 className={inputClass}
               />
 
-              <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+              <p id="password-hint" className="mt-1.5 text-xs leading-relaxed text-gray-500">
                 Gồm chữ in hoa (A–Z), in thường (a–z), số (0–9) và ký tự đặc biệt (VD: @, #, $, !).
               </p>
             </div>
@@ -234,7 +283,7 @@ export default function RecruiterRegisterPage() {
                 id="verificationCode"
                 type="text"
                 inputMode="numeric"
-                maxLength={6}
+                autoComplete="one-time-code"
                 required
                 value={verificationCode}
                 onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -255,7 +304,7 @@ export default function RecruiterRegisterPage() {
               </button>
             </div>
             {codeSentMsg && (
-              <p className="mt-1.5 text-xs font-medium text-[#1E5631]">{codeSentMsg}</p>
+              <p role="status" className="mt-1.5 text-xs font-medium text-[#1E5631]">{codeSentMsg}</p>
             )}
           </div>
 
@@ -314,7 +363,7 @@ export default function RecruiterRegisterPage() {
             />
           </div>
 
-          {/* Mã số thuế, ngành nghề, thành phố */}
+          {/* Mã số thuế, lĩnh vực, thành phố */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="min-w-0">
               <label htmlFor="taxCode" className={labelClass}>
@@ -323,17 +372,22 @@ export default function RecruiterRegisterPage() {
               <input
                 id="taxCode"
                 type="text"
-                pattern="^[0-9]{10}(-[0-9]{3})?$"
+                pattern="[0-9]{10}(-[0-9]{3})?"
+                title="Mã số thuế gồm 10 chữ số hoặc 10 chữ số kèm -3 chữ số (VD: 0312345678 hoặc 0312345678-001)."
+                aria-describedby="taxCode-hint"
                 value={taxCode}
-                onChange={(e) => setTaxCode(e.target.value)}
-                placeholder="VD: 0312345678 (bổ sung sau khi xác thực)"
+                onChange={(e) => setTaxCode(e.target.value.replace(/\s+/g, ''))}
+                placeholder="VD: 0312345678"
                 className={inputClass}
               />
+              <p id="taxCode-hint" className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                Không bắt buộc, có thể bổ sung sau khi xác thực.
+              </p>
             </div>
 
             <div className="min-w-0">
               <label htmlFor="industry" className={labelClass}>
-                Ngành nghề *
+                Lĩnh vực *
               </label>
               <input
                 id="industry"

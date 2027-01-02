@@ -47,7 +47,6 @@ function getJobSalary(job) {
 export default function AdminModerationPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
-  // const isAdmin = true
 
   const [jobsList, setJobsList] = useState([])
   const [totalPending, setTotalPending] = useState(0)
@@ -56,7 +55,7 @@ export default function AdminModerationPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [submittingJobId, setSubmittingJobId] = useState(null)
   const [lastUpdated, setLastUpdated] = useState(null)
-  
+
   // States bộ lọc
   const [searchTerm, setSearchTerm] = useState('')
   const [slaFilter, setSlaFilter] = useState('ALL')
@@ -97,11 +96,14 @@ export default function AdminModerationPage() {
     })
   const availableDomains = [...new Set(jobsList.flatMap(getJobDomains))].sort((a, b) => a.localeCompare(b, 'vi'))
   const totalModerationPages = Math.max(1, Math.ceil(filteredJobs.length / pageSize))
-  const safeModerationPage = Math.min(currentPage, totalModerationPages)
+  const safeModerationPage = Math.max(1, Math.min(currentPage, totalModerationPages))
   const paginatedJobs = filteredJobs.slice(
     (safeModerationPage - 1) * pageSize,
     safeModerationPage * pageSize
   )
+  const validRejectReasons = Array.isArray(moderationStats?.rejectReasons)
+    ? moderationStats.rejectReasons.filter((item) => item && typeof item === 'object')
+    : []
 
   // Tải danh sách và thống kê từ API
   const fetchPendingJobs = useCallback(async () => {
@@ -114,6 +116,8 @@ export default function AdminModerationPage() {
       apiRequest('/jobs/moderation/pending?page=1&limit=100'),
       getAdminModerationStats({ days: daysParam }),
     ])
+
+    const errors = []
 
     if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value?.items)) {
       let items = queueRes.value.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
@@ -130,6 +134,15 @@ export default function AdminModerationPage() {
             ? r.value.items.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
             : []
         )
+        const nonGlobalFailedPages = moreResults.filter(
+          (r) =>
+            r.status === 'rejected' &&
+            !r.reason?.isSessionExpired &&
+            !r.reason?.isServerError
+        )
+        if (nonGlobalFailedPages.length > 0) {
+          errors.push(`Không thể tải đầy đủ ${nonGlobalFailedPages.length} trang tin chờ duyệt tiếp theo.`)
+        }
         items = [...items, ...moreItems]
       }
       setJobsList(items)
@@ -139,15 +152,30 @@ export default function AdminModerationPage() {
       setJobsList([])
       setTotalPending(0)
       setLastUpdated(null)
-      setErrorMessage(
-        queueRes.status === 'rejected'
-          ? queueRes.reason?.message || 'Không thể tải danh sách tin chờ duyệt từ máy chủ.'
-          : 'Dữ liệu tin chờ duyệt không hợp lệ.'
-      )
+      if (queueRes.status === 'rejected') {
+        if (!queueRes.reason?.isSessionExpired && !queueRes.reason?.isServerError) {
+          errors.push(queueRes.reason?.message || 'Không thể tải danh sách tin chờ duyệt từ máy chủ.')
+        }
+      } else {
+        errors.push('Dữ liệu tin chờ duyệt không hợp lệ.')
+      }
     }
 
     if (statsRes.status === 'fulfilled' && statsRes.value) {
       setModerationStats(statsRes.value)
+    } else {
+      setModerationStats(null)
+      if (
+        statsRes.status === 'rejected' &&
+        !statsRes.reason?.isSessionExpired &&
+        !statsRes.reason?.isServerError
+      ) {
+        errors.push(statsRes.reason?.message || 'Không thể tải thống kê kiểm duyệt.')
+      }
+    }
+
+    if (errors.length > 0) {
+      setErrorMessage(errors.join(' '))
     }
 
     setLoadingList(false)
@@ -170,7 +198,7 @@ export default function AdminModerationPage() {
     const queueRows = [
       ['Mã tin', 'Vị trí', 'Công ty', 'Lĩnh vực', 'Mức lương', 'Ngày gửi', 'Trạng thái chờ'],
       ...filteredJobs.map((job) => [
-        job.id || job.job_id,
+        job.id ?? job.job_id,
         job.position || job.title,
         job.company || job.company_name,
         getJobDomains(job).join(', '),
@@ -198,7 +226,7 @@ export default function AdminModerationPage() {
 
   // Xử lý Duyệt tin
   const handleApprove = async (jobId) => {
-    if (loadingList || submittingJobId) return false
+    if (loadingList || submittingJobId !== null || jobId == null) return false
     setSubmittingJobId(jobId)
     setErrorMessage('')
     try {
@@ -210,7 +238,9 @@ export default function AdminModerationPage() {
       await fetchPendingJobs()
       return true
     } catch (err) {
-      setErrorMessage(err.message || 'Không thể duyệt bài đăng. Vui lòng thử lại.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setErrorMessage(err?.message || 'Không thể duyệt bài đăng. Vui lòng thử lại.')
+      }
       return false
     } finally {
       setSubmittingJobId(null)
@@ -219,8 +249,8 @@ export default function AdminModerationPage() {
 
   // Xử lý Từ chối tin
   const handleRejectSubmit = async (jobId, rejectionReason) => {
-    if (!rejectTarget || !jobId) return
-    if (loadingList || submittingJobId) return
+    if (!rejectTarget || jobId == null) return
+    if (loadingList || submittingJobId !== null) return
     const targetId = jobId
     const finalReason = typeof rejectionReason === 'string' ? rejectionReason.trim() : ''
     if (!finalReason) {
@@ -242,7 +272,9 @@ export default function AdminModerationPage() {
       setRejectTarget(null)
       await fetchPendingJobs()
     } catch (err) {
-      setErrorMessage(err.message || 'Không thể từ chối bài đăng. Vui lòng thử lại.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setErrorMessage(err?.message || 'Không thể từ chối bài đăng. Vui lòng thử lại.')
+      }
     } finally {
       setSubmittingJobId(null)
     }
@@ -305,7 +337,7 @@ export default function AdminModerationPage() {
             <Link to="/admin/moderation" aria-current="page" className="shrink-0 rounded-xl bg-cview-primary px-4 py-2.5 text-sm font-bold !text-white lg:flex lg:w-full lg:items-center lg:py-3">
               Kiểm duyệt tin
             </Link>
-            
+
             <Link
               to="/admin/candidates"
               className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
@@ -343,7 +375,7 @@ export default function AdminModerationPage() {
       {/* NỘI DUNG CHÍNH */}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1440px]">
-          
+
           {/* Header */}
           <AdminPageHeader
             section="Kiểm duyệt tin"
@@ -363,6 +395,7 @@ export default function AdminModerationPage() {
                 onChange={(event) => {
                   setDateRange(event.target.value)
                   setDateRangeAnchor(Date.now())
+                  setCurrentPage(1)
                 }}
                 className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2.5 text-xs font-bold text-cview-dark"
               >
@@ -479,9 +512,9 @@ export default function AdminModerationPage() {
             {/* Thẻ Top lý do từ chối */}
             <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
               <h3 className="mb-1 text-base font-extrabold text-cview-dark">Top lý do từ chối</h3>
-              {Array.isArray(moderationStats?.rejectReasons) && moderationStats.rejectReasons.length > 0 ? (
+              {validRejectReasons.length > 0 ? (
                 <div className="mt-4 space-y-3">
-                  {moderationStats.rejectReasons.map((item, index) => (
+                  {validRejectReasons.map((item, index) => (
                     <div key={item.label ?? index}>
                       <div className="mb-1 flex justify-between text-xs">
                         <span className="font-semibold text-cview-dark/80">{item.label ?? '—'}</span>
@@ -514,7 +547,10 @@ export default function AdminModerationPage() {
                 aria-label="Tìm theo vị trí hoặc công ty"
                 placeholder="Tìm vị trí / công ty..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="min-w-[200px] flex-1 rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
               <span className="rounded-xl bg-cview-mint/50 px-3 py-2 text-xs font-bold text-cview-primary">
@@ -523,7 +559,10 @@ export default function AdminModerationPage() {
               <select
                 aria-label="Lọc theo thời gian chờ"
                 value={slaFilter}
-                onChange={(e) => setSlaFilter(e.target.value)}
+                onChange={(e) => {
+                  setSlaFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
               >
                 <option value="ALL">Thời gian chờ: Tất cả</option>
@@ -532,7 +571,10 @@ export default function AdminModerationPage() {
               <select
                 aria-label="Lọc theo lĩnh vực"
                 value={domainFilter}
-                onChange={(event) => setDomainFilter(event.target.value)}
+                onChange={(event) => {
+                  setDomainFilter(event.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
               >
                 <option value="ALL">Lĩnh vực: Tất cả</option>
@@ -543,7 +585,10 @@ export default function AdminModerationPage() {
               <select
                 aria-label="Sắp xếp tin chờ duyệt"
                 value={sortOrder}
-                onChange={(event) => setSortOrder(event.target.value)}
+                onChange={(event) => {
+                  setSortOrder(event.target.value)
+                  setCurrentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
               >
                 <option value="OLDEST">Chờ lâu nhất</option>
@@ -554,7 +599,7 @@ export default function AdminModerationPage() {
             {/* Bảng danh sách bài đăng */}
             <p className="mb-3 text-xs text-cview-dark/50">
               Hiển thị {filteredJobs.length} tin phù hợp trong {dateFilteredJobs.length} tin thuộc khoảng thời gian đã chọn.
-              {totalPending > jobsList.length && ` Đang tải tối đa ${jobsList.length} tin mới nhất trên tổng ${totalPending}.`}
+              {totalPending > jobsList.length && ` Đã tải ${jobsList.length} / ${totalPending} tin.`}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[750px] text-left text-xs">
@@ -573,15 +618,16 @@ export default function AdminModerationPage() {
                       <td colSpan={5} className="py-8 text-center text-cview-dark/50">Đang tải danh sách...</td>
                     </tr>
                   ) : paginatedJobs.length > 0 ? (
-                    paginatedJobs.map((job) => {
-                      const jobId = job.id || job.job_id
+                    paginatedJobs.map((job, index) => {
+                      const jobId = job.id ?? job.job_id
+                      const rowKey = jobId ?? `pending-${index}`
                       const overdue = isJobOverdue(job, dateRangeAnchor)
                       const salary = getJobSalary(job)
                       return (
-                        <tr key={jobId} className="transition-colors hover:bg-cview-mint/20">
+                        <tr key={rowKey} className="transition-colors hover:bg-cview-mint/20">
                           <td className="py-3.5 px-3">
                             <div className="font-bold text-cview-dark">{job.position || job.title}</div>
-                            <div className="text-[10px] text-cview-dark/45">{jobId}</div>
+                            <div className="text-[10px] text-cview-dark/45">{jobId ?? '—'}</div>
                           </td>
                           <td className="py-3.5 px-3">
                             <div className="font-semibold">{job.company || job.company_name || 'Doanh nghiệp'}</div>
@@ -613,7 +659,7 @@ export default function AdminModerationPage() {
                               {/* Nút Duyệt */}
                               <button
                                 type="button"
-                                disabled={loadingList || submittingJobId !== null}
+                                disabled={loadingList || submittingJobId !== null || jobId == null}
                                 onClick={() => handleApprove(jobId)}
                                 className="rounded-lg bg-cview-mint px-3 py-1.5 text-[11px] font-bold text-cview-primary hover:bg-cview-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
                               >
@@ -622,7 +668,7 @@ export default function AdminModerationPage() {
                               {/* Nút Từ chối */}
                               <button
                                 type="button"
-                                disabled={loadingList || submittingJobId !== null}
+                                disabled={loadingList || submittingJobId !== null || jobId == null}
                                 onClick={() => {
                                   setRejectTarget(job)
                                   setErrorMessage('')
@@ -654,7 +700,7 @@ export default function AdminModerationPage() {
                   <button
                     type="button"
                     disabled={safeModerationPage <= 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    onClick={() => setCurrentPage(Math.max(1, safeModerationPage - 1))}
                     className="rounded-lg border border-cview-dark/15 px-3 py-1 font-semibold hover:bg-cview-background disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Trước
@@ -662,7 +708,7 @@ export default function AdminModerationPage() {
                   <button
                     type="button"
                     disabled={safeModerationPage >= totalModerationPages}
-                    onClick={() => setCurrentPage((p) => Math.min(totalModerationPages, p + 1))}
+                    onClick={() => setCurrentPage(Math.min(totalModerationPages, safeModerationPage + 1))}
                     className="rounded-lg border border-cview-dark/15 px-3 py-1 font-semibold hover:bg-cview-background disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     Sau
@@ -695,7 +741,7 @@ export default function AdminModerationPage() {
       )}
       {rejectTarget && (
         <RejectJobModal
-          key={rejectTarget.id || rejectTarget.job_id}
+          key={rejectTarget.id ?? rejectTarget.job_id}
           job={rejectTarget}
           onClose={() => {
             setRejectTarget(null)

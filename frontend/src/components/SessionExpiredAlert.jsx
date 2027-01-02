@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+/**
+ * Modal thông báo toàn cục cho 2 sự kiện:
+ * - cview:session-expired (hết phiên đăng nhập, luôn được ưu tiên)
+ * - cview:server-error (lỗi hệ thống tạm thời)
+ */
 export default function SessionExpiredAlert() {
   const [alertState, setAlertState] = useState(null)
   const navigate = useNavigate()
@@ -15,12 +20,15 @@ export default function SessionExpiredAlert() {
       })
     }
     const handleServerError = (event) => {
-      setAlertState({
-        type: 'server',
-        title: 'Thông báo lỗi hệ thống',
-        message:
-          event?.detail?.message ||
-          'Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau.',
+      setAlertState((prev) => {
+        if (prev?.type === 'session') return prev
+        return {
+          type: 'server',
+          title: 'Thông báo lỗi hệ thống',
+          message:
+            event?.detail?.message ||
+            'Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau.',
+        }
       })
     }
     window.addEventListener('cview:session-expired', handleExpired)
@@ -30,6 +38,21 @@ export default function SessionExpiredAlert() {
       window.removeEventListener('cview:server-error', handleServerError)
     }
   }, [])
+
+  const isOpen = Boolean(alertState)
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setAlertState(null)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen])
 
   if (!alertState) return null
 
@@ -46,6 +69,7 @@ export default function SessionExpiredAlert() {
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="global-alert-title"
+      aria-describedby="global-alert-message"
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
       onClick={() => setAlertState(null)}
     >
@@ -56,6 +80,7 @@ export default function SessionExpiredAlert() {
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
+              aria-hidden="true"
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold ${
                 isSession ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'
               }`}
@@ -80,7 +105,10 @@ export default function SessionExpiredAlert() {
           </button>
         </div>
 
-        <p className="mt-3 text-sm leading-relaxed text-gray-600">
+        <p
+          id="global-alert-message"
+          className="mt-3 text-sm leading-relaxed text-gray-600"
+        >
           {alertState.message}
         </p>
 
