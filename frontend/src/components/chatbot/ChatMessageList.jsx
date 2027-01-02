@@ -50,7 +50,7 @@ function BotAvatar() {
   )
 }
 
-function JobSuggestionCard({ job }) {
+function JobSuggestionCard({ job, onViewJobDetail }) {
   return (
     <div className="rounded-2xl border border-[#1E5631]/15 bg-[#FFFFF8] p-3 transition hover:border-[#1E5631]/30">
       <div className="flex items-start justify-between gap-2">
@@ -73,13 +73,23 @@ function JobSuggestionCard({ job }) {
       </div>
 
       <div className="mt-2.5 flex justify-end">
-        <Link
-          to={job.url || '/jobs'}
-          style={{ color: '#FFFFFF' }}
-          className="inline-flex items-center rounded-full bg-[#1E5631] px-3 py-1 text-[11px] font-semibold !text-white transition hover:bg-[#174426]"
-        >
-          Xem chi tiết
-        </Link>
+        {job?.id ? (
+          <button
+            type="button"
+            onClick={() => onViewJobDetail?.(job.id)}
+            className="inline-flex items-center rounded-full bg-[#1E5631] px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-[#174426] cursor-pointer"
+          >
+            Xem chi tiết
+          </button>
+        ) : (
+          <Link
+            to={job.url || '/jobs'}
+            style={{ color: '#FFFFFF' }}
+            className="inline-flex items-center rounded-full bg-[#1E5631] px-3 py-1 text-[11px] font-semibold !text-white transition hover:bg-[#174426]"
+          >
+            Xem chi tiết
+          </Link>
+        )}
       </div>
     </div>
   )
@@ -91,6 +101,7 @@ export default function ChatMessageList({
   quickReplies = [],
   onQuickReply,
   onRetry,
+  onViewJobDetail,
 }) {
   const bottomRef = useRef(null)
   const copyTimerRef = useRef(null)
@@ -184,7 +195,11 @@ export default function ChatMessageList({
                 {Array.isArray(msg.jobs) && msg.jobs.length > 0 && (
                   <div className="mt-2 w-full min-w-[230px] space-y-2">
                     {msg.jobs.map((job) => (
-                      <JobSuggestionCard key={job.id} job={job} />
+                      <JobSuggestionCard
+                        key={job.id}
+                        job={job}
+                        onViewJobDetail={onViewJobDetail}
+                      />
                     ))}
                   </div>
                 )}

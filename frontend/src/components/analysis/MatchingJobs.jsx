@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAppliedJobs } from '../../hooks/useAppliedJobs'
 import { useSavedJobs } from '../../hooks/useSavedJobs'
 import ApplyJobModal from '../jobs/ApplyJobModal'
+import JobDetailModal from '../jobs/JobDetailModal'
 import JobMatchCard from './JobMatchCard'
 
 const WORKPLACE_FILTERS = [
@@ -27,6 +28,7 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
   const { isSaved, isSaving, toggleSave, saveError } = useSavedJobs()
   const { isCandidate, isApplied, markApplied } = useAppliedJobs()
   const [applyTargetJob, setApplyTargetJob] = useState(null)
+  const [detailJobId, setDetailJobId] = useState(null)
 
   const handleOpenApply = (job, targetJobId) => {
     if (!isCandidate) {
@@ -149,6 +151,7 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
                 onToggleSave={() => toggleSave(targetJobId)}
                 isApplied={isApplied(targetJobId)}
                 onApply={() => handleOpenApply(job, targetJobId)}
+                onViewDetail={(id) => setDetailJobId(id)}
                 job={{
                   ...job,
                   rank: index + 1,
@@ -171,6 +174,10 @@ export default function MatchingJobs({ analysisId, matchedResults = [] }) {
           onSuccess={(jobId) => markApplied(jobId)}
         />
       )}
+      <JobDetailModal
+        jobId={detailJobId}
+        onClose={() => setDetailJobId(null)}
+      />
     </section>
   )
 }

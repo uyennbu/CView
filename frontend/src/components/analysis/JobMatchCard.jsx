@@ -1,6 +1,5 @@
 
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { explainMatchedJob } from '../../services/resumeService'
 
 function parseJobAnalysis(raw) {
@@ -127,6 +126,7 @@ export default function JobMatchCard({
   onToggleSave,
   isApplied = false,
   onApply,
+  onViewDetail,
 }) {
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
   const [loadingExplain, setLoadingExplain] = useState(false)
@@ -303,13 +303,13 @@ export default function JobMatchCard({
           )}
 
           {job?.jobId || job?.id ? (
-            <Link
-              to={`/jobs?jobId=${encodeURIComponent(job.jobId || job.id)}`}
-              style={{ color: '#FFFFFF' }}
-              className="inline-flex min-h-9 items-center justify-center rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold !text-white transition hover:bg-[#174426]"
+            <button
+              type="button"
+              onClick={() => onViewDetail?.(job.jobId || job.id)}
+              className="inline-flex min-h-9 items-center justify-center rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174426] cursor-pointer"
             >
               Xem chi tiết công việc →
-            </Link>
+            </button>
           ) : (
             <button
               type="button"
