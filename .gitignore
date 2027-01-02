@@ -42,4 +42,5 @@ note.md
 database/02_seed_data.sql
 backend/.env
 database/database/02_seed_data_large.sql
+databse/big_data/
 *.md
