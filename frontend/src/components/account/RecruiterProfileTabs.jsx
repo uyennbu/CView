@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import DeleteAccountSection from './DeleteAccountSection'
 import { updateMyRecruiterProfile } from '../../services/recruiterService'
 import { getRecruiterVerificationStatusLabel } from '../../utils/statusLabels'
 
@@ -163,16 +164,13 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
   const [formData, setFormData] = useState(() => buildFormState(profile, user))
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState({ type: '', text: '' })
-  const settingsStorageKey = `cview_recruiter_notif_prefs_${user?.account_id || profile?.recruiter_id || 'default'}`
-  const [settings, setSettings] = useState(() => {
-    const defaults = { email: true, job: true, candidate: false, marketing: false }
-    try {
-      const saved = localStorage.getItem(settingsStorageKey)
-      return saved ? { ...defaults, ...JSON.parse(saved) } : defaults
-    } catch {
-      return defaults
-    }
+  const [notifPrefs, setNotifPrefs] = useState({
+    notify_job_approval: profile?.notify_job_approval ?? true,
+    notify_company_verification: profile?.notify_company_verification ?? true,
+    notify_new_applications: profile?.notify_new_applications ?? true,
   })
+  const [notifSaving, setNotifSaving] = useState(false)
+  const [notifMsg, setNotifMsg] = useState({ type: '', text: '' })
 
   const updateField = (field) => (event) => {
     setFormData((prev) => ({ ...prev, [field]: event.target.value }))
@@ -272,8 +270,8 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
               <input type="text" value={formData.company_name} onChange={updateField('company_name')} className={inputClass} required />
             </label>
             <label className="block text-xs font-semibold text-gray-500">
-              Mã số thuế
-              <input type="text" value={formData.tax_code} onChange={updateField('tax_code')} className={inputClass} required />
+              Mã số thuế (bắt buộc khi xác thực)
+              <input type="text" value={formData.tax_code} onChange={updateField('tax_code')} placeholder="VD: 0312345678" className={inputClass} />
             </label>
             <label className="block text-xs font-semibold text-gray-500">
               Ngành nghề
@@ -331,14 +329,25 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
       <div className="rounded-2xl border border-[#1E5631]/10 bg-white p-5 shadow-sm sm:p-6">
         <SectionTitle
           title="Cài đặt thông báo"
-          description="Chọn loại thông báo bạn muốn nhận trên tài khoản."
+          description="Chọn loại thông báo bạn muốn nhận trên tài khoản Nhà tuyển dụng."
         />
 
         {[
-          { id: 'email', label: 'Thông báo qua email', desc: 'Nhận cập nhật quan trọng về tài khoản qua email.' },
-          { id: 'job', label: 'Trạng thái tin tuyển dụng', desc: 'Thông báo khi tin được duyệt, từ chối hoặc sắp hết hạn.' },
-          { id: 'candidate', label: 'Ứng viên mới', desc: 'Nhận thông báo khi có ứng viên phù hợp.' },
-          { id: 'marketing', label: 'Tin tức và ưu đãi từ CView', desc: 'Nhận thông tin sản phẩm và chương trình mới.' },
+          {
+            id: 'notify_job_approval',
+            label: 'Trạng thái kiểm duyệt tin tuyển dụng',
+            desc: 'Thông báo trên web khi Admin phê duyệt hoặc từ chối bài đăng tuyển dụng.',
+          },
+          {
+            id: 'notify_company_verification',
+            label: 'Trạng thái xác thực doanh nghiệp',
+            desc: 'Thông báo trên web khi Admin duyệt hoặc từ chối xác thực mã số thuế doanh nghiệp.',
+          },
+          {
+            id: 'notify_new_applications',
+            label: 'Ứng viên mới ứng tuyển',
+            desc: 'Thông báo trên web ngay khi có ứng viên nộp hồ sơ vào bài đăng của bạn.',
+          },
         ].map((item) => (
           <label
             key={item.id}
@@ -350,24 +359,49 @@ export function RecruiterSettingsTab({ profile, user, onProfileUpdated }) {
             </span>
             <input
               type="checkbox"
-              checked={settings[item.id]}
-              onChange={(event) => {
+              disabled={notifSaving}
+              checked={Boolean(notifPrefs[item.id])}
+              onChange={async (event) => {
                 const checked = event.target.checked
-                setSettings((prev) => {
-                  const next = { ...prev, [item.id]: checked }
-                  try {
-                    localStorage.setItem(settingsStorageKey, JSON.stringify(next))
-                  } catch {
-                    // Ignore storage quota errors
-                  }
-                  return next
-                })
+                const prevPrefs = notifPrefs
+                const nextPrefs = { ...notifPrefs, [item.id]: checked }
+                setNotifPrefs(nextPrefs)
+                setNotifSaving(true)
+                setNotifMsg({ type: '', text: '' })
+                try {
+                  const updated = await updateMyRecruiterProfile({ [item.id]: checked })
+                  onProfileUpdated?.(updated)
+                  setNotifMsg({ type: 'success', text: 'Đã lưu cài đặt thông báo.' })
+                } catch (err) {
+                  setNotifPrefs(prevPrefs)
+                  setNotifMsg({
+                    type: 'error',
+                    text: err?.message || 'Không thể cập nhật cài đặt thông báo.',
+                  })
+                } finally {
+                  setNotifSaving(false)
+                }
               }}
               className="h-4 w-4 accent-[#1E5631]"
             />
           </label>
         ))}
+
+        {notifMsg.text && (
+          <p
+            role="status"
+            className={`mt-2 rounded-xl px-4 py-2 text-xs font-medium ${
+              notifMsg.type === 'success'
+                ? 'bg-[#D9F0E6] text-[#1E5631]'
+                : 'bg-red-50 text-red-600'
+            }`}
+          >
+            {notifMsg.text}
+          </p>
+        )}
       </div>
+
+      <DeleteAccountSection />
     </div>
   )
 }

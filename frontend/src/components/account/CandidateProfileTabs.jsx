@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import DeleteAccountSection from './DeleteAccountSection'
 import { updateMyCandidateProfile } from '../../services/candidateService'
+import { openMyResumeFile } from '../../services/resumeService'
 import { getAnalysisAverageScore } from '../../utils/analysisHelpers'
 import CandidateAnalysisDashboard from './CandidateAnalysisDashboard'
 
@@ -164,6 +166,15 @@ function AnalysisDetailModal({ analysis, domainMap, onClose }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {analysis.resume_id && (
+              <button
+                type="button"
+                onClick={() => openMyResumeFile(analysis.resume_id).catch((err) => window.alert(err?.message || 'Không thể mở file CV.'))}
+                className="rounded-full border border-[#1E5631]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+              >
+                Xem CV
+              </button>
+            )}
             <span className="rounded-2xl border border-[#1E5631]/20 bg-[#E6FADD] px-3.5 py-1.5 text-sm font-extrabold text-[#1E5631]">
               Điểm TB: {avgScore !== null ? `${avgScore.toFixed(1)}` : '—'}
             </span>
@@ -288,15 +299,26 @@ function AnalysisDetailModal({ analysis, domainMap, onClose }) {
 export function CandidateOverviewTab({
   navigate,
   analyses = [],
+  resumes = [],
   savedJobs = [],
   analysesTotal = 0,
+  resumesTotal = 0,
   savedJobsTotal = 0,
   domainMap = {},
   loadingData,
 }) {
   const [selectedAnalysisId, setSelectedAnalysisId] = useState(null)
+  const [resumePage, setResumePage] = useState(1)
+  const resumePageSize = 5
   const selectedAnalysis =
     analyses.find((item) => item.analysis_id === selectedAnalysisId) || null
+
+  const totalResumesPages = Math.max(1, Math.ceil(resumes.length / resumePageSize))
+  const safeResumePage = Math.min(resumePage, totalResumesPages)
+  const paginatedResumes = resumes.slice(
+    (safeResumePage - 1) * resumePageSize,
+    safeResumePage * resumePageSize
+  )
 
   const totalMatched = analyses.reduce((sum, item) => sum + (item.matched_jobs_count || 0), 0)
   const statistics = [
@@ -330,6 +352,101 @@ export function CandidateOverviewTab({
         analyses={analyses}
         onSelectAnalysis={(analysisId) => setSelectedAnalysisId(analysisId)}
       />
+
+      <section className="rounded-[20px] bg-white p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-[#332B29]">
+              CV đã tải lên ({resumesTotal || resumes.length})
+            </h3>
+            <p className="mt-1 text-xs text-[#93877F]">
+              Xem lại các tệp CV PDF đã tải lên hoặc gửi sang trang Phân tích CV để phân tích lại.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/cv-analysis')}
+            className="rounded-full bg-[#E6FADD] px-4 py-2 text-xs font-semibold text-[#1E5631] transition hover:bg-[#D5F5C7]"
+          >
+            + Tải CV mới
+          </button>
+        </div>
+
+        {resumes.length === 0 ? (
+          <EmptyState
+            icon="file"
+            title="Chưa có CV nào được tải lên"
+            description="Tải lên CV PDF của bạn để bắt đầu phân tích độ phù hợp với việc làm."
+            action="Tải lên CV"
+            onAction={() => navigate('/cv-analysis')}
+          />
+        ) : (
+          <>
+            <div className="space-y-2.5">
+              {paginatedResumes.map((cv) => (
+                <div
+                  key={cv.resume_id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EEE8E2] bg-[#FFFCF7] p-3.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#1A241E]">
+                      {cv.file_name || cv.title || 'CV đã tải lên.pdf'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#786D66]">
+                      Tải lên: {cv.created_at ? new Date(cv.created_at).toLocaleString('vi-VN') : '—'}
+                      {cv.file_size_kb ? ` · ${cv.file_size_kb} KB` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openMyResumeFile(cv.resume_id).catch((err) => window.alert(err?.message || 'Không thể mở file CV.'))}
+                      className="rounded-full border border-[#1E5631]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+                    >
+                      Xem CV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/cv-analysis?resumeId=${encodeURIComponent(cv.resume_id)}&autoAnalyze=1`)
+                      }
+                      className="rounded-full bg-[#1E5631] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#174426]"
+                    >
+                      Phân tích lại
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {resumes.length > resumePageSize && (
+              <div className="mt-3 flex items-center justify-between border-t border-[#EEE8E2] pt-3 text-xs text-[#786D66]">
+                <span>
+                  Trang {safeResumePage} / {totalResumesPages}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={safeResumePage <= 1}
+                    onClick={() => setResumePage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45"
+                  >
+                    Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeResumePage >= totalResumesPages}
+                    onClick={() => setResumePage((p) => Math.min(totalResumesPages, p + 1))}
+                    className="rounded-lg border border-[#EEE8E2] px-3 py-1 font-semibold hover:bg-[#F2FAEF] disabled:opacity-45"
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       <section className="rounded-[20px] bg-white p-5 sm:p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -392,7 +509,16 @@ export function CandidateOverviewTab({
                     </p>
                   </div>
 
-                  <div className="flex justify-end border-t border-[#EEE8E2] pt-2.5">
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-[#EEE8E2] pt-2.5">
+                    {item.resume_id && (
+                      <button
+                        type="button"
+                        onClick={() => openMyResumeFile(item.resume_id).catch((err) => window.alert(err?.message || 'Không thể mở file CV.'))}
+                        className="rounded-full border border-[#1E5631]/25 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#F2FAEF]"
+                      >
+                        Xem CV
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSelectedAnalysisId(item.analysis_id)}
@@ -484,6 +610,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
       blog: prof?.social_links?.blog || '',
     },
     email_job_alerts_enabled: prof?.email_job_alerts_enabled ?? true,
+    web_job_alerts_enabled: prof?.web_job_alerts_enabled ?? true,
     street_address: prof?.address?.street_address || '',
     city: prof?.address?.city || '',
   })
@@ -551,6 +678,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
         skills: formData.skills,
         social_links: formData.social_links,
         email_job_alerts_enabled: Boolean(formData.email_job_alerts_enabled),
+        web_job_alerts_enabled: Boolean(formData.web_job_alerts_enabled),
         ...(hasStreet && hasCity
           ? {
               address: {
@@ -739,7 +867,33 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
           />
         </div>
 
-        <div className="mt-6 border-t border-[#EEE8E2] pt-5">
+        <div className="mt-6 space-y-3 border-t border-[#EEE8E2] pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5ECE6] bg-[#F8FCF9] px-4 py-3.5">
+            <div>
+              <p className="text-sm font-semibold text-[#18271E]">
+                Nhận thông báo việc làm mới phù hợp trên Web
+              </p>
+              <p className="mt-0.5 text-xs text-[#6B7B70]">
+                Hiển thị thông báo trên CView khi có tin tuyển dụng mới phù hợp với kỹ năng, chủ đề CV đã phân tích và lịch sử tìm kiếm.
+              </p>
+            </div>
+            <label className="relative inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.web_job_alerts_enabled)}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    web_job_alerts_enabled: e.target.checked,
+                  }))
+                }
+                className="peer sr-only"
+                aria-label="Bật hoặc tắt nhận thông báo việc làm mới phù hợp trên web"
+              />
+              <span className="h-6 w-11 rounded-full bg-gray-300 transition peer-checked:bg-[#1E5631] after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-xs after:transition-all peer-checked:after:translate-x-5" />
+            </label>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5ECE6] bg-[#F8FCF9] px-4 py-3.5">
             <div>
               <p className="text-sm font-semibold text-[#18271E]">
@@ -799,6 +953,8 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
           </button>
         </div>
       </SectionCard>
+
+      <DeleteAccountSection />
     </div>
   )
 }
