@@ -7,10 +7,12 @@ import {
   getRecruiterJobApplications,
   getRecruiterJobStatistics,
   openRecruiterApplicationResume,
+  setApplicationPotential,
 } from '../services/recruiterService'
 import logoCView from '../assets/logo-cview.png'
 import NotificationBell from '../components/NotificationBell'
 import RecruiterReachChart from '../components/RecruiterReachChart'
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal'
 
 function JobTrendChart({ title, total, series, color = '#1C4D2D', ariaLabel }) {
   const safeSeries = Array.isArray(series) ? series : []
@@ -140,6 +142,8 @@ export default function RecruiterDashboardPage() {
   // Modal chi tiết
   const [selectedJob, setSelectedJob] = useState(null)
   const [deletingJobId, setDeletingJobId] = useState(null)
+  const [jobToDelete, setJobToDelete] = useState(null)
+  const [deleteJobError, setDeleteJobError] = useState('')
   const [jobStats, setJobStats] = useState(null)
   const [jobStatsPeriod, setJobStatsPeriod] = useState('14d')
   const [loadingJobStats, setLoadingJobStats] = useState(false)
@@ -147,6 +151,9 @@ export default function RecruiterDashboardPage() {
   const [jobApplications, setJobApplications] = useState([])
   const [loadingApplications, setLoadingApplications] = useState(false)
   const [selectedApplicant, setSelectedApplicant] = useState(null)
+  const [applicationFilter, setApplicationFilter] = useState('ALL')
+  const [togglingApplicationId, setTogglingApplicationId] = useState(null)
+  const [applicationError, setApplicationError] = useState('')
 
   const fetchJobStatsForModal = useCallback(async (jobId, period) => {
     setLoadingJobStats(true)
@@ -642,21 +649,9 @@ export default function RecruiterDashboardPage() {
                               <button
                                 type="button"
                                 disabled={deletingJobId === item.id}
-                                onClick={async () => {
-                                  if (!window.confirm(`Bạn có chắc muốn xóa tin "${item.title}"?`)) return
-                                  setDeletingJobId(item.id)
-                                  try {
-                                    await deleteRecruiterJob(item.id)
-                                    setJobs((prev) => prev.filter((j) => j.id !== item.id))
-                                    setTotalDbCount((prev) => Math.max(0, prev - 1))
-                                    if (selectedJob?.id === item.id) {
-                                      setSelectedJob(null)
-                                    }
-                                  } catch (err) {
-                                    window.alert(err?.message || 'Không thể xóa tin tuyển dụng.')
-                                  } finally {
-                                    setDeletingJobId(null)
-                                  }
+                                onClick={() => {
+                                  setDeleteJobError('')
+                                  setJobToDelete(item)
                                 }}
                                 className="inline-flex items-center rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 shadow-2xs hover:bg-red-50 transition cursor-pointer disabled:opacity-50"
                               >
@@ -859,6 +854,22 @@ export default function RecruiterDashboardPage() {
                         ))}
                       </div>
                     </div>
+
+                    {applicationError && (
+                      <div
+                        role="alert"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+                      >
+                        <span>{applicationError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setApplicationError('')}
+                          className="shrink-0 font-bold text-red-700 hover:underline cursor-pointer"
+                        >
+                          Đóng
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {jobStatsError && (
@@ -956,60 +967,168 @@ export default function RecruiterDashboardPage() {
 
                   {/* Danh sách ứng viên đã ứng tuyển */}
                   <div className="pt-3 border-t border-gray-100 space-y-2.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-[#1C4D2D]">
                         Danh sách ứng tuyển ({jobApplications.length})
                       </span>
-                      {loadingApplications && (
-                        <span className="text-[11px] text-gray-400">Đang tải...</span>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setApplicationFilter('ALL')}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                            applicationFilter === 'ALL'
+                              ? 'bg-[#1C4D2D] text-white'
+                              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                          }`}
+                        >
+                          Tất cả ({jobApplications.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setApplicationFilter('POTENTIAL')}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                            applicationFilter === 'POTENTIAL'
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                          }`}
+                        >
+                          ★ Tiềm năng ({jobApplications.filter((a) => a.status === 'SHORTLISTED').length})
+                        </button>
+                        {loadingApplications && (
+                          <span className="text-[11px] text-gray-400">Đang tải...</span>
+                        )}
+                      </div>
                     </div>
 
-                    {jobApplications.length > 0 ? (
-                      <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                        {jobApplications.map((app) => (
-                          <div
-                            key={app.application_id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2.5 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-bold text-[#1A241E]">{app.full_name}</div>
-                              <div className="text-[11px] text-gray-500">
-                                {app.email}
-                                {app.applied_at
-                                  ? ` · Nộp lúc ${new Date(app.applied_at).toLocaleString('vi-VN')}`
-                                  : ''}
-                              </div>
-                              <div className="text-[11px] text-[#1C4D2D] font-medium">
-                                CV: {app.resume_title || 'CV ứng viên'}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedApplicant(app)}
-                                className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer"
-                              >
-                                Xem hồ sơ
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openRecruiterApplicationResume(app.application_id).catch(() => {})
-                                }
-                                className="rounded-lg bg-[#1C4D2D] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#174426] cursor-pointer"
-                              >
-                                Xem CV (PDF)
-                              </button>
-                            </div>
+                    {applicationError && (
+                      <div
+                        role="alert"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+                      >
+                        <span>{applicationError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setApplicationError('')}
+                          className="shrink-0 font-bold text-red-700 hover:underline cursor-pointer"
+                        >
+                          Đóng
+                        </button>
+                      </div>
+                    )}
+
+                    {(() => {
+                      const visibleApps =
+                        applicationFilter === 'POTENTIAL'
+                          ? jobApplications.filter((a) => a.status === 'SHORTLISTED')
+                          : jobApplications
+                      if (visibleApps.length === 0) {
+                        return !loadingApplications ? (
+                          <div className="rounded-xl border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-400">
+                            {applicationFilter === 'POTENTIAL'
+                              ? 'Chưa có CV nào được đánh dấu tiềm năng.'
+                              : 'Chưa có ứng viên nào ứng tuyển bài đăng này.'}
                           </div>
-                        ))}
-                      </div>
-                    ) : !loadingApplications ? (
-                      <div className="rounded-xl border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-400">
-                        Chưa có ứng viên nào ứng tuyển bài đăng này.
-                      </div>
-                    ) : null}
+                        ) : null
+                      }
+                      return (
+                        <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                          {visibleApps.map((app) => {
+                            const isPotential = app.status === 'SHORTLISTED'
+                            return (
+                              <div
+                                key={app.application_id}
+                                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                                  isPotential
+                                    ? 'border-amber-300 bg-amber-50/50'
+                                    : 'border-gray-100 bg-gray-50/70'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#1A241E]">
+                                    <span>{app.full_name}</span>
+                                    {isPotential && (
+                                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                        ★ Tiềm năng
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-gray-500">
+                                    {app.email}
+                                    {app.applied_at
+                                      ? ` · Nộp lúc ${new Date(app.applied_at).toLocaleString('vi-VN')}`
+                                      : ''}
+                                  </div>
+                                  <div className="text-[11px] text-[#1C4D2D] font-medium">
+                                    CV: {app.resume_title || 'CV ứng viên'}
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={togglingApplicationId === app.application_id}
+                                    onClick={async () => {
+                                      setTogglingApplicationId(app.application_id)
+                                      try {
+                                        const res = await setApplicationPotential(app.application_id, !isPotential)
+                                        const nextStatus = res?.status || (!isPotential ? 'SHORTLISTED' : 'SUBMITTED')
+                                        setJobApplications((prev) =>
+                                          prev.map((item) =>
+                                            item.application_id === app.application_id
+                                              ? { ...item, status: nextStatus }
+                                              : item
+                                          )
+                                        )
+                                        setSelectedApplicant((prev) =>
+                                          prev?.application_id === app.application_id
+                                            ? { ...prev, status: nextStatus }
+                                            : prev
+                                        )
+                                      } catch {
+                                        // Ignore toggle error
+                                      } finally {
+                                        setTogglingApplicationId(null)
+                                      }
+                                    }}
+                                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
+                                      isPotential
+                                        ? 'border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200'
+                                        : 'border-amber-200 bg-white text-amber-700 hover:bg-amber-50'
+                                    }`}
+                                  >
+                                    {togglingApplicationId === app.application_id
+                                      ? 'Đang lưu...'
+                                      : isPotential
+                                        ? '★ Đã đánh dấu'
+                                        : '☆ Tiềm năng'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedApplicant(app)}
+                                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-100 cursor-pointer"
+                                  >
+                                    Xem hồ sơ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setApplicationError('')
+                                      openRecruiterApplicationResume(app.application_id).catch((err) => {
+                                        setApplicationError(
+                                          err?.message || 'File CV không tồn tại trên hệ thống lưu trữ.'
+                                        )
+                                      })
+                                    }}
+                                    className="rounded-lg bg-[#1C4D2D] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#174426] cursor-pointer"
+                                  >
+                                    Xem CV (PDF)
+                                  </button>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )
+                    })()}
                   </div>
                 </div>
               )}
@@ -1099,6 +1218,41 @@ export default function RecruiterDashboardPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(jobToDelete)}
+        title="Xác nhận xóa tin tuyển dụng"
+        description={
+          jobToDelete
+            ? `Bạn có chắc muốn xóa tin "${jobToDelete.title}"? Nếu tin đang còn hạn và đã có ứng viên nộp hồ sơ, hệ thống sẽ gửi thông báo ngừng tuyển tới ứng viên.`
+            : ''
+        }
+        error={deleteJobError}
+        loading={Boolean(deletingJobId)}
+        onConfirm={async () => {
+          if (!jobToDelete || deletingJobId) return
+          setDeletingJobId(jobToDelete.id)
+          setDeleteJobError('')
+          try {
+            await deleteRecruiterJob(jobToDelete.id)
+            setJobs((prev) => prev.filter((j) => j.id !== jobToDelete.id))
+            setTotalDbCount((prev) => Math.max(0, prev - 1))
+            if (selectedJob?.id === jobToDelete.id) {
+              setSelectedJob(null)
+            }
+            setJobToDelete(null)
+          } catch (err) {
+            setDeleteJobError(err?.message || 'Không thể xóa tin tuyển dụng.')
+          } finally {
+            setDeletingJobId(null)
+          }
+        }}
+        onClose={() => {
+          if (deletingJobId) return
+          setJobToDelete(null)
+          setDeleteJobError('')
+        }}
+      />
 
       {/* FOOTER */}
       <footer className="mt-16 border-t border-gray-200/60 bg-transparent py-6 text-xs text-gray-500">

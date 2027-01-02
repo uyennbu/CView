@@ -33,15 +33,55 @@ export async function getRecruiterJobApplications(jobId) {
   return apiRequest(`/recruiter/jobs/${jobId}/applications`);
 }
 
-export async function openRecruiterApplicationResume(applicationId) {
-  const res = await fetch(`${API_BASE_URL}/recruiter/applications/${applicationId}/resume`, {
-    credentials: 'include',
+export async function setApplicationPotential(applicationId, isPotential) {
+  return apiRequest(`/recruiter/applications/${applicationId}/potential`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_potential: Boolean(isPotential) }),
   });
-  if (!res.ok) {
-    throw new Error('Không thể tải file CV của ứng viên.');
+}
+
+export async function openRecruiterApplicationResume(applicationId) {
+  const previewWindow = window.open('', '_blank');
+  if (previewWindow) {
+    previewWindow.opener = null;
   }
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  window.open(url, '_blank', 'noopener,noreferrer');
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  try {
+    const res = await fetch(`${API_BASE_URL}/recruiter/applications/${applicationId}/resume`, {
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      let detail = 'Không thể tải file CV của ứng viên.';
+      if (res.status === 404) {
+        detail = 'File CV không tồn tại trên hệ thống lưu trữ.';
+      }
+      try {
+        const errData = await res.json();
+        if (typeof errData?.detail === 'string' && errData.detail.trim()) {
+          detail = errData.detail;
+        }
+      } catch {
+        // Ignore JSON parse error
+      }
+      throw new Error(detail);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    if (previewWindow && !previewWindow.closed) {
+      previewWindow.location.href = url;
+    } else {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (previewWindow && !previewWindow.closed) {
+      previewWindow.close();
+    }
+    throw err;
+  }
 }
