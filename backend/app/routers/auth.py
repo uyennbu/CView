@@ -12,6 +12,7 @@ from app.middlewares.logger_utils import extract_client_info
 from app.schemas.auth import (
     CandidateRegisterRequest,
     CurrentAccountResponse,
+    DeleteAccountRequest,
     ForgotPasswordRequest,
     LoginRequest,
     RecruiterRegisterRequest,
@@ -22,6 +23,7 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import (
     authenticate_and_login,
+    delete_own_account,
     get_current_account_info,
     logout_session,
     refresh_session_token,
@@ -192,6 +194,28 @@ def get_me(
     """Lấy thông tin tài khoản hiện tại để Navbar hiển thị hình Account hoặc chuyển luồng role."""
     account_id = token_payload.get("sub")
     return get_current_account_info(db, str(account_id))
+
+
+@router.post("/me/delete", status_code=status.HTTP_200_OK)
+def delete_my_account(
+    payload: DeleteAccountRequest,
+    request: Request,
+    response: Response,
+    token_payload: dict = Depends(get_current_token_payload),
+    db: Session = Depends(get_db),
+):
+    """Xác nhận mật khẩu và xóa tài khoản hiện tại (Ứng viên / Nhà tuyển dụng)."""
+    account_id = token_payload.get("sub")
+    ip_address, user_agent = _extract_client_info(request)
+    result = delete_own_account(
+        db,
+        str(account_id),
+        payload.password,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    _clear_auth_cookies(response)
+    return result
 
 
 @router.post("/refresh", response_model=TokenResponse)

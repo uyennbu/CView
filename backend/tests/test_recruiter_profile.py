@@ -271,5 +271,5 @@ def test_recruiter_profile_forbidden_for_candidate(client, candidate_auth_header
     """Kiểm thử tài khoản Ứng viên không có quyền RECRUITER -> HTTP 403 Forbidden."""
     res = client.get("/api/v1/recruiter/profile", headers=candidate_auth_headers)
     assert res.status_code == 403
-    assert "RECRUITER" in res.json()["detail"]
+    assert "Nhà tuyển dụng" in res.json()["detail"]
 
