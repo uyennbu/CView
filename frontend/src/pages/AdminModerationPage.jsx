@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import JobQuickViewModal from '../components/admin/JobQuickViewModal'
 import RejectJobModal from '../components/admin/RejectJobModal'
 import AdminPageHeader from '../components/admin/AdminPageHeader'
+import { exportWorkbookToExcel } from '../utils/excelExport'
 import { getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 function getJobDomains(job) {
@@ -74,6 +75,8 @@ export default function AdminModerationPage() {
   const [viewingJob, setViewingJob] = useState(null)
   const [rejectTarget, setRejectTarget] = useState(null)
   const [toastMessage, setToastMessage] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const pageSize = 10
 
   const dateRangeCutoff = dateRange === 'ALL' || dateRangeAnchor === 0
     ? null
@@ -99,6 +102,12 @@ export default function AdminModerationPage() {
         : firstCreatedAt - secondCreatedAt
     })
   const availableDomains = [...new Set(jobsList.flatMap(getJobDomains))].sort((a, b) => a.localeCompare(b, 'vi'))
+  const totalModerationPages = Math.max(1, Math.ceil(filteredJobs.length / pageSize))
+  const safeModerationPage = Math.min(currentPage, totalModerationPages)
+  const paginatedJobs = filteredJobs.slice(
+    (safeModerationPage - 1) * pageSize,
+    safeModerationPage * pageSize
+  )
 
   // Tải danh sách và thống kê từ API
   const fetchPendingJobs = useCallback(async () => {
@@ -164,26 +173,33 @@ export default function AdminModerationPage() {
   }, [toastMessage])
 
   const handleExport = () => {
-    const headers = ['Mã tin', 'Vị trí', 'Công ty', 'Lĩnh vực', 'Mức lương', 'Ngày gửi', 'Trạng thái chờ']
-    const rows = filteredJobs.map((job) => [
-      job.id || job.job_id,
-      job.position || job.title,
-      job.company || job.company_name,
-      getJobDomains(job).join(', '),
-      getJobSalary(job),
-      job.created_at ? new Date(job.created_at).toLocaleString('vi-VN') : job.timeSent,
-      isJobOverdue(job, dateRangeAnchor) ? 'Chờ quá 24h' : 'Chờ duyệt',
-    ])
-    const csv = [headers, ...rows].map((row) => row.map(toCsvCell).join(',')).join('\r\n')
-    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
-    const downloadUrl = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = downloadUrl
-    link.download = 'cview-moderation-queue.csv'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(downloadUrl), 0)
+    const queueRows = [
+      ['Mã tin', 'Vị trí', 'Công ty', 'Lĩnh vực', 'Mức lương', 'Ngày gửi', 'Trạng thái chờ'],
+      ...filteredJobs.map((job) => [
+        job.id || job.job_id,
+        job.position || job.title,
+        job.company || job.company_name,
+        getJobDomains(job).join(', '),
+        getJobSalary(job),
+        job.created_at ? new Date(job.created_at).toLocaleString('vi-VN') : job.timeSent,
+        isJobOverdue(job, dateRangeAnchor) ? 'Chờ quá 24h' : 'Chờ duyệt',
+      ]),
+    ]
+    const summaryRows = [
+      ['Chỉ số kiểm duyệt', 'Giá trị'],
+      ['Tổng tin chờ duyệt hiện tại', totalPending],
+      ['Số tin theo khoảng thời gian đã chọn', dateFilteredJobs.length],
+      ['Số tin khớp bộ lọc hiện tại', filteredJobs.length],
+      ['Số tin chờ quá 24h', overdueCount],
+    ]
+    exportWorkbookToExcel(
+      [
+        { name: 'Tin chờ duyệt', rows: queueRows },
+        { name: 'Tổng quan kiểm duyệt', rows: summaryRows },
+      ],
+      'cview-moderation-queue.xlsx'
+    )
+    setToastMessage('Đã xuất danh sách kiểm duyệt ra file Excel (.xlsx).')
   }
 
   // Xử lý Duyệt tin
@@ -562,8 +578,8 @@ export default function AdminModerationPage() {
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-cview-dark/50">Đang tải danh sách...</td>
                     </tr>
-                  ) : filteredJobs.length > 0 ? (
-                    filteredJobs.map((job) => {
+                  ) : paginatedJobs.length > 0 ? (
+                    paginatedJobs.map((job) => {
                       const jobId = job.id || job.job_id
                       const overdue = isJobOverdue(job, dateRangeAnchor)
                       const salary = getJobSalary(job)
@@ -634,6 +650,32 @@ export default function AdminModerationPage() {
                 </tbody>
               </table>
             </div>
+
+            {filteredJobs.length > pageSize && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-cview-dark/10 pt-3 text-xs text-cview-dark/65">
+                <span>
+                  Trang {safeModerationPage} / {totalModerationPages} · Tổng {filteredJobs.length} tin
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safeModerationPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-cview-dark/15 px-3 py-1 font-semibold hover:bg-cview-background disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeModerationPage >= totalModerationPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalModerationPages, p + 1))}
+                    className="rounded-lg border border-cview-dark/15 px-3 py-1 font-semibold hover:bg-cview-background disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            )}
 
           </section>
 

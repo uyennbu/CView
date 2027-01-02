@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import IncidentDetailModal from '../components/admin/IncidentDetailModal'
 import AdminPageHeader from '../components/admin/AdminPageHeader'
+import { exportWorkbookToExcel } from '../utils/excelExport'
 import { getIncidentSeverityLabel, getRoleLabel, getSecurityEventLabel, getServiceLabel } from '../utils/statusLabels'
 
 const emptySecurityData = {
@@ -174,7 +175,9 @@ export default function AdminSecurityPage() {
     } catch (err) {
       setSecurityData(emptySecurityData)
       setLastUpdated(null)
-      setErrorMessage(err?.message || 'Không thể kết nối máy chủ giám sát.')
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setErrorMessage(err?.message || 'Không thể kết nối máy chủ giám sát.')
+      }
     } finally {
       setLoadingData(false)
     }
@@ -194,29 +197,84 @@ export default function AdminSecurityPage() {
   }, [toastMessage])
 
   const handleExport = () => {
-    const rows = [
-      ['Loại dữ liệu', 'Trường', 'Giá trị'],
-      ...(Array.isArray(securityData.suspiciousIps) ? securityData.suspiciousIps : []).map((item) => [
-        'IP bất thường',
-        item.ip,
-        `${item.failedCount} lần thất bại; lần cuối ${item.lastAttempt}; ${item.blocked ? 'đã chặn' : 'chưa chặn'}`,
-      ]),
-      ...filteredIncidents.map((item) => [
-        'Sự cố',
-        `${item.id} · ${item.errorCode}`,
-        `${item.severity} · ${item.service} · ${item.time} ${item.date} · ${item.message}`,
+    const overviewRows = [
+      ['Chỉ số', 'Giá trị'],
+      ['Phiên hoạt động', securityData.topCards.activeSessions],
+      ['Tỷ lệ đăng nhập thành công (%)', securityData.topCards.loginSuccessRate],
+      ['Độ trễ API trung bình (ms)', securityData.topCards.avgLatencyMs],
+      ['Số lỗi nghiêm trọng', securityData.topCards.criticalErrors],
+    ]
+
+    const latencyRows = [
+      ['Phương thức', 'Đường dẫn API', 'Độ trễ trung bình (ms)'],
+      ...(Array.isArray(securityData.endpointLatencies) ? securityData.endpointLatencies : []).map((item) => [
+        item.method,
+        item.path,
+        item.ms,
       ]),
     ]
-    const csv = `\uFEFF${rows.map((row) => row.map(toCsvCell).join(',')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'cview-security-report.csv'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-    setToastMessage('Đã xuất báo cáo CSV với dữ liệu và bộ lọc hiện tại.')
+
+    const serviceErrorRows = [
+      ['Phân hệ / dịch vụ', 'Cảnh báo', 'Lỗi', 'Nghiêm trọng'],
+      ...(Array.isArray(securityData.serviceErrors) ? securityData.serviceErrors : []).map((row) => [
+        getServiceLabel(row.service),
+        row.warning,
+        row.error,
+        row.critical,
+      ]),
+    ]
+
+    const incidentRows = [
+      ['Mã sự cố', 'Ngày', 'Giờ', 'Mức độ', 'Phân hệ', 'Mã lỗi', 'Nội dung'],
+      ...filteredIncidents.map((item) => [
+        item.id,
+        item.date,
+        item.time,
+        item.severity,
+        getServiceLabel(item.service),
+        item.errorCode,
+        item.message,
+      ]),
+    ]
+
+    const activityRows = [
+      ['Ngày', 'Giờ', 'Tài khoản', 'Hành động', 'Đối tượng', 'Mã đối tượng', 'Phương thức', 'Đường dẫn API', 'Trạng thái HTTP', 'Độ trễ (ms)'],
+      ...filteredActivities.map((item) => [
+        item.date,
+        item.time,
+        item.username,
+        item.actionType,
+        item.targetEntity,
+        item.targetId,
+        item.method,
+        item.path,
+        item.statusCode ?? '',
+        item.durationMs ?? '',
+      ]),
+    ]
+
+    const suspiciousIpRows = [
+      ['Địa chỉ IP', 'Số lần thất bại', 'Lần thử cuối', 'Trạng thái'],
+      ...(Array.isArray(securityData.suspiciousIps) ? securityData.suspiciousIps : []).map((item) => [
+        item.ip,
+        item.failedCount,
+        item.lastAttempt,
+        item.blocked ? 'Đã chặn' : 'Chưa chặn',
+      ]),
+    ]
+
+    exportWorkbookToExcel(
+      [
+        { name: 'Tổng quan', rows: overviewRows },
+        { name: 'Độ trễ API', rows: latencyRows },
+        { name: 'Lỗi theo phân hệ', rows: serviceErrorRows },
+        { name: 'Sự cố hệ thống', rows: incidentRows },
+        { name: 'Nhật ký hoạt động', rows: activityRows },
+        { name: 'IP bất thường', rows: suspiciousIpRows },
+      ],
+      'cview-security-report.xlsx'
+    )
+    setToastMessage('Đã xuất báo cáo Excel (.xlsx) với đầy đủ các sheet dữ liệu.')
   }
 
   // Tính tổng bảng lỗi theo phân hệ
