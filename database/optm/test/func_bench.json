@@ -1,0 +1,1560 @@
+{
+  "auth_service": {
+    "base": {
+      "_get_or_create_role": {
+        "pg_exec_ms": 0.026,
+        "wall_ms": 1.181,
+        "ok": 1,
+        "err": 1,
+        "hit_blk": 1,
+        "read_blk": 0
+      },
+      "_get_account_roles": {
+        "pg_exec_ms": 0.021,
+        "wall_ms": 0.492,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 4,
+        "read_blk": 0
+      },
+      "register_candidate_account": {
+        "pg_exec_ms": 0.222,
+        "wall_ms": 6.539,
+        "ok": 3,
+        "err": 3,
+        "hit_blk": 11,
+        "read_blk": 0
+      },
+      "register_recruiter_account": {
+        "pg_exec_ms": 0.452,
+        "wall_ms": 10.423,
+        "ok": 6,
+        "err": 4,
+        "hit_blk": 23,
+        "read_blk": 0
+      },
+      "authenticate_and_login": {
+        "pg_exec_ms": 0.878,
+        "wall_ms": 6.901,
+        "ok": 6,
+        "err": 1,
+        "hit_blk": 30,
+        "read_blk": 0
+      },
+      "refresh_session_token": {
+        "pg_exec_ms": 0.889,
+        "wall_ms": 5.567,
+        "ok": 8,
+        "err": 0,
+        "hit_blk": 40,
+        "read_blk": 0
+      },
+      "logout_session": {
+        "pg_exec_ms": 0.357,
+        "wall_ms": 2.073,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 14,
+        "read_blk": 0
+      },
+      "get_current_account_info": {
+        "pg_exec_ms": 0.074,
+        "wall_ms": 1.642,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 10,
+        "read_blk": 0
+      }
+    },
+    "v2": {
+      "default": {
+        "pg_exec_ms": 0.177,
+        "wall_ms": 2.837,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 15,
+        "read_blk": 0
+      }
+    },
+    "final": {
+      "_get_or_create_role": {
+        "pg_exec_ms": 0.101,
+        "wall_ms": 1.384,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 4,
+        "read_blk": 0
+      },
+      "_get_account_roles": {
+        "pg_exec_ms": 0.035,
+        "wall_ms": 0.816,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 4,
+        "read_blk": 0
+      },
+      "register_candidate_account": {
+        "pg_exec_ms": 0.088,
+        "wall_ms": 3.557,
+        "ok": 2,
+        "err": 3,
+        "hit_blk": 6,
+        "read_blk": 0
+      },
+      "register_recruiter_account": {
+        "pg_exec_ms": 0.321,
+        "wall_ms": 5.423,
+        "ok": 5,
+        "err": 4,
+        "hit_blk": 18,
+        "read_blk": 0
+      },
+      "authenticate_and_login": {
+        "pg_exec_ms": 0.554,
+        "wall_ms": 5.153,
+        "ok": 6,
+        "err": 1,
+        "hit_blk": 28,
+        "read_blk": 0
+      },
+      "refresh_session_token": {
+        "pg_exec_ms": 0.304,
+        "wall_ms": 2.852,
+        "ok": 4,
+        "err": 1,
+        "hit_blk": 14,
+        "read_blk": 0
+      },
+      "logout_session": {
+        "pg_exec_ms": 0.213,
+        "wall_ms": 2.283,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 7,
+        "read_blk": 0
+      },
+      "get_current_account_info": {
+        "pg_exec_ms": 0.102,
+        "wall_ms": 1.485,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 14,
+        "read_blk": 0
+      }
+    },
+    "comparison": {
+      "_get_account_roles": {
+        "base_pg_ms": 0.021,
+        "base_wall_ms": 0.492,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.035,
+        "final_wall_ms": 0.816,
+        "final_improvement_pct": -66.67,
+        "err_b_v_f": "0/-/0"
+      },
+      "_get_or_create_role": {
+        "base_pg_ms": 0.026,
+        "base_wall_ms": 1.181,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.101,
+        "final_wall_ms": 1.384,
+        "final_improvement_pct": null,
+        "err_b_v_f": "1/-/0"
+      },
+      "authenticate_and_login": {
+        "base_pg_ms": 0.878,
+        "base_wall_ms": 6.901,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.554,
+        "final_wall_ms": 5.153,
+        "final_improvement_pct": null,
+        "err_b_v_f": "1/-/1"
+      },
+      "default": {
+        "base_pg_ms": null,
+        "base_wall_ms": null,
+        "v2_pg_ms": 0.177,
+        "v2_wall_ms": 2.837,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "-/0/-"
+      },
+      "get_current_account_info": {
+        "base_pg_ms": 0.074,
+        "base_wall_ms": 1.642,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.102,
+        "final_wall_ms": 1.485,
+        "final_improvement_pct": -37.84,
+        "err_b_v_f": "0/-/0"
+      },
+      "logout_session": {
+        "base_pg_ms": 0.357,
+        "base_wall_ms": 2.073,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.213,
+        "final_wall_ms": 2.283,
+        "final_improvement_pct": 40.34,
+        "err_b_v_f": "0/-/0"
+      },
+      "refresh_session_token": {
+        "base_pg_ms": 0.889,
+        "base_wall_ms": 5.567,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.304,
+        "final_wall_ms": 2.852,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/1"
+      },
+      "register_candidate_account": {
+        "base_pg_ms": 0.222,
+        "base_wall_ms": 6.539,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.088,
+        "final_wall_ms": 3.557,
+        "final_improvement_pct": null,
+        "err_b_v_f": "3/-/3"
+      },
+      "register_recruiter_account": {
+        "base_pg_ms": 0.452,
+        "base_wall_ms": 10.423,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.321,
+        "final_wall_ms": 5.423,
+        "final_improvement_pct": null,
+        "err_b_v_f": "4/-/4"
+      }
+    }
+  },
+  "candidate_service": {
+    "base": {
+      "get_candidate_profile": {
+        "pg_exec_ms": 0.123,
+        "wall_ms": 3.685,
+        "ok": 4,
+        "err": 1,
+        "hit_blk": 12,
+        "read_blk": 0
+      },
+      "update_candidate_profile": {
+        "pg_exec_ms": 0.891,
+        "wall_ms": 8.491,
+        "ok": 11,
+        "err": 1,
+        "hit_blk": 52,
+        "read_blk": 0
+      },
+      "get_candidate_saved_jobs": {
+        "pg_exec_ms": 0.172,
+        "wall_ms": 3.437,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 19,
+        "read_blk": 0
+      }
+    },
+    "v2": {
+      "default": {
+        "pg_exec_ms": 0.096,
+        "wall_ms": 2.327,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 17,
+        "read_blk": 0
+      }
+    },
+    "final": {
+      "get_candidate_profile": {
+        "pg_exec_ms": 0.163,
+        "wall_ms": 1.476,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 9,
+        "read_blk": 0
+      },
+      "update_candidate_profile": {
+        "pg_exec_ms": 0.474,
+        "wall_ms": 2.614,
+        "ok": 5,
+        "err": 0,
+        "hit_blk": 29,
+        "read_blk": 0
+      },
+      "get_candidate_saved_jobs": {
+        "pg_exec_ms": 0.058,
+        "wall_ms": 1.27,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 16,
+        "read_blk": 0
+      }
+    },
+    "comparison": {
+      "default": {
+        "base_pg_ms": null,
+        "base_wall_ms": null,
+        "v2_pg_ms": 0.096,
+        "v2_wall_ms": 2.327,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "-/0/-"
+      },
+      "get_candidate_profile": {
+        "base_pg_ms": 0.123,
+        "base_wall_ms": 3.685,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.163,
+        "final_wall_ms": 1.476,
+        "final_improvement_pct": null,
+        "err_b_v_f": "1/-/0"
+      },
+      "get_candidate_saved_jobs": {
+        "base_pg_ms": 0.172,
+        "base_wall_ms": 3.437,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.058,
+        "final_wall_ms": 1.27,
+        "final_improvement_pct": 66.28,
+        "err_b_v_f": "0/-/0"
+      },
+      "update_candidate_profile": {
+        "base_pg_ms": 0.891,
+        "base_wall_ms": 8.491,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.474,
+        "final_wall_ms": 2.614,
+        "final_improvement_pct": null,
+        "err_b_v_f": "1/-/0"
+      }
+    }
+  },
+  "job_service": {
+    "base": {
+      "_format_job_post_response": {
+        "pg_exec_ms": 0.128,
+        "wall_ms": 2.595,
+        "ok": 5,
+        "err": 0,
+        "hit_blk": 16,
+        "read_blk": 0
+      },
+      "create_job_post": {
+        "pg_exec_ms": 0.24,
+        "wall_ms": 5.262,
+        "ok": 6,
+        "err": 7,
+        "hit_blk": 18,
+        "read_blk": 0
+      },
+      "get_recruiter_jobs": {
+        "pg_exec_ms": 0.105,
+        "wall_ms": 1.53,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 14,
+        "read_blk": 0
+      },
+      "get_job_detail": {
+        "pg_exec_ms": 0.042,
+        "wall_ms": 1.174,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 5,
+        "read_blk": 0
+      },
+      "save_job_for_candidate": {
+        "pg_exec_ms": 0.058,
+        "wall_ms": 1.122,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 8,
+        "read_blk": 0
+      },
+      "apply_job_for_candidate": {
+        "pg_exec_ms": 0.197,
+        "wall_ms": 2.631,
+        "ok": 5,
+        "err": 0,
+        "hit_blk": 14,
+        "read_blk": 0
+      },
+      "get_skills_catalog": {
+        "pg_exec_ms": 0.176,
+        "wall_ms": 0.818,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 1,
+        "read_blk": 0
+      },
+      "get_certificates_catalog": {
+        "pg_exec_ms": 0.056,
+        "wall_ms": 0.542,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 1,
+        "read_blk": 0
+      },
+      "get_domains_catalog": {
+        "pg_exec_ms": 0.047,
+        "wall_ms": 0.728,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 1,
+        "read_blk": 0
+      },
+      "moderate_job_post": {
+        "pg_exec_ms": 0.55,
+        "wall_ms": 2.856,
+        "ok": 4,
+        "err": 0,
+        "hit_blk": 18,
+        "read_blk": 0
+      },
+      "get_pending_jobs": {
+        "pg_exec_ms": 0.745,
+        "wall_ms": 2.17,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 511,
+        "read_blk": 0
+      },
+      "search_jobs": {
+        "pg_exec_ms": 4.429,
+        "wall_ms": 7.3,
+        "ok": 2,
+        "err": 3,
+        "hit_blk": 582,
+        "read_blk": 0
+      }
+    },
+    "v2": {
+      "default": {
+        "pg_exec_ms": 0.243,
+        "wall_ms": 2.345,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 153,
+        "read_blk": 0
+      }
+    },
+    "final": {
+      "create_job_post": {
+        "pg_exec_ms": 0.108,
+        "wall_ms": 2.503,
+        "ok": 2,
+        "err": 4,
+        "hit_blk": 7,
+        "read_blk": 0
+      },
+      "get_recruiter_jobs": {
+        "pg_exec_ms": 0.091,
+        "wall_ms": 1.227,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 9,
+        "read_blk": 0
+      },
+      "get_job_detail": {
+        "pg_exec_ms": 0.168,
+        "wall_ms": 2.271,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 15,
+        "read_blk": 0
+      },
+      "get_skills_catalog": {
+        "pg_exec_ms": 0.245,
+        "wall_ms": 1.531,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 3,
+        "read_blk": 0
+      },
+      "moderate_job_post": {
+        "pg_exec_ms": 0.036,
+        "wall_ms": 0.895,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 3,
+        "read_blk": 0
+      },
+      "get_pending_jobs": {
+        "pg_exec_ms": 2.442,
+        "wall_ms": 3.668,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 489,
+        "read_blk": 0
+      },
+      "search_jobs": {
+        "pg_exec_ms": 21.359,
+        "wall_ms": 24.08,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 857,
+        "read_blk": 0
+      }
+    },
+    "comparison": {
+      "_format_job_post_response": {
+        "base_pg_ms": 0.128,
+        "base_wall_ms": 2.595,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "apply_job_for_candidate": {
+        "base_pg_ms": 0.197,
+        "base_wall_ms": 2.631,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "create_job_post": {
+        "base_pg_ms": 0.24,
+        "base_wall_ms": 5.262,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.108,
+        "final_wall_ms": 2.503,
+        "final_improvement_pct": null,
+        "err_b_v_f": "7/-/4"
+      },
+      "default": {
+        "base_pg_ms": null,
+        "base_wall_ms": null,
+        "v2_pg_ms": 0.243,
+        "v2_wall_ms": 2.345,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "-/0/-"
+      },
+      "get_certificates_catalog": {
+        "base_pg_ms": 0.056,
+        "base_wall_ms": 0.542,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "get_domains_catalog": {
+        "base_pg_ms": 0.047,
+        "base_wall_ms": 0.728,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "get_job_detail": {
+        "base_pg_ms": 0.042,
+        "base_wall_ms": 1.174,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.168,
+        "final_wall_ms": 2.271,
+        "final_improvement_pct": -300.0,
+        "err_b_v_f": "0/-/0"
+      },
+      "get_pending_jobs": {
+        "base_pg_ms": 0.745,
+        "base_wall_ms": 2.17,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 2.442,
+        "final_wall_ms": 3.668,
+        "final_improvement_pct": -227.79,
+        "err_b_v_f": "0/-/0"
+      },
+      "get_recruiter_jobs": {
+        "base_pg_ms": 0.105,
+        "base_wall_ms": 1.53,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.091,
+        "final_wall_ms": 1.227,
+        "final_improvement_pct": 13.33,
+        "err_b_v_f": "0/-/0"
+      },
+      "get_skills_catalog": {
+        "base_pg_ms": 0.176,
+        "base_wall_ms": 0.818,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.245,
+        "final_wall_ms": 1.531,
+        "final_improvement_pct": -39.2,
+        "err_b_v_f": "0/-/0"
+      },
+      "moderate_job_post": {
+        "base_pg_ms": 0.55,
+        "base_wall_ms": 2.856,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.036,
+        "final_wall_ms": 0.895,
+        "final_improvement_pct": 93.45,
+        "err_b_v_f": "0/-/0"
+      },
+      "save_job_for_candidate": {
+        "base_pg_ms": 0.058,
+        "base_wall_ms": 1.122,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "search_jobs": {
+        "base_pg_ms": 4.429,
+        "base_wall_ms": 7.3,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 21.359,
+        "final_wall_ms": 24.08,
+        "final_improvement_pct": null,
+        "err_b_v_f": "3/-/0"
+      }
+    }
+  },
+  "notification_service": {
+    "base": {
+      "create_other_notification": {
+        "pg_exec_ms": 0.29,
+        "wall_ms": 0.953,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 8,
+        "read_blk": 0
+      },
+      "create_job_notification": {
+        "pg_exec_ms": 0.0,
+        "wall_ms": 0.903,
+        "ok": 0,
+        "err": 1,
+        "hit_blk": 0,
+        "read_blk": 0
+      },
+      "get_account_notifications": {
+        "pg_exec_ms": 0.028,
+        "wall_ms": 0.652,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 3,
+        "read_blk": 0
+      },
+      "get_candidate_job_notifications": {
+        "pg_exec_ms": 0.022,
+        "wall_ms": 0.521,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 3,
+        "read_blk": 0
+      },
+      "get_notifications_for_account": {
+        "pg_exec_ms": 0.157,
+        "wall_ms": 3.28,
+        "ok": 5,
+        "err": 0,
+        "hit_blk": 16,
+        "read_blk": 0
+      },
+      "get_unread_count": {
+        "pg_exec_ms": 0.086,
+        "wall_ms": 1.673,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 8,
+        "read_blk": 0
+      },
+      "mark_notification_as_read": {
+        "pg_exec_ms": 0.488,
+        "wall_ms": 3.963,
+        "ok": 7,
+        "err": 0,
+        "hit_blk": 32,
+        "read_blk": 0
+      },
+      "mark_all_notifications_as_read": {
+        "pg_exec_ms": 0.072,
+        "wall_ms": 1.37,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 8,
+        "read_blk": 0
+      },
+      "delete_notification": {
+        "pg_exec_ms": 0.08,
+        "wall_ms": 1.673,
+        "ok": 5,
+        "err": 0,
+        "hit_blk": 18,
+        "read_blk": 0
+      },
+      "auto_generate_job_notifications_for_post": {
+        "pg_exec_ms": 111.433,
+        "wall_ms": 116.549,
+        "ok": 5,
+        "err": 2,
+        "hit_blk": 436,
+        "read_blk": 0
+      }
+    },
+    "v2": {
+      "default": {
+        "pg_exec_ms": 0.065,
+        "wall_ms": 1.518,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 4,
+        "read_blk": 0
+      }
+    },
+    "final": {
+      "create_other_notification": {
+        "pg_exec_ms": 0.122,
+        "wall_ms": 0.678,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 8,
+        "read_blk": 0
+      },
+      "create_job_notification": {
+        "pg_exec_ms": 0.042,
+        "wall_ms": 0.553,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 4,
+        "read_blk": 0
+      },
+      "get_notifications_for_account": {
+        "pg_exec_ms": 0.038,
+        "wall_ms": 0.759,
+        "ok": 1,
+        "err": 1,
+        "hit_blk": 3,
+        "read_blk": 0
+      },
+      "get_unread_count": {
+        "pg_exec_ms": 0.059,
+        "wall_ms": 1.103,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 5,
+        "read_blk": 0
+      },
+      "mark_notification_as_read": {
+        "pg_exec_ms": 0.091,
+        "wall_ms": 2.036,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 8,
+        "read_blk": 0
+      },
+      "mark_all_notifications_as_read": {
+        "pg_exec_ms": 0.074,
+        "wall_ms": 1.744,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 5,
+        "read_blk": 0
+      },
+      "delete_notification": {
+        "pg_exec_ms": 0.079,
+        "wall_ms": 1.628,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 8,
+        "read_blk": 0
+      },
+      "auto_generate_job_notifications_for_post": {
+        "pg_exec_ms": 0.0,
+        "wall_ms": 0.618,
+        "ok": 0,
+        "err": 1,
+        "hit_blk": 0,
+        "read_blk": 0
+      }
+    },
+    "comparison": {
+      "auto_generate_job_notifications_for_post": {
+        "base_pg_ms": 111.433,
+        "base_wall_ms": 116.549,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.0,
+        "final_wall_ms": 0.618,
+        "final_improvement_pct": null,
+        "err_b_v_f": "2/-/1"
+      },
+      "create_job_notification": {
+        "base_pg_ms": 0.0,
+        "base_wall_ms": 0.903,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.042,
+        "final_wall_ms": 0.553,
+        "final_improvement_pct": null,
+        "err_b_v_f": "1/-/0"
+      },
+      "create_other_notification": {
+        "base_pg_ms": 0.29,
+        "base_wall_ms": 0.953,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.122,
+        "final_wall_ms": 0.678,
+        "final_improvement_pct": 57.93,
+        "err_b_v_f": "0/-/0"
+      },
+      "default": {
+        "base_pg_ms": null,
+        "base_wall_ms": null,
+        "v2_pg_ms": 0.065,
+        "v2_wall_ms": 1.518,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "-/0/-"
+      },
+      "delete_notification": {
+        "base_pg_ms": 0.08,
+        "base_wall_ms": 1.673,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.079,
+        "final_wall_ms": 1.628,
+        "final_improvement_pct": 1.25,
+        "err_b_v_f": "0/-/0"
+      },
+      "get_account_notifications": {
+        "base_pg_ms": 0.028,
+        "base_wall_ms": 0.652,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "get_candidate_job_notifications": {
+        "base_pg_ms": 0.022,
+        "base_wall_ms": 0.521,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "get_notifications_for_account": {
+        "base_pg_ms": 0.157,
+        "base_wall_ms": 3.28,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.038,
+        "final_wall_ms": 0.759,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/1"
+      },
+      "get_unread_count": {
+        "base_pg_ms": 0.086,
+        "base_wall_ms": 1.673,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.059,
+        "final_wall_ms": 1.103,
+        "final_improvement_pct": 31.4,
+        "err_b_v_f": "0/-/0"
+      },
+      "mark_all_notifications_as_read": {
+        "base_pg_ms": 0.072,
+        "base_wall_ms": 1.37,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.074,
+        "final_wall_ms": 1.744,
+        "final_improvement_pct": -2.78,
+        "err_b_v_f": "0/-/0"
+      },
+      "mark_notification_as_read": {
+        "base_pg_ms": 0.488,
+        "base_wall_ms": 3.963,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.091,
+        "final_wall_ms": 2.036,
+        "final_improvement_pct": 81.35,
+        "err_b_v_f": "0/-/0"
+      }
+    }
+  },
+  "recruiter_service": {
+    "base": {
+      "get_recruiter_profile": {
+        "pg_exec_ms": 0.106,
+        "wall_ms": 2.671,
+        "ok": 4,
+        "err": 0,
+        "hit_blk": 11,
+        "read_blk": 0
+      },
+      "update_recruiter_profile": {
+        "pg_exec_ms": 0.933,
+        "wall_ms": 9.019,
+        "ok": 16,
+        "err": 1,
+        "hit_blk": 64,
+        "read_blk": 0
+      },
+      "get_recruiter_statistics": {
+        "pg_exec_ms": 24.66,
+        "wall_ms": 27.065,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 148,
+        "read_blk": 0
+      }
+    },
+    "v2": {
+      "default": {
+        "pg_exec_ms": 28.008,
+        "wall_ms": 33.699,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 153,
+        "read_blk": 0
+      }
+    },
+    "final": {
+      "get_recruiter_profile": {
+        "pg_exec_ms": 0.063,
+        "wall_ms": 2.124,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 5,
+        "read_blk": 0
+      },
+      "update_recruiter_profile": {
+        "pg_exec_ms": 0.882,
+        "wall_ms": 8.962,
+        "ok": 7,
+        "err": 1,
+        "hit_blk": 35,
+        "read_blk": 1
+      },
+      "get_recruiter_statistics": {
+        "pg_exec_ms": 24.094,
+        "wall_ms": 26.972,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 148,
+        "read_blk": 0
+      }
+    },
+    "comparison": {
+      "default": {
+        "base_pg_ms": null,
+        "base_wall_ms": null,
+        "v2_pg_ms": 28.008,
+        "v2_wall_ms": 33.699,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "-/0/-"
+      },
+      "get_recruiter_profile": {
+        "base_pg_ms": 0.106,
+        "base_wall_ms": 2.671,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.063,
+        "final_wall_ms": 2.124,
+        "final_improvement_pct": 40.57,
+        "err_b_v_f": "0/-/0"
+      },
+      "get_recruiter_statistics": {
+        "base_pg_ms": 24.66,
+        "base_wall_ms": 27.065,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 24.094,
+        "final_wall_ms": 26.972,
+        "final_improvement_pct": 2.3,
+        "err_b_v_f": "0/-/0"
+      },
+      "update_recruiter_profile": {
+        "base_pg_ms": 0.933,
+        "base_wall_ms": 9.019,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.882,
+        "final_wall_ms": 8.962,
+        "final_improvement_pct": null,
+        "err_b_v_f": "1/-/1"
+      }
+    }
+  },
+  "statistics_admin_overview_service": {
+    "base": {
+      "admin_moderation_statistics": {
+        "pg_exec_ms": 5.237,
+        "wall_ms": 13.831,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 613,
+        "read_blk": 0
+      },
+      "admin_statistics": {
+        "pg_exec_ms": 4936.005,
+        "wall_ms": 4954.372,
+        "ok": 13,
+        "err": 0,
+        "hit_blk": 273630,
+        "read_blk": 0
+      },
+      "admin_growth_statistics": {
+        "pg_exec_ms": 3437.884,
+        "wall_ms": 3456.437,
+        "ok": 8,
+        "err": 0,
+        "hit_blk": 116371,
+        "read_blk": 0
+      },
+      "admin_ai_matching_statistics": {
+        "pg_exec_ms": 5214.121,
+        "wall_ms": 5222.701,
+        "ok": 4,
+        "err": 0,
+        "hit_blk": 308050,
+        "read_blk": 0
+      },
+      "admin_candidate_behavior_statistics": {
+        "pg_exec_ms": 422.635,
+        "wall_ms": 437.066,
+        "ok": 9,
+        "err": 0,
+        "hit_blk": 5867,
+        "read_blk": 0
+      },
+      "admin_get_job_notification_history": {
+        "pg_exec_ms": 33.729,
+        "wall_ms": 37.252,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 1444,
+        "read_blk": 0
+      },
+      "admin_quick_view_job_post": {
+        "pg_exec_ms": 0.29,
+        "wall_ms": 5.829,
+        "ok": 4,
+        "err": 0,
+        "hit_blk": 25,
+        "read_blk": 0
+      },
+      "admin_approve_job_post": {
+        "pg_exec_ms": 0.487,
+        "wall_ms": 2.341,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 18,
+        "read_blk": 0
+      },
+      "admin_reject_job_post": {
+        "pg_exec_ms": 0.401,
+        "wall_ms": 2.382,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 18,
+        "read_blk": 0
+      },
+      "admin_security_overview": {
+        "pg_exec_ms": 14.634,
+        "wall_ms": 20.906,
+        "ok": 6,
+        "err": 0,
+        "hit_blk": 603,
+        "read_blk": 0
+      },
+      "admin_get_system_error_detail": {
+        "pg_exec_ms": 0.03,
+        "wall_ms": 0.864,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 3,
+        "read_blk": 0
+      }
+    },
+    "v2": {
+      "default": {
+        "pg_exec_ms": 0.275,
+        "wall_ms": 2.477,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 2,
+        "read_blk": 0
+      }
+    },
+    "final": {
+      "admin_moderation_statistics": {
+        "pg_exec_ms": 2.443,
+        "wall_ms": 6.63,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 614,
+        "read_blk": 0
+      },
+      "admin_statistics": {
+        "pg_exec_ms": 294.694,
+        "wall_ms": 309.627,
+        "ok": 13,
+        "err": 0,
+        "hit_blk": 5046,
+        "read_blk": 0
+      },
+      "admin_growth_statistics": {
+        "pg_exec_ms": 90.835,
+        "wall_ms": 96.259,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 786,
+        "read_blk": 0
+      }
+    },
+    "comparison": {
+      "admin_ai_matching_statistics": {
+        "base_pg_ms": 5214.121,
+        "base_wall_ms": 5222.701,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_approve_job_post": {
+        "base_pg_ms": 0.487,
+        "base_wall_ms": 2.341,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_candidate_behavior_statistics": {
+        "base_pg_ms": 422.635,
+        "base_wall_ms": 437.066,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_get_job_notification_history": {
+        "base_pg_ms": 33.729,
+        "base_wall_ms": 37.252,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_get_system_error_detail": {
+        "base_pg_ms": 0.03,
+        "base_wall_ms": 0.864,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_growth_statistics": {
+        "base_pg_ms": 3437.884,
+        "base_wall_ms": 3456.437,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 90.835,
+        "final_wall_ms": 96.259,
+        "final_improvement_pct": 97.36,
+        "err_b_v_f": "0/-/0"
+      },
+      "admin_moderation_statistics": {
+        "base_pg_ms": 5.237,
+        "base_wall_ms": 13.831,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 2.443,
+        "final_wall_ms": 6.63,
+        "final_improvement_pct": 53.35,
+        "err_b_v_f": "0/-/0"
+      },
+      "admin_quick_view_job_post": {
+        "base_pg_ms": 0.29,
+        "base_wall_ms": 5.829,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_reject_job_post": {
+        "base_pg_ms": 0.401,
+        "base_wall_ms": 2.382,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_security_overview": {
+        "base_pg_ms": 14.634,
+        "base_wall_ms": 20.906,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_statistics": {
+        "base_pg_ms": 4936.005,
+        "base_wall_ms": 4954.372,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 294.694,
+        "final_wall_ms": 309.627,
+        "final_improvement_pct": 94.03,
+        "err_b_v_f": "0/-/0"
+      },
+      "default": {
+        "base_pg_ms": null,
+        "base_wall_ms": null,
+        "v2_pg_ms": 0.275,
+        "v2_wall_ms": 2.477,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "-/0/-"
+      }
+    }
+  },
+  "statistics_admin_users_service": {
+    "base": {
+      "admin_list_candidates": {
+        "pg_exec_ms": 304.777,
+        "wall_ms": 312.922,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 5033,
+        "read_blk": 0
+      },
+      "admin_get_candidate_detail": {
+        "pg_exec_ms": 2.1,
+        "wall_ms": 11.454,
+        "ok": 6,
+        "err": 0,
+        "hit_blk": 336,
+        "read_blk": 0
+      },
+      "admin_lock_candidate_account": {
+        "pg_exec_ms": 0.325,
+        "wall_ms": 2.695,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 21,
+        "read_blk": 0
+      },
+      "admin_unlock_candidate_account": {
+        "pg_exec_ms": 0.307,
+        "wall_ms": 2.539,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 21,
+        "read_blk": 0
+      },
+      "admin_list_recruiters": {
+        "pg_exec_ms": 54.798,
+        "wall_ms": 61.439,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 1760,
+        "read_blk": 0
+      },
+      "admin_get_recruiter_detail": {
+        "pg_exec_ms": 0.188,
+        "wall_ms": 2.537,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 33,
+        "read_blk": 0
+      },
+      "admin_verify_company_tax_code": {
+        "pg_exec_ms": 0.55,
+        "wall_ms": 2.063,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 78,
+        "read_blk": 0
+      },
+      "admin_reject_company_tax_code": {
+        "pg_exec_ms": 0.466,
+        "wall_ms": 1.84,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 78,
+        "read_blk": 0
+      },
+      "admin_lock_recruiter_account": {
+        "pg_exec_ms": 0.253,
+        "wall_ms": 1.874,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 21,
+        "read_blk": 0
+      },
+      "admin_unlock_recruiter_account": {
+        "pg_exec_ms": 0.278,
+        "wall_ms": 2.893,
+        "ok": 3,
+        "err": 0,
+        "hit_blk": 21,
+        "read_blk": 0
+      }
+    },
+    "v2": {
+      "default": {
+        "pg_exec_ms": 24.97,
+        "wall_ms": 27.14,
+        "ok": 1,
+        "err": 0,
+        "hit_blk": 815,
+        "read_blk": 0
+      }
+    },
+    "final": {
+      "admin_list_candidates": {
+        "pg_exec_ms": 700.671,
+        "wall_ms": 706.523,
+        "ok": 2,
+        "err": 0,
+        "hit_blk": 35217,
+        "read_blk": 0
+      },
+      "admin_verify_company_tax_code": {
+        "pg_exec_ms": 0.0,
+        "wall_ms": 1.277,
+        "ok": 0,
+        "err": 1,
+        "hit_blk": 0,
+        "read_blk": 0
+      }
+    },
+    "comparison": {
+      "admin_get_candidate_detail": {
+        "base_pg_ms": 2.1,
+        "base_wall_ms": 11.454,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_get_recruiter_detail": {
+        "base_pg_ms": 0.188,
+        "base_wall_ms": 2.537,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_list_candidates": {
+        "base_pg_ms": 304.777,
+        "base_wall_ms": 312.922,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 700.671,
+        "final_wall_ms": 706.523,
+        "final_improvement_pct": -129.9,
+        "err_b_v_f": "0/-/0"
+      },
+      "admin_list_recruiters": {
+        "base_pg_ms": 54.798,
+        "base_wall_ms": 61.439,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_lock_candidate_account": {
+        "base_pg_ms": 0.325,
+        "base_wall_ms": 2.695,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_lock_recruiter_account": {
+        "base_pg_ms": 0.253,
+        "base_wall_ms": 1.874,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_reject_company_tax_code": {
+        "base_pg_ms": 0.466,
+        "base_wall_ms": 1.84,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_unlock_candidate_account": {
+        "base_pg_ms": 0.307,
+        "base_wall_ms": 2.539,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_unlock_recruiter_account": {
+        "base_pg_ms": 0.278,
+        "base_wall_ms": 2.893,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/-"
+      },
+      "admin_verify_company_tax_code": {
+        "base_pg_ms": 0.55,
+        "base_wall_ms": 2.063,
+        "v2_pg_ms": null,
+        "v2_wall_ms": null,
+        "v2_improvement_pct": null,
+        "final_pg_ms": 0.0,
+        "final_wall_ms": 1.277,
+        "final_improvement_pct": null,
+        "err_b_v_f": "0/-/1"
+      },
+      "default": {
+        "base_pg_ms": null,
+        "base_wall_ms": null,
+        "v2_pg_ms": 24.97,
+        "v2_wall_ms": 27.14,
+        "v2_improvement_pct": null,
+        "final_pg_ms": null,
+        "final_wall_ms": null,
+        "final_improvement_pct": null,
+        "err_b_v_f": "-/0/-"
+      }
+    }
+  }
+}
