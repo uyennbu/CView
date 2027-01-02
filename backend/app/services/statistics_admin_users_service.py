@@ -1001,3 +1001,633 @@ def admin_unlock_recruiter_account(
         "message": f"Đã mở khóa tài khoản nhà tuyển dụng {row['full_name']}.",
     }
 
+
+def admin_candidates_analytics(
+    db: Session,
+    period: str = "14d",
+    top_k: int = 10,
+) -> dict:
+    """Thống kê phân tích sâu về ứng viên cho Admin (tài khoản mới, phân tích CV, điểm match, tìm kiếm, phân bổ & kỹ năng)."""
+    normalized_period = period if period in ("14d", "30d", "all") else "14d"
+    safe_top_k = max(1, min(30, int(top_k or 10)))
+
+    if normalized_period == "14d":
+        acc_filter = "AND a.created_at >= NOW() - INTERVAL '14 days'"
+        ca_filter = "WHERE created_at >= NOW() - INTERVAL '14 days'"
+        search_filter = "AND created_at >= NOW() - INTERVAL '14 days'"
+    elif normalized_period == "30d":
+        acc_filter = "AND a.created_at >= NOW() - INTERVAL '30 days'"
+        ca_filter = "WHERE created_at >= NOW() - INTERVAL '30 days'"
+        search_filter = "AND created_at >= NOW() - INTERVAL '30 days'"
+    else:
+        acc_filter = ""
+        ca_filter = ""
+        search_filter = ""
+
+    acc_rows = db.execute(
+        text(
+            f"""
+            SELECT DATE(a.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS d,
+                   COUNT(DISTINCT a.account_id) AS cnt
+            FROM accounts a
+            JOIN account_roles ar ON ar.account_id = a.account_id
+            JOIN roles r ON r.role_id = ar.role_id
+            WHERE r.role_name = 'CANDIDATE'
+              {acc_filter}
+            GROUP BY d
+            ORDER BY d ASC
+            """
+        )
+    ).mappings().all()
+
+    ca_rows = db.execute(
+        text(
+            f"""
+            SELECT DATE(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS d,
+                   COUNT(*) AS cnt
+            FROM cv_analyses
+            {ca_filter}
+            GROUP BY d
+            ORDER BY d ASC
+            """
+        )
+    ).mappings().all()
+
+    search_rows = db.execute(
+        text(
+            f"""
+            SELECT DATE(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS d,
+                   COUNT(*) AS cnt
+            FROM activity_logs
+            WHERE action_type = 'SEARCH_JOB'
+              {search_filter}
+            GROUP BY d
+            ORDER BY d ASC
+            """
+        )
+    ).mappings().all()
+
+    today = date.today()
+    if normalized_period == "14d":
+        start_date = today - timedelta(days=13)
+    elif normalized_period == "30d":
+        start_date = today - timedelta(days=29)
+    else:
+        candidates_dates = [today - timedelta(days=13)]
+        for r in (acc_rows, ca_rows, search_rows):
+            if r and r[0]["d"]:
+                candidates_dates.append(r[0]["d"])
+        start_date = min(candidates_dates)
+        if start_date > today:
+            start_date = today
+
+    total_days = (today - start_date).days + 1
+    day_keys = [start_date + timedelta(days=i) for i in range(total_days)]
+
+    acc_map = {r["d"]: int(r["cnt"] or 0) for r in acc_rows}
+    ca_map = {r["d"]: int(r["cnt"] or 0) for r in ca_rows}
+    search_map = {r["d"]: int(r["cnt"] or 0) for r in search_rows}
+
+    match_row = db.execute(
+        text(
+            """
+            SELECT
+                COUNT(*) AS total_pairs,
+                COALESCE(ROUND(AVG(overall_score), 1), 0.0) AS avg_score,
+                COUNT(*) FILTER (WHERE overall_score < 50) AS below_50,
+                COUNT(*) FILTER (WHERE overall_score >= 50 AND overall_score < 70) AS from_50_to_70,
+                COUNT(*) FILTER (WHERE overall_score >= 70 AND overall_score <= 85) AS from_70_to_85,
+                COUNT(*) FILTER (WHERE overall_score > 85) AS above_85
+            FROM matched_results
+            """
+        )
+    ).mappings().one()
+    total_pairs = int(match_row["total_pairs"] or 0)
+    match_score_distribution = [
+        {
+            "bucket": "BELOW_50",
+            "label": "< 50",
+            "count": int(match_row["below_50"] or 0),
+            "percentage": round((match_row["below_50"] or 0) * 100.0 / total_pairs, 1) if total_pairs else 0.0,
+        },
+        {
+            "bucket": "FROM_50_TO_70",
+            "label": "50 - 70",
+            "count": int(match_row["from_50_to_70"] or 0),
+            "percentage": round((match_row["from_50_to_70"] or 0) * 100.0 / total_pairs, 1) if total_pairs else 0.0,
+        },
+        {
+            "bucket": "FROM_70_TO_85",
+            "label": "70 - 85",
+            "count": int(match_row["from_70_to_85"] or 0),
+            "percentage": round((match_row["from_70_to_85"] or 0) * 100.0 / total_pairs, 1) if total_pairs else 0.0,
+        },
+        {
+            "bucket": "ABOVE_85",
+            "label": "> 85",
+            "count": int(match_row["above_85"] or 0),
+            "percentage": round((match_row["above_85"] or 0) * 100.0 / total_pairs, 1) if total_pairs else 0.0,
+        },
+    ]
+
+    exp_row = db.execute(
+        text(
+            """
+            SELECT
+                COUNT(*) FILTER (WHERE years_of_experience < 1) AS under_1,
+                COUNT(*) FILTER (WHERE years_of_experience >= 1 AND years_of_experience < 3) AS y_1_3,
+                COUNT(*) FILTER (WHERE years_of_experience >= 3 AND years_of_experience < 5) AS y_3_5,
+                COUNT(*) FILTER (WHERE years_of_experience >= 5) AS over_5
+            FROM candidate_profiles
+            """
+        )
+    ).mappings().one()
+    experience_distribution = [
+        {"label": "Dưới 1 năm", "count": int(exp_row["under_1"] or 0)},
+        {"label": "1 - 3 năm", "count": int(exp_row["y_1_3"] or 0)},
+        {"label": "3 - 5 năm", "count": int(exp_row["y_3_5"] or 0)},
+        {"label": "Trên 5 năm", "count": int(exp_row["over_5"] or 0)},
+    ]
+
+    edu_labels = {
+        "HIGH_SCHOOL": "THPT",
+        "ASSOCIATE": "Cao đẳng",
+        "BACHELOR": "Đại học / Cử nhân",
+        "MASTER": "Thạc sĩ",
+        "DOCTORATE": "Tiến sĩ",
+        "OTHER": "Khác",
+    }
+    edu_rows = db.execute(
+        text(
+            """
+            SELECT education_level, COUNT(*) AS cnt
+            FROM candidate_profiles
+            GROUP BY education_level
+            ORDER BY cnt DESC
+            """
+        )
+    ).mappings().all()
+    education_distribution = [
+        {
+            "code": r["education_level"],
+            "label": edu_labels.get(r["education_level"], r["education_level"]),
+            "count": int(r["cnt"] or 0),
+        }
+        for r in edu_rows
+    ]
+
+    loc_rows = db.execute(
+        text(
+            """
+            SELECT COALESCE(NULLIF(TRIM(addr.city), ''), 'Chưa cập nhật') AS city_label,
+                   COUNT(*) AS cnt
+            FROM candidate_profiles cp
+            LEFT JOIN addresses addr ON addr.address_id = cp.address_id
+            GROUP BY city_label
+            ORDER BY cnt DESC, city_label ASC
+            LIMIT 10
+            """
+        )
+    ).mappings().all()
+    location_distribution = [
+        {"label": r["city_label"], "count": int(r["cnt"] or 0)}
+        for r in loc_rows
+    ]
+
+    prof_rows = db.execute(
+        text(
+            """
+            SELECT COALESCE(NULLIF(TRIM(current_job_title), ''), 'Chưa cập nhật') AS profession,
+                   COUNT(*) AS cnt
+            FROM candidate_profiles
+            GROUP BY profession
+            ORDER BY cnt DESC, profession ASC
+            LIMIT 10
+            """
+        )
+    ).mappings().all()
+    profession_distribution = [
+        {"label": r["profession"], "count": int(r["cnt"] or 0)}
+        for r in prof_rows
+    ]
+
+    skill_rows = db.execute(
+        text(
+            """
+            WITH all_cand_skills AS (
+                SELECT cp.candidate_id,
+                       TRIM(skill_elem) AS raw_skill
+                FROM candidate_profiles cp,
+                     jsonb_array_elements_text(
+                         CASE
+                             WHEN cp.skills IS NOT NULL AND jsonb_typeof(cp.skills) = 'array'
+                             THEN cp.skills
+                             ELSE '[]'::jsonb
+                         END
+                     ) AS skill_elem
+                WHERE TRIM(skill_elem) <> ''
+                UNION
+                SELECT r.candidate_id,
+                       TRIM(s.skill_name) AS raw_skill
+                FROM resume_skills rs
+                JOIN resumes r ON r.resume_id = rs.resume_id
+                JOIN skills s ON s.skill_id = rs.skill_id
+                WHERE TRIM(s.skill_name) <> ''
+            ),
+            dedup AS (
+                SELECT DISTINCT candidate_id,
+                       LOWER(raw_skill) AS norm_skill,
+                       MIN(raw_skill) OVER (PARTITION BY LOWER(raw_skill)) AS display_name
+                FROM all_cand_skills
+            )
+            SELECT display_name AS skill_name,
+                   COUNT(DISTINCT candidate_id) AS candidates_count
+            FROM dedup
+            GROUP BY norm_skill, display_name
+            ORDER BY candidates_count DESC, display_name ASC
+            LIMIT :top_k
+            """
+        ),
+        {"top_k": safe_top_k},
+    ).mappings().all()
+    top_skills = [
+        {"skill_name": r["skill_name"], "candidates_count": int(r["candidates_count"] or 0)}
+        for r in skill_rows
+    ]
+
+    return {
+        "period": normalized_period,
+        "top_k": safe_top_k,
+        "new_accounts_by_date": [
+            {"date": d.isoformat(), "label": d.strftime("%d/%m"), "count": acc_map.get(d, 0)}
+            for d in day_keys
+        ],
+        "cv_analyses_by_date": [
+            {"date": d.isoformat(), "label": d.strftime("%d/%m"), "count": ca_map.get(d, 0)}
+            for d in day_keys
+        ],
+        "job_searches_by_date": [
+            {"date": d.isoformat(), "label": d.strftime("%d/%m"), "count": search_map.get(d, 0)}
+            for d in day_keys
+        ],
+        "match_score_distribution": match_score_distribution,
+        "avg_match_score": float(match_row["avg_score"] or 0.0),
+        "total_match_pairs": total_pairs,
+        "experience_distribution": experience_distribution,
+        "education_distribution": education_distribution,
+        "location_distribution": location_distribution,
+        "profession_distribution": profession_distribution,
+        "top_skills": top_skills,
+    }
+
+
+def admin_recruiters_analytics(
+    db: Session,
+    period: str = "14d",
+    ranking_period: str = "month",
+    skill_domain_id: Optional[int] = None,
+    top_k: int = 10,
+) -> dict:
+    """Thống kê phân tích sâu về nhà tuyển dụng, doanh nghiệp và tin tuyển dụng cho Admin."""
+    normalized_period = period if period in ("14d", "30d", "all") else "14d"
+    normalized_rank = ranking_period if ranking_period in ("week", "month", "all") else "month"
+    safe_top_k = max(1, min(30, int(top_k or 10)))
+
+    job_sum_row = db.execute(
+        text(
+            """
+            SELECT
+                COUNT(*) AS total_jobs,
+                COUNT(*) FILTER (WHERE approval_status = 'APPROVED' AND deadline >= NOW()) AS active_jobs,
+                COUNT(*) FILTER (WHERE approval_status = 'APPROVED') AS approved_jobs,
+                COUNT(*) FILTER (WHERE approval_status = 'PENDING') AS pending_jobs
+            FROM job_posts
+            """
+        )
+    ).mappings().one()
+
+    if normalized_period == "14d":
+        job_date_filter = "WHERE created_at >= NOW() - INTERVAL '14 days'"
+    elif normalized_period == "30d":
+        job_date_filter = "WHERE created_at >= NOW() - INTERVAL '30 days'"
+    else:
+        job_date_filter = ""
+
+    job_date_rows = db.execute(
+        text(
+            f"""
+            SELECT DATE(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS d,
+                   COUNT(*) AS cnt
+            FROM job_posts
+            {job_date_filter}
+            GROUP BY d
+            ORDER BY d ASC
+            """
+        )
+    ).mappings().all()
+
+    today = date.today()
+    if normalized_period == "14d":
+        start_date = today - timedelta(days=13)
+    elif normalized_period == "30d":
+        start_date = today - timedelta(days=29)
+    else:
+        start_date = job_date_rows[0]["d"] if job_date_rows and job_date_rows[0]["d"] else (today - timedelta(days=13))
+        if start_date > today:
+            start_date = today
+    total_days = (today - start_date).days + 1
+    day_keys = [start_date + timedelta(days=i) for i in range(total_days)]
+    job_date_map = {r["d"]: int(r["cnt"] or 0) for r in job_date_rows}
+
+    # Reach per job post & histogram
+    reach_rows = db.execute(
+        text(
+            """
+            WITH job_reach AS (
+                SELECT jp.job_post_id,
+                       COUNT(al.activity_id) AS reach_cnt
+                FROM job_posts jp
+                LEFT JOIN activity_logs al
+                  ON al.target_entity = 'JOB_POST'
+                 AND al.target_id = CAST(jp.job_post_id AS VARCHAR)
+                 AND al.action_type IN ('VIEW_JOB', 'SAVE_JOB', 'APPLY_JOB')
+                GROUP BY jp.job_post_id
+            )
+            SELECT
+                COALESCE(ROUND(AVG(reach_cnt), 1), 0.0) AS avg_reach,
+                COALESCE(SUM(reach_cnt), 0) AS total_reach,
+                COUNT(*) FILTER (WHERE reach_cnt = 0) AS b0,
+                COUNT(*) FILTER (WHERE reach_cnt >= 1 AND reach_cnt <= 10) AS b1_10,
+                COUNT(*) FILTER (WHERE reach_cnt >= 11 AND reach_cnt <= 50) AS b11_50,
+                COUNT(*) FILTER (WHERE reach_cnt >= 51 AND reach_cnt <= 100) AS b51_100,
+                COUNT(*) FILTER (WHERE reach_cnt > 100) AS b_over_100
+            FROM job_reach
+            """
+        )
+    ).mappings().one()
+
+    reach_histogram = [
+        {"label": "0 lượt", "count": int(reach_rows["b0"] or 0)},
+        {"label": "1 - 10", "count": int(reach_rows["b1_10"] or 0)},
+        {"label": "11 - 50", "count": int(reach_rows["b11_50"] or 0)},
+        {"label": "51 - 100", "count": int(reach_rows["b51_100"] or 0)},
+        {"label": "> 100", "count": int(reach_rows["b_over_100"] or 0)},
+    ]
+
+    # Company distributions
+    comp_loc_rows = db.execute(
+        text(
+            """
+            SELECT COALESCE(NULLIF(TRIM(addr.city), ''), 'Chưa cập nhật') AS label,
+                   COUNT(*) AS cnt
+            FROM companies c
+            LEFT JOIN addresses addr ON addr.address_id = c.address_id
+            GROUP BY label
+            ORDER BY cnt DESC, label ASC
+            LIMIT 10
+            """
+        )
+    ).mappings().all()
+
+    comp_ind_rows = db.execute(
+        text(
+            """
+            SELECT COALESCE(NULLIF(TRIM(industry), ''), 'Chưa cập nhật') AS label,
+                   COUNT(*) AS cnt
+            FROM companies
+            GROUP BY label
+            ORDER BY cnt DESC, label ASC
+            LIMIT 10
+            """
+        )
+    ).mappings().all()
+
+    job_dom_rows = db.execute(
+        text(
+            """
+            SELECT d.domain_id,
+                   d.domain_name AS label,
+                   COUNT(DISTINCT jd.job_post_id) AS cnt
+            FROM domains d
+            LEFT JOIN job_domains jd ON jd.domain_id = d.domain_id
+            GROUP BY d.domain_id, d.domain_name
+            ORDER BY cnt DESC, d.domain_name ASC
+            """
+        )
+    ).mappings().all()
+
+    # Reach ranking filter
+    if normalized_rank == "week":
+        rank_time_cond = "AND al.created_at >= NOW() - INTERVAL '7 days'"
+    elif normalized_rank == "month":
+        rank_time_cond = "AND al.created_at >= NOW() - INTERVAL '30 days'"
+    else:
+        rank_time_cond = ""
+
+    comp_rank_rows = db.execute(
+        text(
+            f"""
+            SELECT c.company_id,
+                   c.name,
+                   COUNT(DISTINCT jp.job_post_id) AS jobs_count,
+                   COUNT(al.activity_id) AS reach_count
+            FROM companies c
+            LEFT JOIN job_posts jp ON jp.company_id = c.company_id
+            LEFT JOIN activity_logs al
+              ON al.target_entity = 'JOB_POST'
+             AND al.target_id = CAST(jp.job_post_id AS VARCHAR)
+             AND al.action_type IN ('VIEW_JOB', 'SAVE_JOB', 'APPLY_JOB')
+             {rank_time_cond}
+            GROUP BY c.company_id, c.name
+            ORDER BY reach_count DESC, jobs_count DESC, c.name ASC
+            """
+        )
+    ).mappings().all()
+
+    dom_rank_rows = db.execute(
+        text(
+            f"""
+            SELECT d.domain_id,
+                   d.domain_name,
+                   COUNT(DISTINCT jp.job_post_id) AS jobs_count,
+                   COUNT(al.activity_id) AS reach_count
+            FROM domains d
+            LEFT JOIN job_domains jd ON jd.domain_id = d.domain_id
+            LEFT JOIN job_posts jp ON jp.job_post_id = jd.job_post_id
+            LEFT JOIN activity_logs al
+              ON al.target_entity = 'JOB_POST'
+             AND al.target_id = CAST(jp.job_post_id AS VARCHAR)
+             AND al.action_type IN ('VIEW_JOB', 'SAVE_JOB', 'APPLY_JOB')
+             {rank_time_cond}
+            GROUP BY d.domain_id, d.domain_name
+            ORDER BY reach_count DESC, jobs_count DESC, d.domain_name ASC
+            """
+        )
+    ).mappings().all()
+
+    # Top job skills (overall or by domain)
+    if skill_domain_id is not None:
+        skill_rows = db.execute(
+            text(
+                """
+                SELECT s.skill_name,
+                       COUNT(DISTINCT js.job_post_id) AS jobs_count
+                FROM job_skills js
+                JOIN skills s ON s.skill_id = js.skill_id
+                JOIN job_domains jd ON jd.job_post_id = js.job_post_id
+                WHERE jd.domain_id = :domain_id
+                GROUP BY s.skill_id, s.skill_name
+                ORDER BY jobs_count DESC, s.skill_name ASC
+                LIMIT :top_k
+                """
+            ),
+            {"domain_id": skill_domain_id, "top_k": safe_top_k},
+        ).mappings().all()
+    else:
+        skill_rows = db.execute(
+            text(
+                """
+                SELECT s.skill_name,
+                       COUNT(DISTINCT js.job_post_id) AS jobs_count
+                FROM job_skills js
+                JOIN skills s ON s.skill_id = js.skill_id
+                GROUP BY s.skill_id, s.skill_name
+                ORDER BY jobs_count DESC, s.skill_name ASC
+                LIMIT :top_k
+                """
+            ),
+            {"top_k": safe_top_k},
+        ).mappings().all()
+
+    # Job distributions: experience, workplace, job_type, salary
+    exp_row = db.execute(
+        text(
+            """
+            SELECT
+                COUNT(*) FILTER (WHERE experience_years_min = 0) AS y0,
+                COUNT(*) FILTER (WHERE experience_years_min > 0 AND experience_years_min <= 2) AS y1_2,
+                COUNT(*) FILTER (WHERE experience_years_min > 2 AND experience_years_min <= 5) AS y3_5,
+                COUNT(*) FILTER (WHERE experience_years_min > 5) AS y_over_5
+            FROM job_posts
+            """
+        )
+    ).mappings().one()
+    job_experience_distribution = [
+        {"label": "Không yêu cầu (0 năm)", "count": int(exp_row["y0"] or 0)},
+        {"label": "1 - 2 năm", "count": int(exp_row["y1_2"] or 0)},
+        {"label": "3 - 5 năm", "count": int(exp_row["y3_5"] or 0)},
+        {"label": "Trên 5 năm", "count": int(exp_row["y_over_5"] or 0)},
+    ]
+
+    workplace_labels = {
+        "ONSITE": "Tại văn phòng",
+        "REMOTE": "Từ xa",
+        "HYBRID": "Linh hoạt",
+    }
+    wp_rows = db.execute(
+        text("SELECT workplace_type, COUNT(*) AS cnt FROM job_posts GROUP BY workplace_type ORDER BY cnt DESC")
+    ).mappings().all()
+    job_workplace_distribution = [
+        {"label": workplace_labels.get(r["workplace_type"], r["workplace_type"]), "count": int(r["cnt"] or 0)}
+        for r in wp_rows
+    ]
+
+    job_type_labels = {
+        "FULL_TIME": "Toàn thời gian",
+        "PART_TIME": "Bán thời gian",
+        "INTERNSHIP": "Thực tập",
+        "CONTRACT": "Hợp đồng",
+        "FREELANCE": "Tự do",
+    }
+    jt_rows = db.execute(
+        text("SELECT job_type, COUNT(*) AS cnt FROM job_posts GROUP BY job_type ORDER BY cnt DESC")
+    ).mappings().all()
+    job_type_distribution = [
+        {"label": job_type_labels.get(r["job_type"], r["job_type"]), "count": int(r["cnt"] or 0)}
+        for r in jt_rows
+    ]
+
+    sal_row = db.execute(
+        text(
+            """
+            SELECT
+                COUNT(*) FILTER (WHERE is_salary_negotiable IS TRUE OR (salary_min IS NULL AND salary_max IS NULL)) AS negotiable,
+                COUNT(*) FILTER (WHERE is_salary_negotiable IS FALSE AND COALESCE(salary_max, salary_min) < 10000000) AS under_10m,
+                COUNT(*) FILTER (WHERE is_salary_negotiable IS FALSE AND COALESCE(salary_max, salary_min) >= 10000000 AND COALESCE(salary_max, salary_min) <= 20000000) AS m_10_20,
+                COUNT(*) FILTER (WHERE is_salary_negotiable IS FALSE AND COALESCE(salary_max, salary_min) > 20000000 AND COALESCE(salary_max, salary_min) <= 35000000) AS m_20_35,
+                COUNT(*) FILTER (WHERE is_salary_negotiable IS FALSE AND COALESCE(salary_max, salary_min) > 35000000) AS over_35m
+            FROM job_posts
+            """
+        )
+    ).mappings().one()
+    job_salary_distribution = [
+        {"label": "Thỏa thuận", "count": int(sal_row["negotiable"] or 0)},
+        {"label": "Dưới 10 triệu", "count": int(sal_row["under_10m"] or 0)},
+        {"label": "10 - 20 triệu", "count": int(sal_row["m_10_20"] or 0)},
+        {"label": "20 - 35 triệu", "count": int(sal_row["m_20_35"] or 0)},
+        {"label": "Trên 35 triệu", "count": int(sal_row["over_35m"] or 0)},
+    ]
+
+    return {
+        "period": normalized_period,
+        "ranking_period": normalized_rank,
+        "skill_domain_id": skill_domain_id,
+        "top_k": safe_top_k,
+        "job_summary": {
+            "total_jobs": int(job_sum_row["total_jobs"] or 0),
+            "active_jobs": int(job_sum_row["active_jobs"] or 0),
+            "approved_jobs": int(job_sum_row["approved_jobs"] or 0),
+            "pending_jobs": int(job_sum_row["pending_jobs"] or 0),
+        },
+        "jobs_by_date": [
+            {"date": d.isoformat(), "label": d.strftime("%d/%m"), "count": job_date_map.get(d, 0)}
+            for d in day_keys
+        ],
+        "reach_summary": {
+            "avg_reach": float(reach_rows["avg_reach"] or 0.0),
+            "total_reach": int(reach_rows["total_reach"] or 0),
+            "histogram": reach_histogram,
+        },
+        "company_location_distribution": [
+            {"label": r["label"], "count": int(r["cnt"] or 0)} for r in comp_loc_rows
+        ],
+        "company_industry_distribution": [
+            {"label": r["label"], "count": int(r["cnt"] or 0)} for r in comp_ind_rows
+        ],
+        "job_domain_distribution": [
+            {"domain_id": r["domain_id"], "label": r["label"], "count": int(r["cnt"] or 0)}
+            for r in job_dom_rows
+            if int(r["cnt"] or 0) > 0
+        ],
+        "company_reach_ranking": [
+            {
+                "company_id": str(r["company_id"]),
+                "name": r["name"],
+                "jobs_count": int(r["jobs_count"] or 0),
+                "reach_count": int(r["reach_count"] or 0),
+            }
+            for r in comp_rank_rows
+        ],
+        "domain_reach_ranking": [
+            {
+                "domain_id": r["domain_id"],
+                "domain_name": r["domain_name"],
+                "jobs_count": int(r["jobs_count"] or 0),
+                "reach_count": int(r["reach_count"] or 0),
+            }
+            for r in dom_rank_rows
+        ],
+        "domains": [
+            {"domain_id": r["domain_id"], "domain_name": r["label"]}
+            for r in job_dom_rows
+        ],
+        "top_job_skills": [
+            {"skill_name": r["skill_name"], "jobs_count": int(r["jobs_count"] or 0)}
+            for r in skill_rows
+        ],
+        "job_experience_distribution": job_experience_distribution,
+        "job_workplace_distribution": job_workplace_distribution,
+        "job_type_distribution": job_type_distribution,
+        "job_salary_distribution": job_salary_distribution,
+    }
+

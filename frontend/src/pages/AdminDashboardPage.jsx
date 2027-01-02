@@ -7,7 +7,164 @@ import {
   moderateJobPost,
 } from '../services/adminService'
 import RejectJobModal from '../components/admin/RejectJobModal'
+import AdminPageHeader from '../components/admin/AdminPageHeader'
 import { getIncidentSeverityLabel, getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
+
+function AccountGrowthChart({ series }) {
+  const safeSeries = Array.isArray(series)
+    ? series.filter((item) => item && typeof item === 'object')
+    : []
+
+  if (safeSeries.length === 0) {
+    return (
+      <div className="mb-4 flex h-36 items-center justify-center rounded-xl border border-dashed border-cview-dark/15 bg-cview-mint/20 text-xs text-cview-dark/50">
+        Chưa có dữ liệu tăng trưởng trong khoảng thời gian này
+      </div>
+    )
+  }
+
+  const chartW = 460
+  const chartH = 132
+  const padL = 18
+  const padR = 18
+  const padT = 18
+  const padB = 24
+  const plotW = chartW - padL - padR
+  const plotH = chartH - padT - padB
+  const maxVal = Math.max(
+    1,
+    ...safeSeries.map((d) => Number(d.candidates || 0) + Number(d.recruiters || 0))
+  )
+  const barStep = plotW / safeSeries.length
+  const barW = Math.max(10, Math.min(34, barStep * 0.48))
+  const minLabelSpacing = 40
+  const labelStep = Math.max(1, Math.ceil(minLabelSpacing / Math.max(1, barStep)))
+  const lastIdx = safeSeries.length - 1
+
+  const formatShortDate = (isoDate) => {
+    if (typeof isoDate !== 'string' || !isoDate.includes('-')) return String(isoDate ?? '')
+    const parts = isoDate.split('-')
+    if (parts.length < 3) return isoDate
+    return `${parts[2]}/${parts[1]}`
+  }
+
+  return (
+    <div className="mb-4 rounded-xl border border-cview-dark/10 bg-cview-mint/20 p-3">
+      <svg
+        viewBox={`0 0 ${chartW} ${chartH}`}
+        className="h-36 w-full overflow-visible"
+        role="img"
+        aria-label="Biểu đồ tăng trưởng tài khoản theo ngày"
+      >
+        <line
+          x1={padL}
+          y1={padT + plotH}
+          x2={chartW - padR}
+          y2={padT + plotH}
+          stroke="#D1D5DB"
+          strokeWidth="1"
+        />
+        {safeSeries.map((pt, idx) => {
+          const cand = Number(pt.candidates || 0)
+          const rec = Number(pt.recruiters || 0)
+          const total = cand + rec
+          const totalH = (total / maxVal) * plotH
+          const candH = total > 0 ? (cand / total) * totalH : 0
+          const recH = total > 0 ? totalH - candH : 0
+          const x = padL + idx * barStep + (barStep - barW) / 2
+          const candY = padT + plotH - candH
+          const recY = candY - recH
+          const dateLabel = formatShortDate(pt.date)
+          const showLabel =
+            idx === lastIdx ||
+            (idx % labelStep === 0 && (lastIdx - idx) * barStep >= minLabelSpacing)
+
+          return (
+            <g key={pt.date || idx}>
+              <title>{`${dateLabel}: ${cand} ứng viên, ${rec} nhà tuyển dụng`}</title>
+              {cand > 0 && (
+                <rect
+                  x={x}
+                  y={candY}
+                  width={barW}
+                  height={Math.max(3, candH)}
+                  rx={rec > 0 ? 0 : 3}
+                  fill="#1C4D2D"
+                />
+              )}
+              {rec > 0 && (
+                <rect
+                  x={x}
+                  y={recY}
+                  width={barW}
+                  height={Math.max(3, recH)}
+                  rx="3"
+                  fill="#EAB308"
+                />
+              )}
+              {total > 0 && (
+                <text
+                  x={x + barW / 2}
+                  y={padT + plotH - totalH - 4}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="700"
+                  fill="#1A241E"
+                >
+                  {total}
+                </text>
+              )}
+              {showLabel && (
+                <text
+                  x={x + barW / 2}
+                  y={chartH - 6}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fill="#6B7280"
+                >
+                  {dateLabel}
+                </text>
+              )}
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
+
+function TrendBadge({ diff = 0, changePct = 0 }) {
+  const numDiff = Number(diff || 0)
+  const numPct = Number(changePct || 0)
+  if (numDiff > 0) {
+    return (
+      <span
+        title="So với 30 ngày trước"
+        className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"
+      >
+        ↑ +{Math.abs(numPct).toFixed(1)}%
+      </span>
+    )
+  }
+  if (numDiff < 0) {
+    return (
+      <span
+        title="So với 30 ngày trước"
+        className="inline-flex items-center gap-0.5 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700"
+      >
+        ↓ -{Math.abs(numPct).toFixed(1)}%
+      </span>
+    )
+  }
+  return (
+    <span
+      title="So với 30 ngày trước"
+      className="inline-flex items-center gap-0.5 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600"
+    >
+      → 0.0%
+    </span>
+  )
+}
 
 export default function AdminDashboardPage() {
   const location = useLocation()
@@ -62,7 +219,7 @@ export default function AdminDashboardPage() {
       setPendingJobs([])
       setTotalPending(0)
       setTotalPages(1)
-      errors.push(jobsResult.reason?.message || 'Không thể tải hàng đợi kiểm duyệt.')
+      errors.push(jobsResult.reason?.message || 'Không thể tải danh sách tin chờ duyệt.')
     }
 
     if (errors.length > 0) {
@@ -168,6 +325,7 @@ export default function AdminDashboardPage() {
   const slaHours = summary?.sla_alert?.sla_threshold_hours ?? 24
   const usersKpi = kpis.users || {}
   const cvKpi = kpis.cv_analysis_30d || {}
+  const jobSearchesKpi = kpis.job_searches_30d || {}
   const healthKpi = kpis.system_health_24h || {}
   const matchingQuality = summary?.matching_quality || {}
   const growth = summary?.account_growth || {}
@@ -224,7 +382,7 @@ export default function AdminDashboardPage() {
           </nav>
 
           <div className="mt-5 hidden rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-4 lg:mt-8 lg:block">
-            <div className="text-xs font-bold text-cview-accent">{overdueCount} tin quá hạn SLA</div>
+            <div className="text-xs font-bold text-cview-accent">{overdueCount} tin chờ quá {slaHours} giờ</div>
             <div className="mt-1 text-[11px] text-cview-dark/65">Chờ hơn {slaHours} giờ, cần ưu tiên kiểm duyệt.</div>
           </div>
         </div>
@@ -238,36 +396,17 @@ export default function AdminDashboardPage() {
 
       <main id="overview" className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1440px]">
-          <header className="mb-7 flex flex-col gap-4 border-b border-cview-dark/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[0.12em] text-cview-primary">
-                Quản trị CView <span className="text-cview-dark/40">/ Tổng quan</span>
-              </div>
-              <div className="mt-1 text-xs text-cview-dark/50">
-                {lastUpdated ? `Cập nhật lúc ${lastUpdated} (UTC+7)` : 'Chưa có dữ liệu thống kê'}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-cview-dark/10 bg-white px-4 py-2 text-xs font-semibold text-cview-dark/70">Toàn hệ thống</span>
-              <span className="rounded-full bg-cview-mint px-4 py-2 text-xs font-bold text-cview-primary">{user?.username || 'Quản trị viên'}</span>
-            </div>
-          </header>
+          <AdminPageHeader
+            section="Tổng quan"
+            lastUpdated={lastUpdated}
+            onRefresh={fetchDashboard}
+            loading={loadingData}
+            username={user?.username}
+          />
 
-          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="mb-1 text-sm font-semibold text-cview-primary">Xin chào, {user?.username || 'Quản trị viên'}</p>
-              <h2 className="text-3xl font-extrabold tracking-tight text-cview-dark">Tổng quan</h2>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={fetchDashboard}
-                className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2.5 text-xs font-bold text-cview-dark transition hover:border-cview-primary/30 hover:bg-cview-mint/50 disabled:opacity-60"
-                disabled={loadingData}
-              >
-                {loadingData ? 'Đang tải...' : 'Làm mới dữ liệu'}
-              </button>
-            </div>
+          <div className="mb-6">
+            <p className="mb-1 text-sm font-semibold text-cview-primary">Xin chào, {user?.username || 'Quản trị viên'}</p>
+            <h2 className="text-3xl font-extrabold tracking-tight text-cview-dark">Tổng quan</h2>
           </div>
 
           {errorMessage && !rejectTarget && (
@@ -281,54 +420,96 @@ export default function AdminDashboardPage() {
               {overdueCount} tin tuyển dụng đang chờ hơn {slaHours} giờ
             </span>
             <a href="#moderation" className="w-fit rounded-xl bg-cview-accent px-4 py-2 text-xs font-bold text-white transition hover:bg-cview-accent/90">
-              Xử lý hàng đợi quá SLA →
+              Xử lý tin chờ duyệt →
             </a>
           </div>
 
-          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-2xl border border-cview-accent/20 bg-white p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin đang chờ duyệt</div>
-              <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {Number(kpis.pending_jobs?.total ?? totalPending ?? 0).toLocaleString('vi-VN')}
+          <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Nhóm 1: Tin đang chờ duyệt */}
+            <div className="flex flex-col justify-between rounded-2xl border border-cview-accent/20 bg-white p-5 shadow-sm lg:col-span-3">
+              <div>
+                <div className="mb-2 text-xs font-semibold text-cview-dark/60">Tin đang chờ duyệt</div>
+                <div className="text-3xl font-extrabold text-cview-dark">
+                  {Number(kpis.pending_jobs?.total ?? totalPending ?? 0).toLocaleString('vi-VN')} tin
+                </div>
               </div>
-              <div className="text-[11px] text-cview-dark/50">{getJobStatusLabel('PENDING')} · Hiện tại</div>
-              <div className="mt-1 text-[11px] font-bold text-cview-accent">
+              <div className="mt-4 border-t border-cview-dark/5 pt-3 text-xs font-bold text-cview-accent">
                 {Number(kpis.pending_jobs?.overdue_24h ?? overdueCount).toLocaleString('vi-VN')} tin quá {slaHours} giờ
               </div>
             </div>
 
-            <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Người dùng & nhà tuyển dụng</div>
-              <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {Number(usersKpi.total_active_accounts ?? 0).toLocaleString('vi-VN')}
-              </div>
-              <div className="text-[11px] text-cview-dark/50">Tổng tài khoản hiện tại</div>
-              <div className="mt-1 text-[11px] font-bold text-cview-primary">
-                {Number(usersKpi.candidates_count ?? 0).toLocaleString('vi-VN')} ứng viên · {Number(usersKpi.recruiters_count ?? 0).toLocaleString('vi-VN')} NTD
+            {/* Nhóm 2: Tài khoản, phân tích CV & tìm kiếm 30 ngày */}
+            <div className="rounded-2xl border border-cview-primary/15 bg-cview-mint/35 p-5 shadow-sm lg:col-span-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:divide-x sm:divide-cview-dark/10">
+                <div className="sm:pr-3">
+                  <div className="text-xs font-semibold text-cview-dark/60">Số tài khoản</div>
+                  <div className="mt-1 text-2xl font-extrabold text-cview-dark">
+                    {Number(usersKpi.total_active_accounts ?? 0).toLocaleString('vi-VN')}
+                  </div>
+                  <div className="mt-2 space-y-0.5 text-[11px] text-cview-dark/70">
+                    <div>
+                      <span className="font-bold text-cview-primary">
+                        {Number(usersKpi.candidates_count ?? 0).toLocaleString('vi-VN')}
+                      </span>{' '}
+                      ứng viên
+                    </div>
+                    <div>
+                      <span className="font-bold text-cview-primary">
+                        {Number(usersKpi.recruiters_count ?? 0).toLocaleString('vi-VN')}
+                      </span>{' '}
+                      nhà tuyển dụng
+                    </div>
+                    <div>
+                      <span className="font-bold text-cview-primary">
+                        {Number(usersKpi.companies_count ?? 0).toLocaleString('vi-VN')}
+                      </span>{' '}
+                      doanh nghiệp
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sm:px-3">
+                  <div className="text-xs font-semibold text-cview-dark/60">Phân tích CV (30 ngày)</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <span className="text-2xl font-extrabold text-cview-dark">
+                      {Number(cvKpi.total_analyses ?? 0).toLocaleString('vi-VN')}
+                    </span>
+                    <TrendBadge diff={cvKpi.diff} changePct={cvKpi.change_pct} />
+                  </div>
+                  <div className="mt-2 text-[11px] text-cview-dark/70">
+                    <span className="font-bold text-cview-dark">
+                      {Number(cvKpi.total_matched_pairs ?? 0).toLocaleString('vi-VN')}
+                    </span>{' '}
+                    cặp CV – Job đã phân tích
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-cview-dark/50">So với 30 ngày trước</div>
+                </div>
+
+                <div className="sm:pl-3">
+                  <div className="text-xs font-semibold text-cview-dark/60">Tìm kiếm việc làm (30 ngày)</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <span className="text-2xl font-extrabold text-cview-dark">
+                      {Number(jobSearchesKpi.total_searches ?? 0).toLocaleString('vi-VN')}
+                    </span>
+                    <TrendBadge diff={jobSearchesKpi.diff} changePct={jobSearchesKpi.change_pct} />
+                  </div>
+                  <div className="mt-2 text-[11px] text-cview-dark/70">Lượt tìm kiếm việc làm</div>
+                  <div className="mt-0.5 text-[10px] text-cview-dark/50">So với 30 ngày trước</div>
+                </div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-cview-primary/15 bg-cview-mint/50 p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Phân tích CV trong 30 ngày</div>
-              <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {Number(cvKpi.total_analyses ?? 0).toLocaleString('vi-VN')}
+            {/* Nhóm 3: Sức khỏe hệ thống */}
+            <div className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm lg:col-span-3">
+              <div>
+                <div className="mb-2 text-xs font-semibold text-cview-dark/60">Sức khỏe hệ thống · 24 giờ</div>
+                <div className="text-3xl font-extrabold text-cview-dark">
+                  {Number(healthKpi.avg_matching_latency_ms ?? 0).toLocaleString('vi-VN')} ms
+                </div>
+                <div className="mt-1 text-[11px] text-cview-dark/50">Thời gian API trung bình</div>
               </div>
-              <div className="text-[11px] text-cview-dark/55">
-                {Number(cvKpi.total_matched_pairs ?? 0).toLocaleString('vi-VN')} cặp CV – Job
-              </div>
-              <div className="mt-1 text-[11px] font-bold text-cview-primary">
-                Điểm phù hợp trung bình: {Number(cvKpi.avg_overall_score ?? 0).toFixed(1)} /100
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-cview-dark/10 bg-white p-5 shadow-sm">
-              <div className="mb-2 text-xs font-semibold text-cview-dark/60">Sức khỏe hệ thống · 24 giờ</div>
-              <div className="mb-3 text-3xl font-extrabold text-cview-dark">
-                {Number(healthKpi.avg_matching_latency_ms ?? 0).toLocaleString('vi-VN')} ms
-              </div>
-              <div className="text-[11px] text-cview-dark/50">Thời gian API trung bình</div>
-              <div className="mt-1 text-[11px] font-bold text-cview-accent">
-                {Number(healthKpi.critical_errors_count ?? 0)} lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()} cần xử lý
+              <div className="mt-4 border-t border-cview-dark/5 pt-3 text-xs font-bold text-cview-accent">
+                {Number(healthKpi.critical_errors_count ?? 0)} lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()}
               </div>
             </div>
           </div>
@@ -338,7 +519,7 @@ export default function AdminDashboardPage() {
               <div>
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Hàng đợi ưu tiên</h3>
+                    <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Tin chờ duyệt</h3>
                     <p className="text-xs text-cview-dark/50">{getJobStatusLabel('PENDING')} · {pendingJobs.length}/{Number(totalPending || 0).toLocaleString('vi-VN')} tin đang chờ</p>
                   </div>
                   <div className="flex items-center gap-2 text-xs">
@@ -375,7 +556,7 @@ export default function AdminDashboardPage() {
                         const isVerified = job.verified !== undefined ? Boolean(job.verified) : job.company_verified === true
                         const createdMs = job.created_at ? Date.parse(job.created_at) : Number.NaN
                         const isOverdue = job.isOverdue ?? (!Number.isNaN(createdMs) && slaAnchorMs - createdMs > 24 * 3600 * 1000)
-                        const slaText = job.slaText || (isOverdue ? 'Quá hạn SLA (>24h)' : 'Trong hạn SLA')
+                        const waitStatusText = isOverdue ? `Chờ quá ${slaHours} giờ` : 'Chờ duyệt'
                         return (
                           <tr key={jobId} className="transition-colors hover:bg-cview-mint/30">
                             <td className="py-3 px-3">
@@ -399,7 +580,7 @@ export default function AdminDashboardPage() {
                             <td className="py-3 px-3">
                               <div>{job.timeSent || (job.created_at ? new Date(job.created_at).toLocaleDateString('vi-VN') : '—')}</div>
                               <div className={`text-[10px] font-bold ${isOverdue ? 'text-cview-accent' : 'text-cview-dark/45'}`}>
-                                {slaText}
+                                {waitStatusText}
                               </div>
                             </td>
                             <td className="py-3 px-3">
@@ -517,11 +698,7 @@ export default function AdminDashboardPage() {
                 </span>
               </div>
 
-              <div className="mb-4 flex h-32 items-center justify-center rounded-xl border border-cview-dark/10 bg-cview-mint/30 text-xs text-cview-dark/50">
-                {Array.isArray(growth.series) && growth.series.length > 0
-                  ? `${growth.series.length} ngày có đăng ký tài khoản mới`
-                  : 'Chưa có dữ liệu tăng trưởng trong khoảng thời gian này'}
-              </div>
+              <AccountGrowthChart series={growth.series} />
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-cview-dark/10 bg-cview-background p-3">

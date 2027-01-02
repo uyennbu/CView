@@ -1,12 +1,14 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.middlewares import ActivityAndSystemErrorLoggingMiddleware
-from app.routers import auth, candidate, jobs, notifications, recruiter, resumes, statistics, pdfs
+from app.routers import auth, candidate, chatbot, jobs, notifications, recruiter, resumes, statistics, pdfs
 from app.services.matching_engine import get_matching_engine
 from app.services.storage import ensure_bucket_exists
 
@@ -39,6 +41,79 @@ app = FastAPI(
 )
 
 
+_FIELD_LABELS_VI = {
+    "identifier": "Email hoặc tên đăng nhập",
+    "email": "Email",
+    "work_email": "Email công việc",
+    "username": "Tên đăng nhập",
+    "password": "Mật khẩu",
+    "full_name": "Họ và tên",
+    "phone": "Số điện thoại",
+    "phone_number": "Số điện thoại",
+    "title": "Tiêu đề",
+    "position": "Vị trí",
+    "message": "Nội dung",
+    "content": "Nội dung",
+    "company_name": "Tên công ty",
+    "tax_code": "Mã số thuế",
+    "deadline": "Hạn nộp",
+    "reason": "Lý do",
+    "file": "Tệp tải lên",
+}
+
+
+def _format_single_validation_error(err: dict) -> str:
+    """Chuyển một lỗi Pydantic 422 sang thông báo tiếng Việt thân thiện, không lộ dữ liệu thô."""
+    loc = [str(part) for part in err.get("loc", []) if part not in ("body", "query", "path")]
+    field_key = loc[-1] if loc else ""
+    field_label = _FIELD_LABELS_VI.get(field_key, "Thông tin")
+    err_type = err.get("type", "")
+    ctx = err.get("ctx") or {}
+
+    if err_type == "missing":
+        return f"Vui lòng nhập {field_label.lower()}."
+    if err_type == "string_too_short":
+        min_len = ctx.get("min_length")
+        if min_len:
+            return f"{field_label} phải có ít nhất {min_len} ký tự."
+        return f"{field_label} quá ngắn."
+    if err_type == "string_too_long":
+        max_len = ctx.get("max_length")
+        if max_len:
+            return f"{field_label} không được vượt quá {max_len} ký tự."
+        return f"{field_label} vượt quá độ dài cho phép."
+    if err_type in ("value_error", "string_pattern_mismatch"):
+        if field_key == "username":
+            return "Tên đăng nhập phải từ 6–50 ký tự, chỉ gồm chữ cái, số và dấu gạch dưới (_)."
+        if field_key == "password":
+            return "Mật khẩu phải bao gồm chữ in hoa, chữ in thường, số và ký tự đặc biệt."
+        return f"{field_label} không đúng định dạng yêu cầu."
+    if err_type in ("int_parsing", "float_parsing", "uuid_parsing"):
+        return f"{field_label} không đúng định dạng hợp lệ."
+    if err_type in ("greater_than_equal", "greater_than"):
+        return f"{field_label} có giá trị nhỏ hơn mức cho phép."
+    if err_type in ("less_than_equal", "less_than"):
+        return f"{field_label} có giá trị lớn hơn mức cho phép."
+
+    return f"{field_label} không hợp lệ. Vui lòng kiểm tra lại."
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError):
+    """Chuẩn hóa lỗi 422 về thông báo tiếng Việt, tránh trả về input nhạy cảm và log kỹ thuật."""
+    sanitized_errors = [
+        {
+            "loc": list(err.get("loc", ())),
+            "msg": _format_single_validation_error(err),
+        }
+        for err in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": sanitized_errors},
+    )
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     """Bổ sung HTTP security headers chống clickjacking, MIME sniffing (OWASP / CHECK_LIST.md)."""
@@ -65,8 +140,8 @@ app.include_router(jobs.router, prefix=settings.API_V1_PREFIX)
 app.include_router(resumes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
 app.include_router(statistics.router, prefix=settings.API_V1_PREFIX)
-# 3. Gắn router cùng prefix API v1
 app.include_router(pdfs.router, prefix=settings.API_V1_PREFIX)
+app.include_router(chatbot.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/", tags=["Root"])

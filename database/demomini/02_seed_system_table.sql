@@ -29,7 +29,7 @@ INSERT INTO accounts (account_id, username, email, password_hash, phone_number, 
     ('a1000000-0000-0000-0000-000000000010', 'candidate02', 'candidate02@gmail.com',     '$2a$12$7K1TmkACc5qBku6Rkkqf.OgxDvAph3F.M8lU9wPZBU2r2QXScoc0C', '0978901232', 'ACTIVE', NOW() - INTERVAL '1 hour'),
     ('a1000000-0000-0000-0000-000000000011', 'candidate03', 'candidate03@yahoo.com',     '$2a$12$7K1TmkACc5qBku6Rkkqf.OgxDvAph3F.M8lU9wPZBU2r2QXScoc0C', '0978901233', 'ACTIVE', NOW() - INTERVAL '2 hours'),
     ('a1000000-0000-0000-0000-000000000012', 'candidate04', 'candidate04@outlook.com',   '$2a$12$7K1TmkACc5qBku6Rkkqf.OgxDvAph3F.M8lU9wPZBU2r2QXScoc0C', '0978901234', 'ACTIVE', NOW() - INTERVAL '3 hours'),
-    ('a1000000-0000-0000-0000-000000000013', 'candidate05', 'candidate05@proton.me',     '$2a$12$7K1TmkACc5qBku6Rkkqf.OgxDvAph3F.M8lU9wPZBU2r2QXScoc0C', '0978901235', 'PENDING', NULL);
+    ('a1000000-0000-0000-0000-000000000013', 'candidate05', 'candidate05@proton.me',     '$2a$12$7K1TmkACc5qBku6Rkkqf.OgxDvAph3F.M8lU9wPZBU2r2QXScoc0C', '0978901235', 'ACTIVE', NULL);
 
 -- =============================================================================
 -- 2. roles (3 role chuẩn theo constraint chk_roles_name)

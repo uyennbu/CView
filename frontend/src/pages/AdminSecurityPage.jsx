@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import IncidentDetailModal from '../components/admin/IncidentDetailModal'
+import AdminPageHeader from '../components/admin/AdminPageHeader'
 import { getIncidentSeverityLabel, getRoleLabel, getSecurityEventLabel, getServiceLabel } from '../utils/statusLabels'
 
 const emptySecurityData = {
@@ -23,6 +24,7 @@ const emptySecurityData = {
   endpointLatencies: [],
   serviceErrors: [],
   incidentLogs: [],
+  activityLogs: [],
 }
 
 function toCsvCell(value) {
@@ -108,6 +110,19 @@ function normalizeSecurityData(data) {
       resolved: Boolean(item.resolved),
       stackTrace: String(item.stackTrace ?? ''),
     })),
+    activityLogs: rows(source.activityLogs).map((item, index) => ({
+      id: String(item.id ?? `activity-${index + 1}`),
+      time: String(item.time ?? '—'),
+      date: String(item.date ?? '—'),
+      username: String(item.username ?? 'Hệ thống'),
+      actionType: String(item.actionType ?? '—'),
+      targetEntity: String(item.targetEntity ?? '—'),
+      targetId: String(item.targetId ?? '—'),
+      method: String(item.method ?? '—'),
+      path: String(item.path ?? '—'),
+      statusCode: item.statusCode !== null && item.statusCode !== undefined ? toFiniteNumber(item.statusCode) : null,
+      durationMs: item.durationMs !== null && item.durationMs !== undefined ? toFiniteNumber(item.durationMs) : null,
+    })),
   }
 }
 
@@ -127,6 +142,19 @@ export default function AdminSecurityPage() {
   const [severityFilter, setSeverityFilter] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [sortOrder, setSortOrder] = useState('NEWEST')
+  const [incidentPage, setIncidentPage] = useState(1)
+  const incidentPageSize = 10
+
+  // States bộ lọc & phân trang Log hệ thống
+  const [activityActionFilter, setActivityActionFilter] = useState('ALL')
+  const [activitySearch, setActivitySearch] = useState('')
+  const [activityPage, setActivityPage] = useState(1)
+  const activityPageSize = 10
+
+  // States sắp xếp & phân trang Độ trễ theo đường dẫn API
+  const [endpointSortOrder, setEndpointSortOrder] = useState('DESC')
+  const [endpointPage, setEndpointPage] = useState(1)
+  const endpointPageSize = 5
 
   // State Modal Stack Trace
   const [selectedIncident, setSelectedIncident] = useState(null)
@@ -219,6 +247,47 @@ export default function AdminSecurityPage() {
     ? [...matchingIncidents].reverse()
     : matchingIncidents
 
+  const incidentTotalPages = Math.max(1, Math.ceil(filteredIncidents.length / incidentPageSize))
+  const safeIncidentPage = Math.min(incidentPage, incidentTotalPages)
+  const paginatedIncidents = filteredIncidents.slice(
+    (safeIncidentPage - 1) * incidentPageSize,
+    safeIncidentPage * incidentPageSize
+  )
+
+  const filteredActivities = useMemo(() => {
+    const q = activitySearch.trim().toLowerCase()
+    return (Array.isArray(securityData.activityLogs) ? securityData.activityLogs : []).filter((item) => {
+      const matchAction = activityActionFilter === 'ALL' || item.actionType === activityActionFilter
+      const matchQuery =
+        !q ||
+        String(item.username ?? '').toLowerCase().includes(q) ||
+        String(item.path ?? '').toLowerCase().includes(q) ||
+        String(item.actionType ?? '').toLowerCase().includes(q) ||
+        String(item.targetId ?? '').toLowerCase().includes(q)
+      return matchAction && matchQuery
+    })
+  }, [securityData.activityLogs, activityActionFilter, activitySearch])
+
+  const activityTotalPages = Math.max(1, Math.ceil(filteredActivities.length / activityPageSize))
+  const safeActivityPage = Math.min(activityPage, activityTotalPages)
+  const paginatedActivities = filteredActivities.slice(
+    (safeActivityPage - 1) * activityPageSize,
+    safeActivityPage * activityPageSize
+  )
+
+  const sortedEndpointLatencies = useMemo(() => {
+    const items = Array.isArray(securityData.endpointLatencies) ? [...securityData.endpointLatencies] : []
+    items.sort((a, b) => (endpointSortOrder === 'ASC' ? a.ms - b.ms : b.ms - a.ms))
+    return items
+  }, [securityData.endpointLatencies, endpointSortOrder])
+
+  const endpointTotalPages = Math.max(1, Math.ceil(sortedEndpointLatencies.length / endpointPageSize))
+  const safeEndpointPage = Math.min(endpointPage, endpointTotalPages)
+  const paginatedEndpointLatencies = sortedEndpointLatencies.slice(
+    (safeEndpointPage - 1) * endpointPageSize,
+    safeEndpointPage * endpointPageSize
+  )
+
   // Tính tọa độ biểu đồ đường SVG cho Latency
   const chartGeometry = useMemo(() => {
     const points = Array.isArray(securityData.apiLatency?.timeline)
@@ -226,18 +295,32 @@ export default function AdminSecurityPage() {
       : []
     const width = 520
     const height = 160
-    const padX = 28
+    const padX = 44
     const padY = 24
-    const maxVal = 300
+    const rawMax = Math.max(300, ...points.map((pt) => Number(pt.ms || 0)))
+    const maxVal =
+      rawMax <= 500
+        ? Math.ceil(rawMax / 100) * 100
+        : Math.ceil(rawMax / 1000) * 1000
+    const yTicks = [
+      0,
+      Math.round(maxVal / 3),
+      Math.round((maxVal * 2) / 3),
+      maxVal,
+    ]
 
     const coords = points.map((pt, idx) => {
-      const x = padX + (idx * (width - padX * 2)) / Math.max(points.length - 1, 1)
-      const y = height - padY - (pt.ms / maxVal) * (height - padY * 2)
-      return { ...pt, x, y }
+      const val = Number(pt.ms || 0)
+      const x =
+        points.length === 1
+          ? width / 2
+          : padX + (idx * (width - padX * 2)) / (points.length - 1)
+      const y = height - padY - (val / maxVal) * (height - padY * 2)
+      return { ...pt, ms: val, x, y }
     })
 
     const polylinePoints = coords.map((c) => `${c.x},${c.y}`).join(' ')
-    return { width, height, coords, polylinePoints }
+    return { width, height, padX, padY, maxVal, yTicks, coords, polylinePoints }
   }, [securityData.apiLatency.timeline])
 
   if (loading) {
@@ -353,39 +436,18 @@ export default function AdminSecurityPage() {
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1440px]">
           {/* Header */}
-          <header className="mb-7 flex flex-col gap-4 border-b border-cview-dark/10 pb-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[0.12em] text-cview-primary">
-                Quản trị CView <span className="text-cview-dark/40">/ An ninh & Hệ thống</span>
-              </div>
-              <div className="mt-1 text-xs text-cview-dark/50">
-                {lastUpdated
-                  ? `Tải dữ liệu lúc ${lastUpdated.toLocaleString('vi-VN')}`
-                  : 'Chưa có dữ liệu giám sát'}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-cview-dark/10 bg-white px-4 py-2 text-xs font-semibold text-cview-dark/70">
-                Toàn hệ thống
-              </span>
-              <span className="rounded-full bg-cview-mint px-4 py-2 text-xs font-bold text-cview-primary">
-                {user?.username || 'Quản trị viên'}
-              </span>
-            </div>
-          </header>
+          <AdminPageHeader
+            section="An ninh & Hệ thống"
+            lastUpdated={lastUpdated}
+            onRefresh={fetchSecurityMetrics}
+            loading={loadingData}
+            username={user?.username}
+          />
 
           {/* Title & Actions */}
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-3xl font-extrabold tracking-tight text-cview-dark">An ninh & Hệ thống</h2>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={fetchSecurityMetrics}
-                disabled={loadingData}
-                className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2.5 text-xs font-bold text-cview-dark transition hover:border-cview-primary/30 hover:bg-cview-mint/40 disabled:opacity-60"
-              >
-                {loadingData ? 'Đang làm mới...' : 'Làm mới dữ liệu'}
-              </button>
               <button
                 type="button"
                 onClick={handleExport}
@@ -507,52 +569,55 @@ export default function AdminSecurityPage() {
                 </span>
               </div>
 
-              <div className="w-full overflow-x-auto">
-                <svg
-                  viewBox={`0 0 ${chartGeometry.width} ${chartGeometry.height + 24}`}
-                  className="h-48 w-full min-w-[380px]"
-                  role="img"
-                  aria-label="Biểu đồ thời gian phản hồi API trong 24 giờ"
-                >
-                  {/* Đường lưới ngang */}
-                  {[0, 100, 200, 300].map((tick) => {
-                    const y =
-                      chartGeometry.height -
-                      24 -
-                      (tick / 300) * (chartGeometry.height - 48)
-                    return (
-                      <g key={tick}>
-                        <line
-                          x1={28}
-                          y1={y}
-                          x2={chartGeometry.width - 28}
-                          y2={y}
-                          stroke="currentColor"
-                          className="text-cview-dark/10"
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={20}
-                          y={y + 3}
-                          textAnchor="end"
-                          className="fill-cview-dark/45 text-[9px] font-medium"
-                        >
-                          {tick}
-                        </text>
-                      </g>
-                    )
-                  })}
+              {chartGeometry.coords.length > 0 ? (
+                <div className="w-full overflow-x-auto">
+                  <svg
+                    viewBox={`0 0 ${chartGeometry.width} ${chartGeometry.height + 24}`}
+                    className="h-48 w-full min-w-[380px]"
+                    role="img"
+                    aria-label="Biểu đồ thời gian phản hồi API trong 30 ngày"
+                  >
+                    {/* Đường lưới ngang */}
+                    {chartGeometry.yTicks.map((tick) => {
+                      const y =
+                        chartGeometry.height -
+                        chartGeometry.padY -
+                        (tick / chartGeometry.maxVal) * (chartGeometry.height - chartGeometry.padY * 2)
+                      return (
+                        <g key={tick}>
+                          <line
+                            x1={chartGeometry.padX}
+                            y1={y}
+                            x2={chartGeometry.width - 16}
+                            y2={y}
+                            stroke="currentColor"
+                            className="text-cview-dark/10"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={chartGeometry.padX - 8}
+                            y={y + 3}
+                            textAnchor="end"
+                            className="fill-cview-dark/45 text-[9px] font-medium"
+                          >
+                            {tick.toLocaleString('vi-VN')}
+                          </text>
+                        </g>
+                      )
+                    })}
 
-                  {/* Đường nối dữ liệu */}
-                  <polyline
-                    fill="none"
-                    stroke="currentColor"
-                    className="text-cview-primary"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={chartGeometry.polylinePoints}
-                  />
+                    {/* Đường nối dữ liệu */}
+                    {chartGeometry.coords.length > 1 && (
+                      <polyline
+                        fill="none"
+                        stroke="currentColor"
+                        className="text-cview-primary"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={chartGeometry.polylinePoints}
+                      />
+                    )}
 
                   {/* Các điểm dữ liệu & nhãn */}
                   {chartGeometry.coords.map((pt) => (
@@ -584,6 +649,11 @@ export default function AdminSecurityPage() {
                   ))}
                 </svg>
               </div>
+              ) : (
+                <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-cview-dark/15 text-xs text-cview-dark/50">
+                  Chưa có dữ liệu thời gian phản hồi trong 30 ngày qua.
+                </div>
+              )}
             </div>
           </div>
 
@@ -626,33 +696,77 @@ export default function AdminSecurityPage() {
             </div>
 
             {/* Độ trễ theo đường dẫn API */}
-            <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
-              <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Độ trễ theo đường dẫn API</h3>
-              <div className="space-y-3">
-                {securityData.endpointLatencies.length > 0 ? (
-                  securityData.endpointLatencies.map((ep) => (
-                    <div
-                      key={`${ep.method}-${ep.path}`}
-                      className="flex items-center justify-between rounded-xl bg-cview-background px-4 py-3 text-xs"
-                    >
-                      <div className="font-mono font-semibold text-cview-dark">
-                        <span className="mr-2 font-bold text-cview-primary">{ep.method}</span>
-                        <span>{ep.path}</span>
-                      </div>
-                      <span
-                        className={`font-bold ${ep.ms >= 400 ? 'text-amber-700' : 'text-cview-primary'
-                          }`}
+            <div className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
+              <div>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-lg font-extrabold text-cview-dark">
+                    Độ trễ theo đường dẫn API ({sortedEndpointLatencies.length})
+                  </h3>
+                  <select
+                    aria-label="Sắp xếp theo độ trễ API"
+                    value={endpointSortOrder}
+                    onChange={(e) => {
+                      setEndpointSortOrder(e.target.value)
+                      setEndpointPage(1)
+                    }}
+                    className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-1.5 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
+                  >
+                    <option value="DESC">Độ trễ: Cao → Thấp</option>
+                    <option value="ASC">Độ trễ: Thấp → Cao</option>
+                  </select>
+                </div>
+                <div className="space-y-3">
+                  {paginatedEndpointLatencies.length > 0 ? (
+                    paginatedEndpointLatencies.map((ep) => (
+                      <div
+                        key={`${ep.method}-${ep.path}`}
+                        className="flex items-center justify-between rounded-xl bg-cview-background px-4 py-3 text-xs"
                       >
-                        {ep.ms} ms
-                      </span>
+                        <div className="font-mono font-semibold text-cview-dark">
+                          <span className="mr-2 font-bold text-cview-primary">{ep.method}</span>
+                          <span>{ep.path}</span>
+                        </div>
+                        <span
+                          className={`font-bold whitespace-nowrap ${ep.ms >= 400 ? 'text-amber-700' : 'text-cview-primary'
+                            }`}
+                        >
+                          {ep.ms} ms
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-cview-dark/15 p-5 text-center text-xs text-cview-dark/50">
+                      Chưa có dữ liệu độ trễ API.
                     </div>
-                  ))
-                ) : (
-                  <div className="rounded-xl border border-dashed border-cview-dark/15 p-5 text-center text-xs text-cview-dark/50">
-                    Chưa có dữ liệu độ trễ API.
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
+
+              {sortedEndpointLatencies.length > endpointPageSize && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-cview-dark/10 pt-3 text-xs text-cview-dark/65">
+                  <span>
+                    Trang {safeEndpointPage} / {endpointTotalPages}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEndpointPage((p) => Math.max(1, p - 1))}
+                      disabled={safeEndpointPage <= 1}
+                      className="rounded-lg border border-cview-dark/15 bg-white px-2.5 py-1 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                    >
+                      Trước
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEndpointPage((p) => Math.min(endpointTotalPages, p + 1))}
+                      disabled={safeEndpointPage >= endpointTotalPages}
+                      className="rounded-lg border border-cview-dark/15 bg-white px-2.5 py-1 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                    >
+                      Sau
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -713,7 +827,10 @@ export default function AdminSecurityPage() {
               <select
                 aria-label="Lọc theo phân hệ"
                 value={serviceFilter}
-                onChange={(e) => setServiceFilter(e.target.value)}
+                onChange={(e) => {
+                  setServiceFilter(e.target.value)
+                  setIncidentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Phân hệ: Tất cả</option>
@@ -726,7 +843,10 @@ export default function AdminSecurityPage() {
               <select
                 aria-label="Lọc theo mức độ"
                 value={severityFilter}
-                onChange={(e) => setSeverityFilter(e.target.value)}
+                onChange={(e) => {
+                  setSeverityFilter(e.target.value)
+                  setIncidentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="ALL">Mức độ: Tất cả</option>
@@ -739,7 +859,10 @@ export default function AdminSecurityPage() {
                 type="text"
                 aria-label="Tìm trong nhật ký sự cố"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setIncidentPage(1)
+                }}
                 placeholder="Tìm mã lỗi / mã theo dõi..."
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
@@ -747,7 +870,10 @@ export default function AdminSecurityPage() {
               <select
                 aria-label="Sắp xếp nhật ký sự cố"
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
+                onChange={(e) => {
+                  setSortOrder(e.target.value)
+                  setIncidentPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
               >
                 <option value="NEWEST">Mới nhất trước</option>
@@ -769,8 +895,8 @@ export default function AdminSecurityPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cview-dark/5">
-                  {filteredIncidents.length > 0 ? (
-                    filteredIncidents.map((item) => (
+                  {paginatedIncidents.length > 0 ? (
+                    paginatedIncidents.map((item) => (
                       <tr
                         key={item.id}
                         className={`transition-colors ${item.resolved
@@ -829,6 +955,177 @@ export default function AdminSecurityPage() {
                 </tbody>
               </table>
             </div>
+
+            {/* Phân trang bảng sự cố */}
+            {filteredIncidents.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-cview-dark/10 pt-4 text-xs text-cview-dark/65">
+                <span>
+                  Hiển thị {(safeIncidentPage - 1) * incidentPageSize + 1}–
+                  {Math.min(safeIncidentPage * incidentPageSize, filteredIncidents.length)} / {filteredIncidents.length} sự cố
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIncidentPage((p) => Math.max(1, p - 1))}
+                    disabled={safeIncidentPage <= 1}
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                  >
+                    Trước
+                  </button>
+                  <span className="font-bold text-cview-dark">
+                    Trang {safeIncidentPage} / {incidentTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIncidentPage((p) => Math.min(incidentTotalPages, p + 1))}
+                    disabled={safeIncidentPage >= incidentTotalPages}
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 6. BẢNG LOG HOẠT ĐỘNG HỆ THỐNG */}
+          <section className="mt-6 rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-cview-dark">Nhật ký hoạt động hệ thống</h3>
+                <p className="text-xs text-cview-dark/50">
+                  Lịch sử thao tác API và hành vi người dùng được ghi nhận tự động
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <select
+                aria-label="Lọc theo hành động hệ thống"
+                value={activityActionFilter}
+                onChange={(e) => {
+                  setActivityActionFilter(e.target.value)
+                  setActivityPage(1)
+                }}
+                className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/75 outline-none focus:border-cview-primary"
+              >
+                <option value="ALL">Hành động: Tất cả</option>
+                <option value="SEARCH_JOB">Tìm kiếm việc làm (SEARCH_JOB)</option>
+                <option value="VIEW_JOB">Xem chi tiết việc làm (VIEW_JOB)</option>
+                <option value="SAVE_JOB">Lưu việc làm (SAVE_JOB)</option>
+                <option value="APPLY_JOB">Ứng tuyển (APPLY_JOB)</option>
+                <option value="UPLOAD_RESUME">Tải lên CV (UPLOAD_RESUME)</option>
+                <option value="ANALYZE_CV">Phân tích CV (ANALYZE_CV)</option>
+                <option value="CREATE_JOB_POST">Đăng tin tuyển dụng (CREATE_JOB_POST)</option>
+                <option value="APPROVE_JOB_POST">Kiểm duyệt tin (APPROVE_JOB_POST)</option>
+              </select>
+
+              <input
+                type="text"
+                aria-label="Tìm trong log hệ thống"
+                value={activitySearch}
+                onChange={(e) => {
+                  setActivitySearch(e.target.value)
+                  setActivityPage(1)
+                }}
+                placeholder="Tìm tài khoản, đường dẫn API, mã đối tượng..."
+                className="rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
+              />
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-cview-dark/10 bg-cview-background text-cview-dark/65">
+                    <th className="py-3 px-3">Thời gian</th>
+                    <th className="py-3 px-3">Tài khoản</th>
+                    <th className="py-3 px-3">Hành động</th>
+                    <th className="py-3 px-3">Đối tượng</th>
+                    <th className="py-3 px-3">Đường dẫn API</th>
+                    <th className="py-3 px-3 text-right">Độ trễ / Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-cview-dark/5">
+                  {paginatedActivities.length > 0 ? (
+                    paginatedActivities.map((item) => (
+                      <tr key={item.id} className="transition-colors hover:bg-cview-mint/20">
+                        <td className="py-3 px-3 font-medium text-cview-dark/75 whitespace-nowrap">
+                          <div>{item.time}</div>
+                          <div className="text-[11px] text-cview-dark/45">{item.date}</div>
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-cview-dark">
+                          {item.username}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="inline-block whitespace-nowrap rounded-full bg-cview-mint px-2.5 py-0.5 text-[11px] font-bold text-cview-primary">
+                            {item.actionType}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-cview-dark/75">
+                          <div className="font-semibold">{item.targetEntity}</div>
+                          {item.targetId && item.targetId !== '—' && (
+                            <div className="font-mono text-[10px] text-cview-dark/45 truncate max-w-[160px]" title={item.targetId}>
+                              {item.targetId}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 font-mono text-[11px] text-cview-dark/80">
+                          <span className="mr-1.5 font-bold text-cview-primary">{item.method}</span>
+                          <span>{item.path}</span>
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          {item.durationMs !== null && (
+                            <span className="font-bold text-cview-dark">{Math.round(item.durationMs)} ms</span>
+                          )}
+                          {item.statusCode !== null && (
+                            <span className="ml-2 rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-700">
+                              {item.statusCode}
+                            </span>
+                          )}
+                          {item.durationMs === null && item.statusCode === null && '—'}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-cview-dark/50">
+                        Chưa ghi nhận nhật ký hoạt động nào khớp với bộ lọc.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredActivities.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-cview-dark/10 pt-4 text-xs text-cview-dark/65">
+                <span>
+                  Hiển thị {(safeActivityPage - 1) * activityPageSize + 1}–
+                  {Math.min(safeActivityPage * activityPageSize, filteredActivities.length)} / {filteredActivities.length} bản ghi
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                    disabled={safeActivityPage <= 1}
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                  >
+                    Trước
+                  </button>
+                  <span className="font-bold text-cview-dark">
+                    Trang {safeActivityPage} / {activityTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActivityPage((p) => Math.min(activityTotalPages, p + 1))}
+                    disabled={safeActivityPage >= activityTotalPages}
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </main>

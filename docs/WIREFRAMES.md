@@ -2,118 +2,143 @@
 
 ---
 
-## 1. Theo dõi thống kê trong UI Nhà tuyển dụng
+> **Ghi chú cập nhật:** Tài liệu này đã được chỉnh sửa bám theo giao diện triển khai thực tế trong frontend.
+> Các số liệu hiển thị trong ứng dụng được lấy từ CSDL/API và có thể thay đổi; không sử dụng các con số mẫu cố định.
 
-**[CVIEW Logo]** | **Tổng quan** | Tin tuyển dụng | Hồ sơ ứng viên | **[MA] Minh Anh (Nhà tuyển dụng)** | [Đăng xuất]
+## 1. UI Nhà tuyển dụng
 
-### Không gian nhà tuyển dụng
-# Tổng quan tuyển dụng
-> Theo dõi các tin đang mở và tiếp cận ứng viên phù hợp.
+### Điều hướng
+**[CView Logo]** | Trang chủ | **Tổng quan** | Đăng tuyển | [Chuông thông báo] | [Thông tin tài khoản] | [Đăng xuất]
+
+Route:
+- `/recruiter/dashboard`: Tổng quan nhà tuyển dụng
+- `/recruiter/post-job`: Đăng tin tuyển dụng
+- `/recruiter/account`: Tài khoản nhà tuyển dụng
+
+### Trang Tổng quan tuyển dụng
+
+**Tiêu đề:** Tổng quan tuyển dụng  
+**Bên phải:** Tháng hiện tại
 
 #### Chỉ số tổng quan
-| 💼 Việc làm đang mở | 👥 Tổng ứng viên tiềm năng | 🔖 Lượt ứng viên lưu tin |
+| Tổng tin đã đăng | Tin đang chờ duyệt | Lượt xem trung bình |
 | :--- | :--- | :--- |
-| **5** tin tuyển dụng | **62** ứng viên | **146** lượt lưu |
-| *Tất cả tin đang mở được hiển thị bên dưới.* | *Ứng viên duy nhất có điểm phù hợp > 80%, không đếm trùng giữa các tin đang mở.* | *Tổng lượt lưu của ứng viên đối với các tin tuyển dụng đang mở.* |
+| Số tất cả tin của nhà tuyển dụng | Số tin trạng thái `PENDING` | Trung bình lượt xem trên mỗi tin |
 
-#### 📋 Theo dõi hiệu suất tuyển dụng
-> Danh sách tin đang mở và số ứng viên có mức độ phù hợp cao.
+#### Biểu đồ lượt tiếp cận
+- Hiển thị biểu đồ lượt tiếp cận tin tuyển dụng.
+- Dữ liệu được tải từ API thống kê nhà tuyển dụng.
 
-| Tên công việc | Ứng viên có điểm phù hợp > 80% | Hành động |
-| :--- | :---: | :--- |
-| Lập trình viên Frontend (React) | **24** | `[Xem danh sách ứng viên →]` |
-| Lập trình viên Backend (Node.js) | **18** | `[Xem danh sách ứng viên →]` |
-| Chuyên viên thiết kế UI/UX | **15** | `[Xem danh sách ứng viên →]` |
-| Chuyên viên phân tích nghiệp vụ | **12** | `[Xem danh sách ứng viên →]` |
-| Kỹ sư kiểm thử phần mềm (QA/QC) | **9** | `[Xem danh sách ứng viên →]` |
+#### Tin tuyển dụng của bạn
+| Tên công việc | Ngày đăng | Trạng thái | Hành động |
+| :--- | :--- | :--- | :--- |
+| Tên vị trí, lĩnh vực và khu vực | Ngày tạo tin | Chờ duyệt / Đã duyệt / Từ chối | Xem chi tiết |
 
-*Hiển thị toàn bộ 5 tin tuyển dụng đang mở*
+**Bộ lọc:** Tất cả trạng thái | Chờ duyệt | Đã duyệt | Từ chối  
+**Phân trang:** Điều hướng lùi/trang/tiến  
+**Modal chi tiết:** Hiển thị thông tin và trạng thái của tin tuyển dụng đã chọn.
 
 ---
 
-## 2. Wireframe cho Admin Portal (Quản lý người dùng, Kiểm duyệt bài đăng, Thống kê hệ thống)
+## 2. Admin Portal
 
-**[CView Logo]** | Không gian quản trị > Tổng quan hệ thống | **[🔔] [LA] Trần Linh Anh (Quản trị viên hệ thống)**
+### Menu điều hướng trái
+- Tổng quan
+- Kiểm duyệt tin
+- Ứng viên
+- Nhà tuyển dụng
+- An ninh & Hệ thống
 
-### Menu Điều Hướng Trái (Sidebar)
-- 📁 Tổng quan
-- 📝 Kiểm duyệt tin [24]
-- 👥 Quản lý người dùng
-- 🏢 Quản lý doanh nghiệp
-- ✉ Tin tuyển dụng
-- 📊 Báo cáo thống kê
----
-- ⚙ Cài đặt hệ thống
-- 📋 Nhật ký hoạt động
-- ❓ Trung tâm trợ giúp
-- 🛡 *An toàn. Đúng cơ hội. (Quy tắc kiểm duyệt) ->*
+Admin sử dụng sidebar cố định trên màn hình desktop và thanh điều hướng cuộn ngang trên màn hình nhỏ.
 
-### Không gian làm việc chính (Workspace)
-**BÁO CÁO QUẢN TRỊ / Tháng 09.2026**
-# Vận hành an toàn. Kết nối hiệu quả.
-> Theo dõi tăng trưởng CView, kiểm duyệt tin và chất lượng ghép nối toàn hệ thống. `[⬇ Xuất báo cáo]`
+### 2.1. Trang Tổng quan
 
-**Bộ lọc:** `[7 ngày]` `[(•) 30 ngày]` `[90 ngày]` | `[📅 01/09 - 30/09/2026]` | Phạm vi: Toàn hệ thống
+**Route:** `/admin/dashboard`
 
-| ⏳ Bài chờ duyệt | ✅ Bài đã duyệt | ❌ Bài bị từ chối |
-| :--- | :--- | :--- |
-| **24** bài | **1.080** bài | **120** bài |
-| *Đang đợi kiểm duyệt - ĐÃ ĐẾN HẠN* <br> 2 bài sắp quá hạn - Cần duyệt ngay | *Được duyệt trong tháng* <br> 90% trong chu kỳ kiểm duyệt | *Bị từ chối trong tháng* <br> 10% trong chu kỳ kiểm duyệt |
+**Header:** Quản trị CView / Tổng quan | Tải dữ liệu lúc ... (UTC+7) | Toàn hệ thống | Tên quản trị viên
 
-*(i) Các quyết định kiểm duyệt có thể được cập nhật, thông báo sẽ gửi tới tài khoản quản trị.*
+**Nội dung chính:**
+- Chào mừng và tiêu đề `Tổng quan`
+- Các chỉ số tổng quan được lấy từ API thống kê admin
+- Phần tăng trưởng tài khoản
+- Thống kê CV đã phân tích
+- Tình trạng hệ thống
+- Khu vực kiểm duyệt tin và hoạt động gần đây
+- Khoảng trống, sai khác hoặc lỗi dữ liệu được thông báo rõ trên giao diện
 
-### Bài đăng đang chờ bạn kiểm duyệt
-> Nhận mô tả công việc -> Kiểm duyệt nội dung -> Đăng bài | `[Tất cả bài đăng →]`
+### 2.2. Trang Kiểm duyệt tin
 
-**Bộ lọc:** `[Tất cả 24]` `[Chờ trên 24 giờ 3]` | **Tìm kiếm:** `[🔍 Tìm vị trí, công ty, mã tin...]` `[Cũ nhất trước v]`
+**Route:** `/admin/moderation`
 
-| VỊ TRÍ / DOANH NGHIỆP | KHU VỰC / LƯƠNG GỘP | GỬI LÚC / THỜI GIAN CHỜ | NỘI DUNG | THAO TÁC |
+**Các khu vực chính:**
+- Bộ lọc khoảng thời gian: 7 ngày, 30 ngày, 90 ngày, Toàn thời gian
+- Nút Làm mới dữ liệu
+- Nút Xuất danh sách CSV
+
+**Thống kê:**
+| Tin chờ duyệt | Quá SLA 24 giờ | Đã duyệt trong kỳ | Từ chối trong kỳ |
+| :--- | :--- | :--- | :--- |
+| Số tin `PENDING` | Số tin quá thời hạn SLA | Số tin đã duyệt | Số tin bị từ chối |
+
+**Bổ sung:**
+- Biểu đồ quyết định kiểm duyệt
+- Top lý do từ chối
+- Hàng đợi kiểm duyệt tuyển dụng
+
+**Bộ lọc hàng đợi:** Tìm vị trí/công ty | SLA | Lĩnh vực | Chờ lâu nhất/Mới gửi gần đây
+
+| Vị trí / Mã tin | Công ty / MST | Mức lương | Thời gian gửi duyệt | Thao tác |
 | :--- | :--- | :--- | :--- | :--- |
-| **[SV] Lập trình viên Backend** <br> Công ty Công nghệ Sao Việt `✓` <br> *JD-1024 - Java, Spring Boot - 2 năm KN* | Hà Nội · Toàn thời gian <br> 25 – 35 triệu/tháng | 29/09 · 08:30 <br> **48 giờ 30 phút · >24h** | Xem mô tả ↗ | `[✓ Duyệt]` `[Từ chối]` |
-| **[AT] Chuyên viên phân tích dữ liệu** <br> Ngân hàng An Tín `✓` <br> *JD-1025 - SQL, Power BI - 1 năm KN* | TP. Hồ Chí Minh <br> 20 – 28 triệu/tháng | 29/09 · 14:00 <br> **43 giờ · >24h** | Xem mô tả ↗ | `[✓ Duyệt]` `[Từ chối]` |
-| **[LM] Thiết kế UI/UX** <br> Công ty Công nghệ Lối Mới `✓` <br> *JD-1026 - Figma, Design system - 2 năm KN* | Từ xa · Toàn thời gian <br> 18 – 25 triệu/tháng | 30/09 · 07:45 <br> **25 giờ 15 phút · >24h** | Xem mô tả ↗ | `[✓ Duyệt]` `[Từ chối]` |
-| **[M] Chuyên viên Digital Marketing** <br> Thương mại Mây `✓` <br> *JD-1027 - SEO, Google Ads - 1 năm KN* | Đà Nẵng · Toàn thời gian <br> 12 – 18 triệu/tháng | 30/09 · 15:20 <br> **17 giờ 40 phút** | Xem mô tả ↗ | `[✓ Duyệt]` `[Từ chối]` |
-| **[MP] Chuyên viên kinh doanh** <br> Giải pháp Minh Phát `✓` <br> *JD-1028 - B2B, CRM - 1 năm KN* | Hà Nội · Toàn thời gian <br> 15 – 22 triệu/tháng | 01/10 · 07:30 <br> **1 giờ 30 phút** | Xem mô tả ↗ | `[✓ Duyệt]` `[Từ chối]` |
+| Vị trí và mã tin | Tên công ty và trạng thái xác thực MST | Mức lương hoặc Thỏa thuận | Ngày gửi và trạng thái SLA | Xem nhanh JD / Duyệt / Từ chối |
 
-*Hiển thị 1–5 trong 24 bài chờ duyệt - Doanh nghiệp đã xác minh* | `<` **`1`** `2` `3` `4` `5` `>`
+### 2.3. Trang Quản lý ứng viên
 
----
+**Route:** `/admin/candidates`
 
-### Nhịp tăng trưởng của CView
-> Tài khoản mới & nội dung được tạo trên hệ thống
+**Thống kê:**
+- Tổng ứng viên
+- Đang hoạt động
+- Tổng lượt phân tích CV
+- Tài khoản bị khóa
 
-#### Biểu đồ đường (Tăng trưởng)
-| Người dùng mới theo tháng | CV tải lên & bài đăng mới |
-| :--- | :--- |
-| *04-09/2026 - Đơn vị: tài khoản đăng ký mới* <br><br> **(•) Người tìm việc:** Tăng từ ~1,600 (T04) lên **3,004** (T09) <br> **(•) Nhà tuyển dụng:** Tăng từ ~150 (T04) lên **408** (T09) <br><br> 💡 *Tháng 9: 3.400 tài khoản mới, tăng 15,3% so với tháng 8 (2.950).* | *Tháng 09/2026 - Đơn vị: lượt CV / bài gửi mới mỗi tuần* <br><br> **(•) CV tải lên:** Tăng lên **1.800** (tuần cuối) <br> **(•) Bài gửi mới:** Tăng lên **370** (tuần cuối) <br><br> 💡 *CV tính theo lượt tải thành công, có thể lặp người dùng.* |
+**Bảng ứng viên:**
+| Ứng viên | Vị trí mục tiêu | Hoạt động CView | Hoạt động cuối | Trạng thái | Thao tác |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Tên, email, mã ứng viên | Vị trí/lương hoặc chưa cập nhật | Số CV đã phân tích, việc đã lưu | Hoạt động gần nhất, ngày tham gia | ACTIVE / LOCKED | Xem hồ sơ / Khóa hoặc Mở khóa |
 
-### Ai đang tham gia? Ngành nào đang dẫn đầu?
+**Bộ lọc:** Tìm kiếm | Trạng thái tài khoản | Tình trạng CV | Sắp xếp
 
-#### Phân bổ tỷ trọng
-| Tỷ trọng người dùng (Khối tròn) | Ngành nghề có nhiều bài đăng nhất (Khối tròn) |
-| :--- | :--- |
-| *Tài khoản đang hoạt động tại 09:00, 01/10/2026* <br><br> **Tổng: 48.000 Tài khoản** <br> 🟢 **90%** - Người tìm việc (43.200 tài khoản) <br> ⚪ **10%** - Nhà tuyển dụng (4.800 tài khoản) | *1.080 bài được duyệt trong tháng 09/2026* <br><br> **1.080 Bài duyệt** <br> 🟢 **35%** - Công nghệ thông tin (370 bài) <br> ⚪ **25%** - Kinh doanh / Bán hàng (270 bài) <br> ⚪ **20%** - Marketing / Truyền thông (216 bài) <br> ⚪ **10%** - Tài chính / Kế toán (108 bài) <br> ⚪ **10%** - Ngành khác (108 bài) |
+### 2.4. Trang Quản lý nhà tuyển dụng & doanh nghiệp
 
-### Chất lượng ghép cặp toàn hệ thống
-> Tháng 09/2026 - Chỉ số chất lượng gợi ý, không phải tỷ lệ tuyển dụng thành công
+**Route:** `/admin/recruiters`
 
-**Tỷ lệ ghép cặp thành công (đạt ngưỡng)**
-# 72,0%
-`[↗ +4 điểm % so với tháng 8 (68,0%)]`
-*14.400 / 20.000 cặp CV-tin có điểm matching >= 70%*
+**Thống kê:**
+- Tổng nhà tuyển dụng
+- Đã xác thực MST
+- Chờ xác thực MST
+- Tài khoản bị khóa
 
-**Tỷ lệ đạt ngưỡng theo tuần (0-100%)**
-- 01-07/09: `[========       ]` **66%** (3.300/5.000)
-- 08-14/09: `[=========      ]` **70%** (3.500/5.000)
-- 15-21/09: `[==========     ]` **74%** (3.700/5.000)
-- 22-30/09: `[===========    ]` **78%** (3.900/5.000)
+**Bảng nhà tuyển dụng:**
+| Doanh nghiệp & Người đại diện | MST | Tin tuyển dụng | Trạng thái TK | Thao tác |
+| :--- | :--- | :--- | :--- | :--- |
+| Tên công ty, người liên hệ, email | Mã MST và trạng thái xác thực | Tin đang hiển thị, chờ duyệt, từ chối | ACTIVE / LOCKED | Xem chi tiết / Duyệt MST / Khóa hoặc Mở khóa |
 
-💡 *Điểm matching phản ánh độ phù hợp giữa CV và yêu cầu công việc tại thời điểm phân tích, không xác nhận đã ứng tuyển, phỏng vấn hay được tuyển dụng.*
+**Bộ lọc:** Tìm kiếm | Trạng thái MST | Trạng thái tài khoản | Sắp xếp
 
----
-### 📖 Hiểu đúng số liệu - 01-30/09/2026 - GMT+7
-*   **Hàng đợi &ne; kết quả trong kỳ:** 24 bài đang chờ tại 09:00 ngày 01/10. 1.080 bài duyệt và 120 bài từ chối là quyết định trong tháng 9, có thể gồm bài gửi từ kỳ trước.
-*   **Đăng ký mới &ne; tài khoản hoạt động:** Biểu đồ tăng trưởng tính theo ngày tạo tài khoản. Tỷ trọng người dùng là ảnh chụp tài khoản đang hoạt động, không gồm quản trị viên.
-*   **Nội dung & chất lượng ghép cặp:** Bài gửi mới chưa chắc được đăng. CV tính theo lượt tải; matching tính theo cặp CV-tin. Một người có thể có nhiều lượt hoặc nhiều cặp. 
+### 2.5. Trang An ninh & Hệ thống
 
-*Dữ liệu mẫu minh họa - Cập nhật lúc 09:00, 01/10/2026 - Múi giờ Việt Nam (GMT+7) © 2026 CView*
+**Route:** `/admin/security`
+
+**Các khu vực chính:**
+- Phiên đang hoạt động
+- Tỷ lệ đăng nhập thành công
+- Độ trễ API trung bình
+- Số lỗi nghiêm trọng
+- Phiên hoạt động và đăng nhập
+- Thời gian phản hồi API
+- Đăng nhập bất thường
+- Độ trễ theo đường dẫn API
+- Mức độ lỗi theo phân hệ
+- Nhật ký sự cố mới nhất
+
+Giao diện hỗ trợ làm mới dữ liệu và xuất báo cáo.

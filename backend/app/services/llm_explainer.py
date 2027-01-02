@@ -50,9 +50,42 @@ def _safe_parse_json(content: str) -> Optional[dict]:
     return None
 
 
-def _fallback_cv_evaluation(cv_summary: dict) -> dict:
+def _fallback_cv_evaluation(cv_summary: dict, top_jobs: list[dict] | None = None) -> dict:
     skills = cv_summary.get("skills", [])
     skills_preview = ", ".join(skills[:6]) if skills else "Đang cập nhật"
+    applied_filters = cv_summary.get("applied_filters") or {}
+    jobs_scanned = int(cv_summary.get("total_jobs_scanned") or 0)
+    filter_desc = ", ".join(f"{k}: {v}" for k, v in applied_filters.items())
+
+    top_domains: list[str] = []
+    if top_jobs:
+        for d in top_jobs[0].get("domains") or []:
+            if d not in top_domains:
+                top_domains.append(d)
+
+    if jobs_scanned == 0:
+        ai_summary = (
+            f"Hiện chưa có tin tuyển dụng nào khớp với bộ lọc đã chọn ({filter_desc}) để đối chiếu điểm số; "
+            "dưới đây là đánh giá tổng quan về nội dung, kỹ năng và đề xuất hoàn thiện CV theo hướng mục tiêu của bạn."
+            if applied_filters
+            else "Hiện chưa có tin tuyển dụng nào phù hợp để đối chiếu điểm số; dưới đây là đánh giá tổng quan về nội dung và kỹ năng trên CV của bạn."
+        )
+    elif applied_filters:
+        ai_summary = (
+            f"CV đã được đối chiếu với {jobs_scanned} việc làm theo bộ lọc ({filter_desc}). "
+            "Hãy xem chi tiết điểm mạnh, điểm yếu và các kỹ năng cần bổ sung bên dưới để tăng mức độ phù hợp với tiêu chí đã chọn."
+        )
+    else:
+        domain_note = (
+            f" Nhóm ngành có mức độ phù hợp cao nhất là {', '.join(top_domains)} (điểm fit cao nhất: {top_jobs[0].get('overall_score')}/100)."
+            if top_jobs and top_domains
+            else ""
+        )
+        ai_summary = (
+            f"Hồ sơ có nền tảng phù hợp với các vị trí mục tiêu.{domain_note} "
+            "Hoàn thiện thêm kỹ năng còn thiếu sẽ tăng tỷ lệ trúng tuyển."
+        )
+
     return {
         "overall_score": float(cv_summary.get("overall_score", 70.0)),
         "strengths": [
@@ -68,7 +101,7 @@ def _fallback_cv_evaluation(cv_summary: dict) -> dict:
             "Chuẩn hóa bố cục CV theo chuẩn ATS và ưu tiên từ khóa kỹ năng ở phần đầu.",
             "Bổ sung liên kết GitHub/Portfolio hoặc chứng chỉ chuyên môn liên quan.",
         ],
-        "ai_summary": "Hồ sơ có nền tảng phù hợp với các vị trí mục tiêu; hoàn thiện thêm kỹ năng còn thiếu sẽ tăng tỷ lệ trúng tuyển.",
+        "ai_summary": ai_summary,
     }
 
 
@@ -78,14 +111,54 @@ def generate_cv_evaluation_with_llm(
     top_jobs: list[dict],
 ) -> dict:
     """Gọi DeepSeek LLM để đánh giá tổng quan CV; tự fallback nếu chưa có API key."""
+    applied_filters = cv_summary.get("applied_filters") or {}
+    has_filters = bool(applied_filters)
+    jobs_scanned = int(cv_summary.get("total_jobs_scanned") or len(top_jobs) or 0)
     client = get_llm_client()
     if not client:
-        return _fallback_cv_evaluation(cv_summary)
+        return _fallback_cv_evaluation(cv_summary, top_jobs)
 
-    jobs_summary = "\n".join(
-        f"{idx}. {j.get('job_title')} ({j.get('company_name')}) - Điểm fit: {j.get('overall_score')}/100"
-        for idx, j in enumerate(top_jobs[:3], 1)
+    filter_lines = (
+        "\n".join(f"- {k}: {v}" for k, v in applied_filters.items())
+        if has_filters
+        else "- Không áp dụng bộ lọc (đối chiếu với toàn bộ việc làm đang mở trên hệ thống)."
     )
+
+    if jobs_scanned == 0 or not top_jobs:
+        matching_section = (
+            "### KẾT QUẢ ĐỐI CHIẾU VIỆC LÀM\n"
+            "- Số lượng việc làm được phân tích theo bộ lọc: 0 việc làm (danh sách rỗng).\n"
+            "- LƯU Ý: KHÔNG nhận xét về điểm số phù hợp hay điểm fit với việc làm."
+        )
+    else:
+        jobs_summary = "\n".join(
+            f"{idx}. {j.get('job_title')} ({j.get('company_name')}) — Nhóm ngành: {', '.join(j.get('domains') or ['Chưa phân loại'])} — Điểm fit: {j.get('overall_score')}/100"
+            for idx, j in enumerate(top_jobs[:3], 1)
+        )
+        matching_section = (
+            "### KẾT QUẢ SO KHỚP TOP VIỆC LÀM\n"
+            f"- Số lượng việc làm đã phân tích theo bộ lọc: {jobs_scanned} việc làm\n"
+            f"- Điểm fit trung bình: {cv_summary.get('overall_score')}/100\n"
+            f"{jobs_summary}"
+        )
+
+    if not has_filters:
+        instruction_section = (
+            "### YÊU CẦU PHÂN TÍCH (KHÔNG ÁP DỤNG BỘ LỌC)\n"
+            "- Nhận xét tổng quan chung về thế mạnh, kinh nghiệm, học vấn và bố cục CV.\n"
+            "- Gợi ý các nhóm ngành nghề phù hợp với nội dung CV hiện tại.\n"
+            "- Nêu rõ nhóm ngành của các công việc có điểm fit cao nhất trong kết quả so khớp kèm mức điểm của chúng."
+        )
+    else:
+        instruction_section = (
+            "### YÊU CẦU PHÂN TÍCH (CÓ ÁP DỤNG BỘ LỌC)\n"
+            "- Đánh giá trực tiếp mức độ phù hợp của CV với bộ lọc/nhóm ngành mà ứng viên đã chọn.\n"
+            "- Nếu CV hiện tại mạnh về một lĩnh vực khác với lĩnh vực đã chọn trong bộ lọc (ví dụ CV thiên về Marketing nhưng chọn lọc CNTT/AI), "
+            "phải chỉ rõ trong `ai_summary` rằng CV mạnh về lĩnh vực gốc nào và chưa phù hợp với lĩnh vực đã chọn ra sao.\n"
+            "- Mục `strengths` và `weaknesses` phải gắn chặt với yêu cầu thực tế của nhóm ngành/tiêu chí trong bộ lọc đã chọn.\n"
+            "- Mục `recommendations` cần kết hợp cả 2 hướng: (1) gợi ý phát huy theo lĩnh vực thế mạnh sẵn có trên CV nếu phù hợp, và (2) chỉ rõ ứng viên cần học/bổ sung thêm những kỹ năng, kiến thức, dự án nào nếu muốn theo đuổi nhóm ngành đã chọn trong bộ lọc."
+        )
+
     prompt = f"""Bạn là chuyên gia tư vấn tuyển dụng và đánh giá CV của nền tảng CView.
 ### THÔNG TIN CV ỨNG VIÊN
 - Học vấn: {cv_summary.get('education_label')} (Ngành: {', '.join(cv_summary.get('education_majors', [])) or 'Chưa rõ'})
@@ -94,17 +167,20 @@ def generate_cv_evaluation_with_llm(
 - Trích đoạn CV:
 {cv_text[:2500]}
 
-### KẾT QUẢ SO KHỚP TOP VIỆC LÀM
-- Điểm fit trung bình: {cv_summary.get('overall_score')}/100
-{jobs_summary}
+### BỘ LỌC ỨNG VIÊN ĐÃ ÁP DỤNG
+{filter_lines}
+
+{matching_section}
+
+{instruction_section}
 
 Trả về DUY NHẤT JSON hợp lệ không bọc markdown:
 {{
-  "overall_score": {cv_summary.get('overall_score', 70.0)},
+  "overall_score": {0.0 if jobs_scanned == 0 else cv_summary.get('overall_score', 70.0)},
   "strengths": ["điểm mạnh 1", "điểm mạnh 2", "điểm mạnh 3"],
   "weaknesses": ["điểm yếu 1", "điểm yếu 2", "điểm yếu 3"],
   "recommendations": ["đề xuất 1", "đề xuất 2", "đề xuất 3"],
-  "ai_summary": "Nhận xét tổng quan 2-3 câu ngắn gọn."
+  "ai_summary": "Nhận xét tổng quan 2-4 câu ngắn gọn, đúng trọng tâm."
 }}"""
 
     for attempt in range(3):
@@ -118,7 +194,7 @@ Trả về DUY NHẤT JSON hợp lệ không bọc markdown:
             )
             data = _safe_parse_json(resp.choices[0].message.content or "")
             if isinstance(data, dict) and "strengths" in data:
-                fallback = _fallback_cv_evaluation(cv_summary)
+                fallback = _fallback_cv_evaluation(cv_summary, top_jobs)
                 try:
                     score_val = float(data.get("overall_score", fallback["overall_score"]))
                 except (TypeError, ValueError):

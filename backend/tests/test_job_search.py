@@ -1,12 +1,103 @@
 """Tests for Job Search API and search_history recording (GET /api/v1/jobs/search)."""
+
 from datetime import datetime, timedelta, timezone
 import uuid
 import pytest
 from sqlalchemy import func, select
 
 from app.core.security import create_access_token
-from app.models.business import CandidateProfile, Domain, JobPost, RecruiterProfile, SearchHistory
+from app.models.business import (
+    Address,
+    CandidateProfile,
+    Company,
+    Domain,
+    JobDomain,
+    JobPost,
+    RecruiterProfile,
+    SearchHistory,
+)
 from app.models.system import Account
+
+
+@pytest.fixture
+def search_dataset(db_session):
+    """CTạo bộ dữ liệu dự đoán được kèm 5 JobPost."""
+    suffix = uuid.uuid4().hex
+    address = Address(
+        street_address="1 Search Test Road",
+        city="Ha Noi",
+        country="Việt Nam",
+    )
+    account = Account(
+        username=f"search_recruiter_{suffix}",
+        email=f"search_recruiter_{suffix}@example.com",
+        password_hash="not-a-login-credential",
+        status="ACTIVE",
+    )
+    db_session.add_all([address, account])
+    db_session.flush()
+
+    company = Company(
+        name=f"Search Test Company {suffix}",
+        address_id=address.address_id,
+        tax_code=f"{uuid.uuid4().int % 10**10:010d}",
+        industry="Testing",
+        verification_status="VERIFIED",
+    )
+    db_session.add(company)
+    db_session.flush()
+
+    recruiter = RecruiterProfile(
+        account_id=account.account_id,
+        company_id=company.company_id,
+        full_name="Search Test Recruiter",
+        job_title="Recruiter",
+        work_email=f"search_work_{suffix}@example.com",
+    )
+    db_session.add(recruiter)
+
+    domain = db_session.scalars(select(Domain).order_by(Domain.domain_id)).first()
+    if domain is None:
+        domain = Domain(domain_name=f"Search Test Domain {suffix}")
+        db_session.add(domain)
+        db_session.flush()
+
+    now = datetime.now(timezone.utc)
+    jobs = []
+    for index, (title, approval_status) in enumerate(
+        [
+            ("Python Search Test Job", "APPROVED"),
+            ("Backend Search Test Job Two", "APPROVED"),
+            ("Backend Search Test Job Three", "APPROVED"),
+            ("Pending Search Test Job", "PENDING"),
+            ("Rejected Search Test Job", "REJECTED"),
+        ]
+    ):
+        job = JobPost(
+            recruiter_id=recruiter.recruiter_id,
+            company_id=company.company_id,
+            address_id=address.address_id,
+            position="Backend Developer",
+            title=f"{title} {suffix}",
+            job_description="Search test job description.",
+            requirements="Search test requirements.",
+            job_type="FULL_TIME",
+            workplace_type="HYBRID",
+            salary_min=35000000,
+            salary_max=50000000,
+            approval_status=approval_status,
+            deadline=now + timedelta(days=30),
+            created_at=now - timedelta(seconds=index),
+        )
+        db_session.add(job)
+        db_session.flush()
+        db_session.add(
+            JobDomain(job_post_id=job.job_post_id, domain_id=domain.domain_id)
+        )
+        jobs.append(job)
+
+    db_session.flush()
+    return {"domain": domain, "jobs": jobs}
 
 
 @pytest.fixture
@@ -43,7 +134,7 @@ def candidate_auth(db_session):
     return {"Authorization": f"Bearer {token}"}, profile
 
 
-def test_search_jobs_guest_no_filter(client, db_session):
+def test_search_jobs_guest_no_filter(client, db_session, search_dataset):
     """Khách vãng lai tìm kiếm không kèm bộ lọc: Trả về danh sách việc làm đã duyệt, không ghi search_history."""
     history_count_before = db_session.scalar(select(func.count(SearchHistory.search_id))) or 0
 
@@ -66,26 +157,8 @@ def test_search_jobs_guest_no_filter(client, db_session):
     assert history_count_after == history_count_before
 
 
-def test_search_jobs_by_keyword(client, db_session):
+def test_search_jobs_by_keyword(client, search_dataset):
     """Tìm kiếm theo từ khóa 'Python': Trả về công việc liên quan đến Python (còn hạn)."""
-    recruiter = db_session.scalar(select(RecruiterProfile))
-    if recruiter:
-        python_job = JobPost(
-            recruiter_id=recruiter.recruiter_id,
-            company_id=recruiter.company_id,
-            position="Python Backend Developer",
-            title="Senior Python FastAPI Engineer",
-            job_description="Phát triển hệ thống backend bằng Python và PostgreSQL.",
-            requirements="Kinh nghiệm Python >= 2 năm.",
-            benefits="Bảo hiểm đầy đủ.",
-            job_type="FULL_TIME",
-            workplace_type="HYBRID",
-            approval_status="APPROVED",
-            deadline=datetime.now(timezone.utc) + timedelta(days=30),
-        )
-        db_session.add(python_job)
-        db_session.commit()
-
     res = client.get("/api/v1/jobs/search?keyword=Python")
     assert res.status_code == 200
 
@@ -97,7 +170,7 @@ def test_search_jobs_by_keyword(client, db_session):
     assert len(matched_titles) >= 1
 
 
-def test_search_jobs_by_city(client):
+def test_search_jobs_by_city(client, search_dataset):
     """Tìm kiếm theo thành phố 'Ha Noi': Chỉ trả về các công việc tại Hà Nội."""
     res = client.get("/api/v1/jobs/search?city=Ha Noi")
     assert res.status_code == 200
@@ -110,10 +183,9 @@ def test_search_jobs_by_city(client):
             assert "Ha Noi" in item["address"]["city"] or "Hà Nội" in item["address"]["city"]
 
 
-def test_search_jobs_by_domain(client, db_session):
+def test_search_jobs_by_domain(client, search_dataset):
     """Tìm kiếm theo lĩnh vực domain_id."""
-    domain = db_session.scalars(select(Domain)).first()
-    assert domain is not None
+    domain = search_dataset["domain"]
 
     res = client.get(f"/api/v1/jobs/search?domain_id={domain.domain_id}")
     assert res.status_code == 200
@@ -125,7 +197,7 @@ def test_search_jobs_by_domain(client, db_session):
         assert domain.domain_id in domain_ids
 
 
-def test_search_jobs_by_job_type_and_workplace(client):
+def test_search_jobs_by_job_type_and_workplace(client, search_dataset):
     """Tìm kiếm kết hợp theo hình thức làm việc và môi trường làm việc."""
     res = client.get("/api/v1/jobs/search?job_type=FULL_TIME&workplace_type=HYBRID")
     assert res.status_code == 200
@@ -138,7 +210,7 @@ def test_search_jobs_by_job_type_and_workplace(client):
         assert item["workplace_type"] == "HYBRID"
 
 
-def test_search_jobs_by_salary_min(client):
+def test_search_jobs_by_salary_min(client, search_dataset):
     """Tìm kiếm theo mức lương tối thiểu (salary_min)."""
     min_sal = 30000000
     res = client.get(f"/api/v1/jobs/search?salary_min={min_sal}")
@@ -154,7 +226,9 @@ def test_search_jobs_by_salary_min(client):
         assert is_negotiable or sal_max >= min_sal or sal_min >= min_sal
 
 
-def test_search_jobs_does_not_return_pending_or_rejected(client, db_session):
+def test_search_jobs_does_not_return_pending_or_rejected(
+    client, db_session, search_dataset
+):
     """Đảm bảo tin tuyển dụng PENDING hoặc REJECTED không xuất hiện trong kết quả tìm việc."""
     res = client.get("/api/v1/jobs/search")
     assert res.status_code == 200
@@ -200,7 +274,7 @@ def test_search_jobs_candidate_auto_records_search_history(client, candidate_aut
     assert history.created_at is not None
 
 
-def test_search_jobs_pagination(client):
+def test_search_jobs_pagination(client, search_dataset):
     """Kiểm tra phân trang page và limit."""
     res_p1 = client.get("/api/v1/jobs/search?page=1&limit=2")
     assert res_p1.status_code == 200
