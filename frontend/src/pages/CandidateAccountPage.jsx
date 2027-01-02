@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
+  getMyApplications,
   getMyCandidateProfile,
   getMySavedJobs,
 } from '../services/candidateService'
@@ -196,6 +197,7 @@ export default function CandidateAccountPage() {
   const [analyses, setAnalyses] = useState([])
   const [resumes, setResumes] = useState([])
   const [savedJobs, setSavedJobs] = useState([])
+  const [appliedJobs, setAppliedJobs] = useState([])
   const [analysesTotal, setAnalysesTotal] = useState(0)
   const [resumesTotal, setResumesTotal] = useState(0)
   const [savedJobsTotal, setSavedJobsTotal] = useState(0)
@@ -219,9 +221,10 @@ export default function CandidateAccountPage() {
         getMyCandidateProfile(),
         listMyAnalyses({ page: 1, limit: 50 }),
         listMyResumes({ page: 1, limit: 50 }),
-        getMySavedJobs({ page: 1, limit: 10 }),
+        getMySavedJobs({ page: 1, limit: 100 }),
+        getMyApplications({ page: 1, limit: 100 }),
         apiRequest('/jobs/catalogs/domains'),
-      ]).then(([profRes, ansRes, resumesRes, savedRes, domRes]) => {
+      ]).then(([profRes, ansRes, resumesRes, savedRes, appsRes, domRes]) => {
         if (!active) return
         if (profRes.status === 'fulfilled' && profRes.value) {
           setProfile(profRes.value)
@@ -259,6 +262,14 @@ export default function CandidateAccountPage() {
               : []
           setSavedJobs(savedItems)
           setSavedJobsTotal(savedRes.value?.total ?? savedItems.length)
+        }
+        if (appsRes.status === 'fulfilled') {
+          const appItems = Array.isArray(appsRes.value?.items)
+            ? appsRes.value.items
+            : Array.isArray(appsRes.value)
+              ? appsRes.value
+              : []
+          setAppliedJobs(appItems)
         }
         setLoadingData(false)
       })
@@ -385,7 +396,11 @@ export default function CandidateAccountPage() {
             />
           )}
           {activeTab === 'saved' && (
-            <CandidateSavedJobsTab navigate={navigate} savedJobs={savedJobs} />
+            <CandidateSavedJobsTab
+              navigate={navigate}
+              savedJobs={savedJobs}
+              appliedJobs={appliedJobs}
+            />
           )}
           {activeTab === 'settings' && (
             <CandidateSettingsTab
