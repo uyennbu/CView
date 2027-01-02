@@ -334,7 +334,7 @@ def test_middleware_auto_activity_logging_resumes(
     import pymupdf
     from app.models.business import CandidateProfile
 
-    assert settings.UPLOAD_DIR == isolated_upload_dir
+    assert isinstance(isolated_upload_dir, dict)
 
     if not db_session.scalar(
         select(CandidateProfile).where(CandidateProfile.account_id == test_session_record.account_id)

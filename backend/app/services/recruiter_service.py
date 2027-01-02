@@ -695,15 +695,14 @@ def get_recruiter_job_applications(
     }
 
 
-def get_recruiter_application_resume_path(
+def get_recruiter_application_resume_file(
     db: Session,
     account_id: str,
     application_id: uuid.UUID,
     is_admin: bool = False,
-) -> tuple[str, str]:
-    """Kiểm tra quyền sở hữu bài đăng và trả về đường dẫn an toàn tới file CV PDF đã nộp."""
-    from pathlib import Path
-    from app.core.config import settings
+) -> tuple[bytes, str]:
+    """Kiểm tra quyền sở hữu bài đăng và đọc file CV PDF từ MinIO."""
+    from app.services.storage_service import read_pdf_from_minio
 
     row = db.execute(
         text(
@@ -730,14 +729,7 @@ def get_recruiter_application_resume_path(
             detail="Bạn không có quyền tải CV của ứng viên này.",
         )
 
-    upload_dir = Path(settings.UPLOAD_DIR).resolve()
-    target_path = (upload_dir / Path(str(row["file_url"])).name).resolve()
-    if not target_path.is_relative_to(upload_dir) or not target_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy file PDF gốc của CV trên hệ thống.",
-        )
-
+    file_bytes = read_pdf_from_minio(str(row["file_url"] or ""))
     filename = f"{row['title'] or 'CV'}.pdf"
-    return str(target_path), filename
+    return file_bytes, filename
 

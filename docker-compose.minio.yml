@@ -8,7 +8,7 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
-      MINIO_LICENSE_FILE: /etc/minio/minio.license
+      MINIO_LICENSE: /etc/minio/minio.license
     volumes:
       - ./secrets/minio.license:/etc/minio/minio.license:ro
       - minio_data:/data

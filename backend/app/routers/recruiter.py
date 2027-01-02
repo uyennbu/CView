@@ -1,17 +1,18 @@
 """Endpoints for Recruiter Profile & Company (GET/PUT /recruiter/profile)."""
 
+import unicodedata
 from typing import Literal
+from urllib.parse import quote
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import bearer_scheme, require_roles
 from app.schemas.recruiter import RecruiterProfileResponse, RecruiterProfileUpdateRequest
 from app.services.recruiter_service import (
-    get_recruiter_application_resume_path,
+    get_recruiter_application_resume_file,
     get_recruiter_job_applications,
     get_recruiter_job_statistics,
     get_recruiter_profile,
@@ -124,15 +125,20 @@ def download_application_resume(
     """Tải hoặc xem file CV PDF đã nộp trong đơn ứng tuyển."""
     account_id = str(token_payload.get("sub"))
     is_admin = str(token_payload.get("role", "")).upper() == "ADMIN"
-    file_path, filename = get_recruiter_application_resume_path(
+    file_bytes, filename = get_recruiter_application_resume_file(
         db=db,
         account_id=account_id,
         application_id=application_id,
         is_admin=is_admin,
     )
-    return FileResponse(
-        path=file_path,
+    raw_name = (filename or "CV.pdf").replace('"', "").replace("\n", "").replace("\r", "").strip() or "CV.pdf"
+    ascii_name = unicodedata.normalize("NFKD", raw_name).encode("ascii", "ignore").decode("ascii").strip() or "CV.pdf"
+    utf8_name = quote(raw_name)
+    return Response(
+        content=file_bytes,
         media_type="application/pdf",
-        filename=filename,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}"
+        },
     )
 

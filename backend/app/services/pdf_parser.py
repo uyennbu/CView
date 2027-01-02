@@ -60,24 +60,6 @@ def validate_pdf_upload(file_name: Optional[str], file_bytes: bytes) -> str:
     return safe_name[:255]
 
 
-def save_pdf_file(file_bytes: bytes) -> tuple[str, int]:
-    """Lưu file PDF bằng tên UUID ngẫu nhiên vào UPLOAD_DIR để tránh path traversal."""
-    upload_dir = Path(settings.UPLOAD_DIR).resolve()
-    upload_dir.mkdir(parents=True, exist_ok=True)
-
-    stored_filename = f"{uuid.uuid4()}.pdf"
-    target_path = (upload_dir / stored_filename).resolve()
-    if not target_path.is_relative_to(upload_dir):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Đường dẫn lưu file không hợp lệ.",
-        )
-
-    target_path.write_bytes(file_bytes)
-    relative_url = f"/{settings.UPLOAD_DIR.strip('/')}/{stored_filename}"
-    return relative_url, len(file_bytes)
-
-
 def extract_text_from_pdf(file_bytes: bytes) -> str:
     """
     Trích xuất toàn văn từ file PDF bằng PyMuPDF (hỗ trợ bố cục 2 cột)

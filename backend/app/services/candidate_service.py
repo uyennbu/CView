@@ -55,20 +55,19 @@ def _extract_resume_career_extras(
     major: Optional[str] = None
     school: Optional[str] = None
     try:
-        file_name = Path(latest_resume.file_url or "").name
-        if file_name:
-            pdf_path = Path(settings.UPLOAD_DIR) / file_name
-            if pdf_path.is_file():
-                from app.services.pdf_parser import parse_resume_pdf
+        if latest_resume.file_url:
+            from app.services.pdf_parser import parse_resume_pdf
+            from app.services.storage_service import read_pdf_from_minio
 
-                parsed = parse_resume_pdf(pdf_path.read_bytes())
-                majors = parsed.get("education_majors") or []
-                if majors:
-                    major = str(majors[0]).strip() or None
-                cv_text = parsed.get("text") or ""
-                school_match = _SCHOOL_RE.search(cv_text)
-                if school_match:
-                    school = school_match.group(0).strip(" .:-")
+            pdf_bytes = read_pdf_from_minio(latest_resume.file_url)
+            parsed = parse_resume_pdf(pdf_bytes)
+            majors = parsed.get("education_majors") or []
+            if majors:
+                major = str(majors[0]).strip() or None
+            cv_text = parsed.get("text") or ""
+            school_match = _SCHOOL_RE.search(cv_text)
+            if school_match:
+                school = school_match.group(0).strip(" .:-")
     except Exception:
         pass
 

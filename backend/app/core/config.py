@@ -34,7 +34,6 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
 
     # File Upload (Resumes PDF <= 10MB)
-    UPLOAD_DIR: str = "uploads/resumes"
     MAX_UPLOAD_SIZE_BYTES: int = 10_485_760
 
     # AI Matching Engine & DeepSeek LLM
