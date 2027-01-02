@@ -6,7 +6,7 @@ import {
   getMySavedJobs,
 } from '../services/candidateService'
 import { apiRequest } from '../services/api'
-import { listMyAnalyses } from '../services/resumeService'
+import { listMyAnalyses, listMyResumes } from '../services/resumeService'
 import {
   CandidateOverviewTab,
   CandidateSavedJobsTab,
@@ -194,8 +194,10 @@ export default function CandidateAccountPage() {
   const [activeTab, setActiveTab] = useState('overview')
   const [profile, setProfile] = useState(null)
   const [analyses, setAnalyses] = useState([])
+  const [resumes, setResumes] = useState([])
   const [savedJobs, setSavedJobs] = useState([])
   const [analysesTotal, setAnalysesTotal] = useState(0)
+  const [resumesTotal, setResumesTotal] = useState(0)
   const [savedJobsTotal, setSavedJobsTotal] = useState(0)
   const [domainMap, setDomainMap] = useState({})
   const [loadingData, setLoadingData] = useState(false)
@@ -216,9 +218,10 @@ export default function CandidateAccountPage() {
       Promise.allSettled([
         getMyCandidateProfile(),
         listMyAnalyses({ page: 1, limit: 50 }),
+        listMyResumes({ page: 1, limit: 50 }),
         getMySavedJobs({ page: 1, limit: 10 }),
         apiRequest('/jobs/catalogs/domains'),
-      ]).then(([profRes, ansRes, savedRes, domRes]) => {
+      ]).then(([profRes, ansRes, resumesRes, savedRes, domRes]) => {
         if (!active) return
         if (profRes.status === 'fulfilled' && profRes.value) {
           setProfile(profRes.value)
@@ -238,6 +241,15 @@ export default function CandidateAccountPage() {
               : []
           setAnalyses(ansItems)
           setAnalysesTotal(ansRes.value?.total ?? ansItems.length)
+        }
+        if (resumesRes.status === 'fulfilled') {
+          const resItems = Array.isArray(resumesRes.value?.items)
+            ? resumesRes.value.items
+            : Array.isArray(resumesRes.value)
+              ? resumesRes.value
+              : []
+          setResumes(resItems)
+          setResumesTotal(resumesRes.value?.total ?? resItems.length)
         }
         if (savedRes.status === 'fulfilled') {
           const savedItems = Array.isArray(savedRes.value?.items)
@@ -347,8 +359,10 @@ export default function CandidateAccountPage() {
             <CandidateOverviewTab
               navigate={navigate}
               analyses={analyses}
+              resumes={resumes}
               savedJobs={savedJobs}
               analysesTotal={analysesTotal}
+              resumesTotal={resumesTotal}
               savedJobsTotal={savedJobsTotal}
               domainMap={domainMap}
               loadingData={loadingData}

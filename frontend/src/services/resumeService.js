@@ -1,4 +1,4 @@
-import { apiRequest } from './api';
+import { API_BASE_URL, apiRequest } from './api';
 
 export async function uploadResume(file, title) {
   const formData = new FormData();
@@ -48,4 +48,47 @@ export async function listMyAnalyses({ page = 1, limit = 10 } = {}) {
 
 export async function getJobDetail(jobPostId) {
   return apiRequest(`/jobs/${jobPostId}`);
+}
+
+export async function openMyResumeFile(resumeId) {
+  const previewWindow = window.open('', '_blank');
+  if (previewWindow) {
+    previewWindow.opener = null;
+  }
+  try {
+    const res = await fetch(`${API_BASE_URL}/resumes/${resumeId}/file`, {
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      let detail = 'Không thể tải file CV.';
+      try {
+        const errData = await res.json();
+        if (typeof errData?.detail === 'string' && errData.detail.trim()) {
+          detail = errData.detail;
+        }
+      } catch {
+        // Ignore JSON parse error
+      }
+      throw new Error(detail);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    if (previewWindow && !previewWindow.closed) {
+      previewWindow.location.href = url;
+    } else {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    if (previewWindow && !previewWindow.closed) {
+      previewWindow.close();
+    }
+    throw err;
+  }
 }
