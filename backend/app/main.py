@@ -8,9 +8,9 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.middlewares import ActivityAndSystemErrorLoggingMiddleware, RateLimitMiddleware
-from app.routers import auth, candidate, chatbot, jobs, notifications, recruiter, resumes, statistics
+from app.routers import auth, candidate, chatbot, jobs, notifications, recruiter, resumes, statistics, pdfs
 from app.services.matching_engine import get_matching_engine
-
+from app.services.storage_service import ensure_bucket_exists
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -22,6 +22,10 @@ async def lifespan(_app: FastAPI):
             logging.getLogger(__name__).warning("DEBUG đang bật trong môi trường production.")
     if settings.APP_ENV != "testing":
         get_matching_engine()
+        try:
+            ensure_bucket_exists()
+        except Exception as exc:
+            logging.getLogger(__name__).warning("MinIO chưa sẵn sàng khi startup: %s", exc)
     yield
 
 
@@ -33,6 +37,7 @@ app = FastAPI(
     docs_url=None if settings.APP_ENV == "production" else "/docs",
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
     openapi_url=None if settings.APP_ENV == "production" else "/openapi.json",
+    
 )
 
 
@@ -143,6 +148,7 @@ app.include_router(jobs.router, prefix=settings.API_V1_PREFIX)
 app.include_router(resumes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
 app.include_router(statistics.router, prefix=settings.API_V1_PREFIX)
+app.include_router(pdfs.router, prefix=settings.API_V1_PREFIX)
 app.include_router(chatbot.router, prefix=settings.API_V1_PREFIX)
 
 
