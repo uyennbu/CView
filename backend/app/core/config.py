@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    RATE_LIMIT_ENABLED: bool = True
+    EMAIL_VERIFICATION_REQUIRED: bool = True
+    COOKIE_SAMESITE: str = "lax"
+    COOKIE_SECURE: bool | None = None
 
     # CORS Origins (comma-separated string)
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
@@ -49,6 +53,15 @@ class Settings(BaseSettings):
     MINIO_SECURE: bool = False
     MINIO_PRESIGNED_EXPIRES_IN: int = 120
     MAX_PDF_SIZE_BYTES: int = 20 * 1024 * 1024
+    # Email / SMTP Notifications
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "no-reply@cview.vn"
+    SMTP_FROM_NAME: str = "CView"
+    SMTP_USE_TLS: bool = True
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
 
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"),

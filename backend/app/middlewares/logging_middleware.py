@@ -46,9 +46,15 @@ class ActivityAndSystemErrorLoggingMiddleware(BaseHTTPMiddleware):
                 pass
 
         if not session_id:
+            raw_token = None
             auth_header = request.headers.get("authorization")
             if auth_header and auth_header.lower().startswith("bearer "):
                 raw_token = auth_header[7:].strip()
+            else:
+                from app.core.dependencies import ACCESS_TOKEN_COOKIE_NAME
+
+                raw_token = request.cookies.get(ACCESS_TOKEN_COOKIE_NAME)
+            if raw_token:
                 session_id = extract_session_id_from_token(raw_token)
 
         if session_id:

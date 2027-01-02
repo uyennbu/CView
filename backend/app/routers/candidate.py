@@ -13,6 +13,7 @@ from app.schemas.candidate import (
     SavedJobListResponse,
 )
 from app.services.candidate_service import (
+    get_candidate_applied_job_ids,
     get_candidate_profile,
     get_candidate_saved_jobs,
     update_candidate_profile,
@@ -67,3 +68,17 @@ def list_my_saved_jobs(
     """Lấy danh sách việc làm đã lưu của Ứng viên (có phân trang)."""
     account_id = uuid.UUID(str(token_payload.get("sub")))
     return get_candidate_saved_jobs(db=db, account_id=account_id, page=page, limit=limit)
+
+
+@router.get(
+    "/applied-jobs",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(bearer_scheme)],
+)
+def list_my_applied_jobs(
+    token_payload: dict = Depends(require_roles("CANDIDATE", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    """Lấy danh sách ID các việc làm mà Ứng viên đã ứng tuyển."""
+    account_id = uuid.UUID(str(token_payload.get("sub")))
+    return {"job_ids": get_candidate_applied_job_ids(db=db, account_id=account_id)}

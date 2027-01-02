@@ -483,6 +483,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
       youtube: prof?.social_links?.youtube || '',
       blog: prof?.social_links?.blog || '',
     },
+    email_job_alerts_enabled: prof?.email_job_alerts_enabled ?? true,
     street_address: prof?.address?.street_address || '',
     city: prof?.address?.city || '',
   })
@@ -549,6 +550,7 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
         education_school: formData.education_school.trim(),
         skills: formData.skills,
         social_links: formData.social_links,
+        email_job_alerts_enabled: Boolean(formData.email_job_alerts_enabled),
         ...(hasStreet && hasCity
           ? {
               address: {
@@ -735,6 +737,34 @@ export function CandidateSettingsTab({ profile, user, onProfileUpdated }) {
             placeholder="https://yourblog.com"
             onChange={updateSocialField('blog')}
           />
+        </div>
+
+        <div className="mt-6 border-t border-[#EEE8E2] pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5ECE6] bg-[#F8FCF9] px-4 py-3.5">
+            <div>
+              <p className="text-sm font-semibold text-[#18271E]">
+                Nhận email thông báo việc làm mới phù hợp
+              </p>
+              <p className="mt-0.5 text-xs text-[#6B7B70]">
+                Gửi email khi có tin tuyển dụng mới phù hợp với hồ sơ, kỹ năng, chủ đề CV đã phân tích và lịch sử tìm kiếm của bạn.
+              </p>
+            </div>
+            <label className="relative inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.email_job_alerts_enabled)}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    email_job_alerts_enabled: e.target.checked,
+                  }))
+                }
+                className="peer sr-only"
+                aria-label="Bật hoặc tắt nhận email thông báo việc làm mới phù hợp"
+              />
+              <span className="h-6 w-11 rounded-full bg-gray-300 transition peer-checked:bg-[#1E5631] after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-xs after:transition-all peer-checked:after:translate-x-5" />
+            </label>
+          </div>
         </div>
 
         {saveMsg.text && (

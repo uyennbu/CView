@@ -141,6 +141,11 @@ export default function LoginPage() {
               placeholder="••••••••"
               className="w-full min-w-0 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#4CAF50] focus:ring-2 focus:ring-[#4CAF50]/20"
             />
+            <div className="mt-1.5 text-right">
+              <Link to="/forgot-password" className="text-xs font-semibold text-[#1E5631] hover:underline">
+                Quên mật khẩu?
+              </Link>
+            </div>
           </div>
 
           {/* Nút đăng nhập */}
