@@ -1069,7 +1069,7 @@
           }
         },
         {
-          "name": "5.4 Đăng nhập tài khoản chưa kích hoạt (status PENDING - Kỳ vọng 403 Forbidden)",
+          "name": "5.4 Đăng nhập tài khoản bị tạm ngưng (status SUSPENDED - Kỳ vọng 403 Forbidden)",
           "event": [
             {
               "listen": "test",
@@ -1078,9 +1078,9 @@
                   "pm.test(\"Status code là 403 Forbidden\", function () {",
                   "    pm.response.to.have.status(403);",
                   "});",
-                  "pm.test(\"Từ chối truy cập tài khoản PENDING\", function () {",
+                  "pm.test(\"Từ chối truy cập tài khoản SUSPENDED\", function () {",
                   "    var json = pm.response.json();",
-                  "    pm.expect(json.detail).to.include(\"PENDING\");",
+                  "    pm.expect(json.detail).to.include(\"SUSPENDED\");",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -1097,7 +1097,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username_or_email\": \"{{pending_candidate_email}}\",\n  \"password\": \"{{pending_candidate_password}}\"\n}"
+              "raw": "{\n  \"username_or_email\": \"{{suspended_candidate_email}}\",\n  \"password\": \"{{suspended_candidate_password}}\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/auth/candidate/login",
@@ -1121,6 +1121,9 @@
               }
             }
           ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
           "request": {
             "method": "GET",
             "url": {

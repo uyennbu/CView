@@ -46,3 +46,7 @@ backend/.env
 
 secrets/
 *.license
+
+# Newman reports and exported test environment may contain credentials or tokens
+postman/test-results.json
+postman/CView_Local_Environment.run.postman_environment.json
