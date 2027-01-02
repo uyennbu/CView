@@ -489,7 +489,7 @@ export default function AdminSecurityPage() {
             <div className="rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-accent">Lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()}</div>
               <div className="text-3xl font-extrabold text-cview-accent">
-                {String(securityData.topCards.criticalErrors).padStart(2, '0')}
+                {Number(securityData.topCards.criticalErrors).toLocaleString('vi-VN')}
               </div>
             </div>
           </div>

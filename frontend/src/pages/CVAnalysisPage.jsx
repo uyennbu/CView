@@ -105,6 +105,7 @@ export default function CVAnalysisPage() {
     setAnalysisResult(null)
     setUploadMeta(null)
     setError('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   return (
@@ -180,8 +181,30 @@ export default function CVAnalysisPage() {
             <CVAnalysisOverview
               analysisResult={analysisResult}
               uploadMeta={uploadMeta}
-              onReset={handleReset}
             />
+
+            <div className="mt-8 flex justify-center pb-4">
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-red-600 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 active:scale-[0.98]"
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                Phân tích CV khác
+              </button>
+            </div>
           </section>
         )}
       </div>

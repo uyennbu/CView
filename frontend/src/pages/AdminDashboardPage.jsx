@@ -8,6 +8,7 @@ import {
 } from '../services/adminService'
 import RejectJobModal from '../components/admin/RejectJobModal'
 import AdminPageHeader from '../components/admin/AdminPageHeader'
+import AdminPagination from '../components/admin/AdminPagination'
 import { getIncidentSeverityLabel, getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 function AccountGrowthChart({ series }) {
@@ -176,7 +177,6 @@ export default function AdminDashboardPage() {
   const [totalPending, setTotalPending] = useState(0)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(10)
-  const [totalPages, setTotalPages] = useState(1)
   const [lastUpdated, setLastUpdated] = useState('')
   const [slaAnchorMs, setSlaAnchorMs] = useState(() => Date.now())
   const [loadingData, setLoadingData] = useState(false)
@@ -184,6 +184,14 @@ export default function AdminDashboardPage() {
   const [toastMessage, setToastMessage] = useState('')
   const [rejectTarget, setRejectTarget] = useState(null)
   const [submittingId, setSubmittingId] = useState(null)
+
+  // States phân trang cho các bảng / danh sách dài
+  const [skillGapPage, setSkillGapPage] = useState(1)
+  const skillGapPageSize = 5
+  const [suspiciousPage, setSuspiciousPage] = useState(1)
+  const suspiciousPageSize = 5
+  const [incidentPage, setIncidentPage] = useState(1)
+  const incidentPageSize = 5
 
   const fetchDashboard = useCallback(async () => {
     if (!isAdmin) return
@@ -214,11 +222,9 @@ export default function AdminDashboardPage() {
       const safeTotal = Number.isFinite(total) && total >= 0 ? total : items.length
       setPendingJobs(items)
       setTotalPending(safeTotal)
-      setTotalPages(Math.max(1, Number(res?.total_pages) || Math.ceil(safeTotal / limit) || 1))
     } else {
       setPendingJobs([])
       setTotalPending(0)
-      setTotalPages(1)
       errors.push(jobsResult.reason?.message || 'Không thể tải danh sách tin chờ duyệt.')
     }
 
@@ -329,12 +335,39 @@ export default function AdminDashboardPage() {
   const healthKpi = kpis.system_health_24h || {}
   const matchingQuality = summary?.matching_quality || {}
   const growth = summary?.account_growth || {}
-  const skillGaps = summary?.skill_gaps || []
-  const suspiciousLogins = summary?.anomalous_logins_24h || []
+  const safeSkillGaps = Array.isArray(summary?.skill_gaps)
+    ? summary.skill_gaps.filter((item) => item && typeof item === 'object')
+    : []
+  const safeSuspiciousLogins = Array.isArray(summary?.anomalous_logins_24h)
+    ? summary.anomalous_logins_24h.filter((item) => item && typeof item === 'object')
+    : []
   const incidents = summary?.recent_incidents_24h || {}
   const incidentSummary = incidents.summary || {}
-  const incidentItems = incidents.items || []
+  const safeIncidentItems = Array.isArray(incidents.items)
+    ? incidents.items.filter((item) => item && typeof item === 'object')
+    : []
   const totalNewAccounts = (growth.total_new_candidates || 0) + (growth.total_new_recruiters || 0)
+
+  const skillGapTotalPages = Math.max(1, Math.ceil(safeSkillGaps.length / skillGapPageSize))
+  const safeSkillGapPage = Math.min(skillGapPage, skillGapTotalPages)
+  const paginatedSkillGaps = safeSkillGaps.slice(
+    (safeSkillGapPage - 1) * skillGapPageSize,
+    safeSkillGapPage * skillGapPageSize
+  )
+
+  const suspiciousTotalPages = Math.max(1, Math.ceil(safeSuspiciousLogins.length / suspiciousPageSize))
+  const safeSuspiciousPage = Math.min(suspiciousPage, suspiciousTotalPages)
+  const paginatedSuspiciousLogins = safeSuspiciousLogins.slice(
+    (safeSuspiciousPage - 1) * suspiciousPageSize,
+    safeSuspiciousPage * suspiciousPageSize
+  )
+
+  const incidentTotalPages = Math.max(1, Math.ceil(safeIncidentItems.length / incidentPageSize))
+  const safeIncidentPage = Math.min(incidentPage, incidentTotalPages)
+  const paginatedIncidentItems = safeIncidentItems.slice(
+    (safeIncidentPage - 1) * incidentPageSize,
+    safeIncidentPage * incidentPageSize
+  )
 
   return (
     <div className="min-h-screen bg-transparent font-sans text-cview-dark">
@@ -618,31 +651,18 @@ export default function AdminDashboardPage() {
                     </tbody>
                   </table>
                 </div>
-                {totalPages > 1 && (
-                  <div className="mt-4 flex items-center justify-between text-xs text-cview-dark/65">
-                    <span>Trang {page} / {totalPages}</span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={page <= 1 || loadingData}
-                        onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold disabled:opacity-40"
-                      >
-                        Trước
-                      </button>
-                      <button
-                        type="button"
-                        disabled={page >= totalPages || loadingData}
-                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                        className="rounded-lg border border-cview-dark/15 px-3 py-1.5 font-semibold disabled:opacity-40"
-                      >
-                        Sau
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
 
+                <AdminPagination
+                  currentPage={page}
+                  totalItems={totalPending}
+                  pageSize={limit}
+                  onPageChange={(nextPage) => {
+                    if (!loadingData) setPage(nextPage)
+                  }}
+                  itemLabel="tin chờ duyệt"
+                  hideWhenSinglePage
+                />
+              </div>
             </section>
 
             <section id="matching" className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
@@ -652,8 +672,8 @@ export default function AdminDashboardPage() {
                   {Number(matchingQuality.total_pairs ?? 0).toLocaleString('vi-VN')} cặp CV – Job · 30 ngày
                 </p>
 
-                <div className="flex justify-center mb-6">
-                  <div className="relative w-36 h-36 flex items-center justify-center">
+                <div className="mb-6 flex justify-center">
+                  <div className="relative flex h-36 w-36 items-center justify-center">
                     <div className="flex h-32 w-32 items-center justify-center rounded-full border-[12px] border-cview-primary border-t-cview-yellow border-r-cview-accent/40">
                       <div className="text-center">
                         <span className="text-2xl font-extrabold text-cview-dark">
@@ -678,7 +698,6 @@ export default function AdminDashboardPage() {
                     ))}
                 </div>
               </div>
-
             </section>
           </div>
 
@@ -689,7 +708,7 @@ export default function AdminDashboardPage() {
                 {totalNewAccounts.toLocaleString('vi-VN')} tài khoản mới · 30 ngày gần nhất
               </p>
 
-              <div className="flex gap-3 mb-4">
+              <div className="mb-4 flex gap-3">
                 <span className="flex-1 rounded-full bg-cview-mint px-4 py-1.5 text-center text-xs font-semibold text-cview-primary">
                   Ứng viên · {Number(growth.total_new_candidates ?? 0).toLocaleString('vi-VN')}
                 </span>
@@ -719,7 +738,7 @@ export default function AdminDashboardPage() {
             <section className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
               <div>
                 <h3 className="mb-4 text-lg font-extrabold text-cview-dark">Khoảng trống kỹ năng</h3>
-                <div className="mb-4 overflow-x-auto">
+                <div className="overflow-x-auto">
                   <table className="w-full min-w-[480px] text-left text-xs">
                     <thead>
                       <tr className="bg-cview-background text-cview-dark/55">
@@ -729,15 +748,15 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-cview-dark/5">
-                      {(Array.isArray(skillGaps) && skillGaps.length > 0) ? (
-                        skillGaps.filter((item) => item && typeof item === 'object').map((item, index) => (
-                          <tr key={item.skill_id ?? item.skill_name ?? index}>
+                      {paginatedSkillGaps.length > 0 ? (
+                        paginatedSkillGaps.map((item, index) => (
+                          <tr key={item.skill_id ?? item.skill_name ?? (safeSkillGapPage - 1) * skillGapPageSize + index}>
                             <td className="py-2.5 px-3 font-bold text-cview-dark">{item.skill_name ?? '—'}</td>
                             <td className="py-2.5 px-3 text-cview-dark/60">{item.mandatory_jobs_count ?? 0} tin</td>
                             <td className="py-2.5 px-3">
                               <div className="mb-1 text-[11px] font-bold text-cview-accent">{item.missing_rate_pct ?? 0}% cặp còn thiếu</div>
                               <div className="h-1.5 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                                <div className="h-full bg-cview-primary" style={{ width: `${item.missing_rate_pct ?? 0}%` }}></div>
+                                <div className="h-full bg-cview-primary" style={{ width: `${item.missing_rate_pct ?? 0}%` }} />
                               </div>
                             </td>
                           </tr>
@@ -754,6 +773,14 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
+              <AdminPagination
+                currentPage={safeSkillGapPage}
+                totalItems={safeSkillGaps.length}
+                pageSize={skillGapPageSize}
+                onPageChange={setSkillGapPage}
+                itemLabel="kỹ năng"
+                hideWhenSinglePage
+              />
             </section>
 
             <section id="security" className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
@@ -761,10 +788,13 @@ export default function AdminDashboardPage() {
                 <h3 className="mb-1 text-lg font-extrabold text-cview-dark">Đăng nhập bất thường</h3>
                 <p className="mb-4 text-xs text-cview-dark/50">24 giờ · Cảnh báo ≥5 lần thất bại / IP</p>
 
-                <div className="space-y-2 mb-4">
-                  {(Array.isArray(suspiciousLogins) && suspiciousLogins.length > 0) ? (
-                    suspiciousLogins.filter((item) => item && typeof item === 'object').map((item, index) => (
-                      <div key={item.ip_address ?? index} className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
+                <div className="space-y-2">
+                  {paginatedSuspiciousLogins.length > 0 ? (
+                    paginatedSuspiciousLogins.map((item, index) => (
+                      <div
+                        key={item.ip_address ?? (safeSuspiciousPage - 1) * suspiciousPageSize + index}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs"
+                      >
                         <span className="font-mono font-semibold text-cview-dark">{item.ip_address ?? '—'}</span>
                         <span className="font-bold text-cview-accent">{item.failed_attempts ?? 0} lần thất bại</span>
                       </div>
@@ -777,6 +807,14 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
+              <AdminPagination
+                currentPage={safeSuspiciousPage}
+                totalItems={safeSuspiciousLogins.length}
+                pageSize={suspiciousPageSize}
+                onPageChange={setSuspiciousPage}
+                itemLabel="IP"
+                hideWhenSinglePage
+              />
             </section>
 
             <section className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-4 shadow-sm sm:p-6">
@@ -786,11 +824,14 @@ export default function AdminDashboardPage() {
                   24 giờ · {incidentSummary.critical ?? 0} Critical · {incidentSummary.error ?? 0} Error · {incidentSummary.warning ?? 0} Warning
                 </p>
 
-                <div className="space-y-2 mb-4">
-                  {(Array.isArray(incidentItems) && incidentItems.length > 0) ? (
-                    incidentItems.filter((item) => item && typeof item === 'object').map((item, index) => (
-                      <div key={item.error_id ?? `${item.time ?? index}-${item.error_code ?? ''}`} className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs">
-                        <div className="flex gap-3 items-center">
+                <div className="space-y-2">
+                  {paginatedIncidentItems.length > 0 ? (
+                    paginatedIncidentItems.map((item, index) => (
+                      <div
+                        key={item.error_id ?? `${item.time ?? (safeIncidentPage - 1) * incidentPageSize + index}-${item.error_code ?? ''}`}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-cview-dark/10 bg-cview-background p-3 text-xs"
+                      >
+                        <div className="flex items-center gap-3">
                           <span className="text-[11px] text-cview-dark/45">{item.time ?? '—'}</span>
                           <div>
                             <div className="font-bold text-cview-dark">{item.service_name ?? '—'}</div>
@@ -806,6 +847,15 @@ export default function AdminDashboardPage() {
                   )}
                 </div>
               </div>
+
+              <AdminPagination
+                currentPage={safeIncidentPage}
+                totalItems={safeIncidentItems.length}
+                pageSize={incidentPageSize}
+                onPageChange={setIncidentPage}
+                itemLabel="sự cố"
+                hideWhenSinglePage
+              />
             </section>
           </div>
         </div>

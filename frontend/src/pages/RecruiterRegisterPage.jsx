@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiRequest } from '../services/api'
@@ -102,7 +101,7 @@ export default function RecruiterRegisterPage() {
           phone_number: phoneNumber.trim() || null,
           job_title: jobTitle.trim(),
           company_name: companyName.trim(),
-          tax_code: taxCode.trim(),
+          tax_code: taxCode.trim() || null,
           industry: industry.trim() || 'Công nghệ Thông tin',
           street_address: 'Chưa cập nhật',
           city: city.trim() || 'TP. Hồ Chí Minh',
@@ -310,17 +309,17 @@ export default function RecruiterRegisterPage() {
             />
           </div>
 
-          {/* Mã số thuế, ngành nghề, thành phố */}
+          {/* Mã số thuế, lĩnh vực, thành phố */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="min-w-0">
               <label htmlFor="taxCode" className={labelClass}>
-                Mã số thuế (MST) *
+                Mã số thuế
               </label>
               <input
                 id="taxCode"
                 type="text"
-                required
                 pattern="^[0-9]{10}(-[0-9]{3})?$"
+                title="Mã số thuế gồm 10 chữ số hoặc dạng 10 chữ số - 3 chữ số (VD: 0312345678)"
                 value={taxCode}
                 onChange={(e) => setTaxCode(e.target.value)}
                 placeholder="VD: 0312345678"
@@ -330,7 +329,7 @@ export default function RecruiterRegisterPage() {
 
             <div className="min-w-0">
               <label htmlFor="industry" className={labelClass}>
-                Ngành nghề *
+                Lĩnh vực *
               </label>
               <input
                 id="industry"
