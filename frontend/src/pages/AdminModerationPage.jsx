@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import JobQuickViewModal from '../components/admin/JobQuickViewModal'
 import RejectJobModal from '../components/admin/RejectJobModal'
 import AdminPageHeader from '../components/admin/AdminPageHeader'
+import AdminPagination from '../components/admin/AdminPagination'
 import { getJobStatusLabel, getRoleLabel } from '../utils/statusLabels'
 
 function getJobDomains(job) {
@@ -61,7 +62,7 @@ export default function AdminModerationPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [submittingJobId, setSubmittingJobId] = useState(null)
   const [lastUpdated, setLastUpdated] = useState(null)
-  
+
   // States bộ lọc
   const [searchTerm, setSearchTerm] = useState('')
   const [slaFilter, setSlaFilter] = useState('ALL')
@@ -69,6 +70,12 @@ export default function AdminModerationPage() {
   const [sortOrder, setSortOrder] = useState('OLDEST')
   const [dateRange, setDateRange] = useState('30')
   const [dateRangeAnchor, setDateRangeAnchor] = useState(0)
+
+  // States phân trang
+  const [jobsPage, setJobsPage] = useState(1)
+  const jobsPageSize = 10
+  const [rejectReasonsPage, setRejectReasonsPage] = useState(1)
+  const rejectReasonsPageSize = 5
 
   // States Modal
   const [viewingJob, setViewingJob] = useState(null)
@@ -99,6 +106,23 @@ export default function AdminModerationPage() {
         : firstCreatedAt - secondCreatedAt
     })
   const availableDomains = [...new Set(jobsList.flatMap(getJobDomains))].sort((a, b) => a.localeCompare(b, 'vi'))
+
+  const jobsTotalPages = Math.max(1, Math.ceil(filteredJobs.length / jobsPageSize))
+  const safeJobsPage = Math.min(jobsPage, jobsTotalPages)
+  const paginatedJobs = filteredJobs.slice(
+    (safeJobsPage - 1) * jobsPageSize,
+    safeJobsPage * jobsPageSize
+  )
+
+  const rejectReasons = Array.isArray(moderationStats?.rejectReasons)
+    ? moderationStats.rejectReasons
+    : []
+  const rejectReasonsTotalPages = Math.max(1, Math.ceil(rejectReasons.length / rejectReasonsPageSize))
+  const safeRejectReasonsPage = Math.min(rejectReasonsPage, rejectReasonsTotalPages)
+  const paginatedRejectReasons = rejectReasons.slice(
+    (safeRejectReasonsPage - 1) * rejectReasonsPageSize,
+    safeRejectReasonsPage * rejectReasonsPageSize
+  )
 
   // Tải danh sách và thống kê từ API
   const fetchPendingJobs = useCallback(async () => {
@@ -295,7 +319,7 @@ export default function AdminModerationPage() {
             <Link to="/admin/moderation" aria-current="page" className="shrink-0 rounded-xl bg-cview-primary px-4 py-2.5 text-sm font-bold !text-white lg:flex lg:w-full lg:items-center lg:py-3">
               Kiểm duyệt tin
             </Link>
-            
+
             <Link
               to="/admin/candidates"
               className="shrink-0 rounded-xl px-4 py-2.5 text-sm text-cview-dark/70 transition hover:bg-cview-mint hover:text-cview-primary lg:flex lg:w-full lg:items-center lg:py-3"
@@ -333,7 +357,6 @@ export default function AdminModerationPage() {
       {/* NỘI DUNG CHÍNH */}
       <main className="min-w-0 px-4 py-6 sm:px-6 lg:ml-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1440px]">
-          
           {/* Header */}
           <AdminPageHeader
             section="Kiểm duyệt tin"
@@ -353,6 +376,8 @@ export default function AdminModerationPage() {
                 onChange={(event) => {
                   setDateRange(event.target.value)
                   setDateRangeAnchor(Date.now())
+                  setJobsPage(1)
+                  setRejectReasonsPage(1)
                 }}
                 className="rounded-xl border border-cview-dark/10 bg-white px-4 py-2.5 text-xs font-bold text-cview-dark"
               >
@@ -467,29 +492,40 @@ export default function AdminModerationPage() {
             </div>
 
             {/* Thẻ Top lý do từ chối */}
-            <div className="rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
-              <h3 className="mb-1 text-base font-extrabold text-cview-dark">Top lý do từ chối</h3>
-              {Array.isArray(moderationStats?.rejectReasons) && moderationStats.rejectReasons.length > 0 ? (
-                <div className="mt-4 space-y-3">
-                  {moderationStats.rejectReasons.map((item, index) => (
-                    <div key={item.label ?? index}>
-                      <div className="mb-1 flex justify-between text-xs">
-                        <span className="font-semibold text-cview-dark/80">{item.label ?? '—'}</span>
-                        <span className="font-bold text-cview-dark/50">
-                          {item.count ?? 0} tin ({item.percent ?? 0}%)
-                        </span>
+            <div className="flex flex-col justify-between rounded-2xl border border-cview-dark/10 bg-white p-6 shadow-sm">
+              <div>
+                <h3 className="mb-1 text-base font-extrabold text-cview-dark">Top lý do từ chối</h3>
+                {paginatedRejectReasons.length > 0 ? (
+                  <div className="mt-4 space-y-3">
+                    {paginatedRejectReasons.map((item, index) => (
+                      <div key={item.label ?? (safeRejectReasonsPage - 1) * rejectReasonsPageSize + index}>
+                        <div className="mb-1 flex justify-between text-xs">
+                          <span className="font-semibold text-cview-dark/80">{item.label ?? '—'}</span>
+                          <span className="font-bold text-cview-dark/50">
+                            {item.count ?? 0} tin ({item.percent ?? 0}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-cview-dark/10">
+                          <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent ?? 0}%` }} />
+                        </div>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-cview-dark/10">
-                        <div className="h-full bg-cview-primary/40" style={{ width: `${item.percent ?? 0}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-4 rounded-xl bg-cview-background p-4 text-sm text-cview-dark/60">
-                  Chưa có tin tuyển dụng bị từ chối trong khoảng thời gian này.
-                </p>
-              )}
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 rounded-xl bg-cview-background p-4 text-sm text-cview-dark/60">
+                    Chưa có tin tuyển dụng bị từ chối trong khoảng thời gian này.
+                  </p>
+                )}
+              </div>
+
+              <AdminPagination
+                currentPage={safeRejectReasonsPage}
+                totalItems={rejectReasons.length}
+                pageSize={rejectReasonsPageSize}
+                onPageChange={setRejectReasonsPage}
+                itemLabel="lý do"
+                hideWhenSinglePage
+              />
             </div>
           </div>
 
@@ -504,7 +540,10 @@ export default function AdminModerationPage() {
                 aria-label="Tìm theo vị trí hoặc công ty"
                 placeholder="Tìm vị trí / công ty..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value)
+                  setJobsPage(1)
+                }}
                 className="min-w-[200px] flex-1 rounded-xl border border-cview-dark/10 bg-cview-background px-4 py-2 text-xs outline-none focus:border-cview-primary"
               />
               <span className="rounded-xl bg-cview-mint/50 px-3 py-2 text-xs font-bold text-cview-primary">
@@ -513,7 +552,10 @@ export default function AdminModerationPage() {
               <select
                 aria-label="Lọc theo thời gian chờ"
                 value={slaFilter}
-                onChange={(e) => setSlaFilter(e.target.value)}
+                onChange={(e) => {
+                  setSlaFilter(e.target.value)
+                  setJobsPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
               >
                 <option value="ALL">Thời gian chờ: Tất cả</option>
@@ -522,7 +564,10 @@ export default function AdminModerationPage() {
               <select
                 aria-label="Lọc theo lĩnh vực"
                 value={domainFilter}
-                onChange={(event) => setDomainFilter(event.target.value)}
+                onChange={(event) => {
+                  setDomainFilter(event.target.value)
+                  setJobsPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
               >
                 <option value="ALL">Lĩnh vực: Tất cả</option>
@@ -533,7 +578,10 @@ export default function AdminModerationPage() {
               <select
                 aria-label="Sắp xếp tin chờ duyệt"
                 value={sortOrder}
-                onChange={(event) => setSortOrder(event.target.value)}
+                onChange={(event) => {
+                  setSortOrder(event.target.value)
+                  setJobsPage(1)
+                }}
                 className="rounded-xl border border-cview-dark/10 bg-cview-background px-3 py-2 text-xs font-semibold text-cview-dark/70"
               >
                 <option value="OLDEST">Chờ lâu nhất</option>
@@ -543,7 +591,7 @@ export default function AdminModerationPage() {
 
             {/* Bảng danh sách bài đăng */}
             <p className="mb-3 text-xs text-cview-dark/50">
-              Hiển thị {filteredJobs.length} tin phù hợp trong {dateFilteredJobs.length} tin thuộc khoảng thời gian đã chọn.
+              Tìm thấy {filteredJobs.length} tin phù hợp trong {dateFilteredJobs.length} tin thuộc khoảng thời gian đã chọn.
               {totalPending > jobsList.length && ` Đang tải tối đa ${jobsList.length} tin mới nhất trên tổng ${totalPending}.`}
             </p>
             <div className="overflow-x-auto">
@@ -562,8 +610,8 @@ export default function AdminModerationPage() {
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-cview-dark/50">Đang tải danh sách...</td>
                     </tr>
-                  ) : filteredJobs.length > 0 ? (
-                    filteredJobs.map((job) => {
+                  ) : paginatedJobs.length > 0 ? (
+                    paginatedJobs.map((job) => {
                       const jobId = job.id || job.job_id
                       const overdue = isJobOverdue(job, dateRangeAnchor)
                       const salary = getJobSalary(job)
@@ -635,8 +683,16 @@ export default function AdminModerationPage() {
               </table>
             </div>
 
+            {!loadingList && (
+              <AdminPagination
+                currentPage={safeJobsPage}
+                totalItems={filteredJobs.length}
+                pageSize={jobsPageSize}
+                onPageChange={setJobsPage}
+                itemLabel="tin chờ duyệt"
+              />
+            )}
           </section>
-
         </div>
       </main>
 
@@ -670,7 +726,6 @@ export default function AdminModerationPage() {
           errorMessage={errorMessage}
         />
       )}
-
     </div>
   )
 }

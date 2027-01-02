@@ -222,20 +222,9 @@ export default function CVAnalysisOverview({
       <section className="rounded-3xl border border-[#1E5631]/15 bg-[#FFFFF8] p-5 shadow-sm sm:p-6">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1E5631]/10 pb-4">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-lg font-extrabold text-[#1E5631] sm:text-xl">
-                Đánh giá tổng quan
-              </h1>
-              {typeof onReset === 'function' && (
-                <button
-                  type="button"
-                  onClick={onReset}
-                  className="rounded-full border border-[#1E5631]/20 bg-white px-3.5 py-1 text-xs font-semibold text-[#1E5631] transition hover:bg-[#E6FADD]"
-                >
-                  Phân tích CV khác
-                </button>
-              )}
-            </div>
+            <h1 className="text-lg font-extrabold text-[#1E5631] sm:text-xl">
+              Đánh giá tổng quan
+            </h1>
 
             <p className="mt-1.5 text-xs leading-relaxed text-[#46513E] sm:text-sm">
               Học vấn: {education} · Kinh nghiệm: {experience}
@@ -315,6 +304,35 @@ export default function CVAnalysisOverview({
         analysisId={analysisResult?.analysis_id}
         matchedResults={mappedMatchedResults}
       />
+
+      {/* Nút phân tích CV khác */}
+      {typeof onReset === 'function' && (
+        <div className="flex justify-center pt-2 pb-4">
+          <button
+            type="button"
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+              onReset()
+            }}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-red-600 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 active:scale-[0.98]"
+          >
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            Phân tích CV khác
+          </button>
+        </div>
+      )}
     </div>
   )
 }

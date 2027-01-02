@@ -1,4 +1,3 @@
-
 import mascotContact from '../assets/contact/mascot-contact.png'
 import envelope from '../assets/contact/envelope.png'
 import speechBubble from '../assets/contact/speech-bubble.png'
@@ -58,21 +57,24 @@ function GithubIcon() {
 const contactItems = [
   {
     icon: PhoneIcon,
-    value: '0825630210',
-    href: 'tel:0825630210',
+    value: '0825635213',
+    href: 'tel:0825635213',
     label: 'Điện thoại',
+    external: false,
   },
   {
     icon: MailIcon,
-    value: 'cview@gmail.com',
-    href: 'mailto:cview@gmail.com',
+    value: 'cview.hus@gmail.com',
+    href: 'mailto:cview.hus@gmail.com',
     label: 'Email',
+    external: false,
   },
   {
     icon: LocationIcon,
     value: '336 Nguyen Trai, Thanh Xuan, Ha Noi',
     href: 'https://www.google.com/maps/search/?api=1&query=336+Nguyen+Trai+Thanh+Xuan+Ha+Noi',
     label: 'Địa chỉ',
+    external: true,
   },
 ]
 
@@ -125,6 +127,8 @@ function ContactSection() {
                   <a
                     key={item.label}
                     href={item.href}
+                    target={item.external ? '_blank' : undefined}
+                    rel={item.external ? 'noopener noreferrer' : undefined}
                     aria-label={`${item.label}: ${item.value}`}
                     className="group flex min-h-[54px] w-full min-w-0 items-center gap-3 rounded-full border-2 border-[#4CAF50] bg-[#FEFFFA]/85 px-3 py-2 text-[#263322] shadow-sm transition duration-300 hover:-translate-y-1 hover:bg-white hover:shadow-md sm:gap-4 sm:px-4 md:min-h-[58px] md:gap-5"
                   >
@@ -147,7 +151,9 @@ function ContactSection() {
           <ScrollReveal direction="up" delay={200}>
             <div className="mt-8 flex items-center justify-center gap-7 sm:mt-9 lg:justify-start">
               <a
-                href="#"
+                href="https://www.facebook.com/profile.php?id=61598263145257"
+                target="_blank"
+                rel="noopener noreferrer"
                 aria-label="Facebook CView"
                 className="transition duration-300 hover:-translate-y-1 hover:scale-110"
               >
@@ -159,7 +165,9 @@ function ContactSection() {
               </a>
 
               <a
-                href="#"
+                href="https://www.instagram.com/cview.hus/"
+                target="_blank"
+                rel="noopener noreferrer"
                 aria-label="Instagram CView"
                 className="transition duration-300 hover:-translate-y-1 hover:scale-110"
               >
@@ -171,7 +179,9 @@ function ContactSection() {
               </a>
 
               <a
-                href="#"
+                href="https://github.com/uyennbu/CView"
+                target="_blank"
+                rel="noopener noreferrer"
                 aria-label="GitHub CView"
                 className="text-[#075B3D] transition duration-300 hover:-translate-y-1 hover:scale-110 hover:text-[#4CAF50]"
               >
