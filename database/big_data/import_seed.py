@@ -5,7 +5,7 @@ import psycopg2
 conn = psycopg2.connect(
     host="localhost",
     port=5432,
-    dbname="cv",
+    dbname="CView",
     user="postgres",
     password="T1234567890a@"
 )
