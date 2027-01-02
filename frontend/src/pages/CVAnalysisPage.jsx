@@ -45,6 +45,7 @@ export default function CVAnalysisPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const isCandidate = isAuthenticated && user?.roles?.includes('CANDIDATE')
+  const paramResumeId = searchParams.get('resumeId') || ''
 
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_CV_FILTERS }))
   const [isLoading, setIsLoading] = useState(false)
@@ -54,11 +55,14 @@ export default function CVAnalysisPage() {
   const [analysisResult, setAnalysisResult] = useState(null)
   const [uploadMeta, setUploadMeta] = useState(null)
   const [cvSourceMode, setCvSourceMode] = useState(() =>
-    searchParams.get('resumeId') ? 'existing' : 'upload'
+    paramResumeId ? 'existing' : 'upload'
   )
   const [savedResumes, setSavedResumes] = useState([])
   const [loadingSavedResumes, setLoadingSavedResumes] = useState(false)
-  const [selectedResumeId, setSelectedResumeId] = useState(() => searchParams.get('resumeId') || '')
+  const [savedResumesLoaded, setSavedResumesLoaded] = useState(false)
+  const [savedResumesError, setSavedResumesError] = useState('')
+  const [selectedResumeId, setSelectedResumeId] = useState(() => paramResumeId)
+  const [openingResumeId, setOpeningResumeId] = useState(null)
   const autoTriggeredRef = useRef(false)
 
   // Khóa cuộn nền trong lúc overlay loading đang hiển thị
@@ -73,36 +77,62 @@ export default function CVAnalysisPage() {
 
   useEffect(() => {
     if (!isCandidate) {
-      const timer = setTimeout(() => setSavedResumes([]), 0)
+      const timer = setTimeout(() => {
+        setSavedResumes([])
+        setSelectedResumeId('')
+        setSavedResumesError('')
+        setSavedResumesLoaded(false)
+      }, 0)
       return () => clearTimeout(timer)
     }
     let active = true
     const timer = setTimeout(() => {
       if (!active) return
       setLoadingSavedResumes(true)
+      setSavedResumesError('')
       listMyResumes({ page: 1, limit: 50 })
         .then((res) => {
           if (!active) return
-          const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : []
+          const rawItems = Array.isArray(res?.items)
+            ? res.items
+            : Array.isArray(res)
+              ? res
+              : []
+          const items = rawItems.filter(
+            (item) => item && typeof item === 'object' && !Array.isArray(item) && item.resume_id != null
+          )
           setSavedResumes(items)
-          const paramResumeId = searchParams.get('resumeId')
-          if (paramResumeId && items.some((r) => r.resume_id === paramResumeId)) {
-            setSelectedResumeId(paramResumeId)
+          const matchedParam = paramResumeId
+            ? items.find((r) => String(r.resume_id) === paramResumeId)
+            : null
+          if (matchedParam) {
+            setSelectedResumeId(matchedParam.resume_id)
             setCvSourceMode('existing')
-          } else if (items.length > 0 && !selectedResumeId) {
-            setSelectedResumeId(items[0].resume_id)
+          } else {
+            setSelectedResumeId((prev) => {
+              if (prev && items.some((r) => r.resume_id === prev)) return prev
+              return items[0]?.resume_id ?? ''
+            })
           }
         })
-        .catch(() => {})
+        .catch((err) => {
+          if (!active) return
+          if (!err?.isSessionExpired && !err?.isServerError) {
+            setSavedResumesError(err?.message || 'Không thể tải danh sách CV đã lưu.')
+          }
+        })
         .finally(() => {
-          if (active) setLoadingSavedResumes(false)
+          if (active) {
+            setLoadingSavedResumes(false)
+            setSavedResumesLoaded(true)
+          }
         })
     }, 0)
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [isCandidate]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isCandidate, paramResumeId])
 
   const handleAnalyzeExisting = useCallback(
     async (resumeIdToAnalyze, resumeObj = null) => {
@@ -116,22 +146,23 @@ export default function CVAnalysisPage() {
         return
       }
 
-      const matchedCv = resumeObj || savedResumes.find((r) => r.resume_id === resumeIdToAnalyze) || null
+      const matchedCv =
+        resumeObj ||
+        savedResumes.find((r) => String(r.resume_id) === String(resumeIdToAnalyze)) ||
+        null
       setError('')
       setLoadingFileName(matchedCv?.file_name || matchedCv?.title || 'CV đã tải lên')
       setLoadingMode('analyze')
       setIsLoading(true)
 
       try {
-        if (matchedCv) {
-          setUploadMeta({ resume: matchedCv })
-        }
+        setUploadMeta(matchedCv ? { resume: matchedCv } : null)
         const targets = buildAnalyzeTargets(filters)
         const analyzeRes = await analyzeResume(resumeIdToAnalyze, targets)
         setAnalysisResult(analyzeRes)
       } catch (err) {
         if (!err?.isSessionExpired && !err?.isServerError) {
-          setError(err.message || 'Không thể phân tích CV. Vui lòng thử lại.')
+          setError(err?.message || 'Không thể phân tích CV. Vui lòng thử lại.')
         }
       } finally {
         setIsLoading(false)
@@ -143,12 +174,11 @@ export default function CVAnalysisPage() {
   )
 
   useEffect(() => {
-    const paramResumeId = searchParams.get('resumeId')
     const shouldAuto = searchParams.get('autoAnalyze') === '1'
     if (!isCandidate || !paramResumeId || !shouldAuto || autoTriggeredRef.current) return undefined
-    if (loadingSavedResumes) return undefined
+    if (!savedResumesLoaded || loadingSavedResumes) return undefined
 
-    const matched = savedResumes.find((r) => r.resume_id === paramResumeId) || null
+    const matched = savedResumes.find((r) => String(r.resume_id) === paramResumeId) || null
     const timer = setTimeout(() => {
       if (autoTriggeredRef.current) return
       autoTriggeredRef.current = true
@@ -156,10 +186,34 @@ export default function CVAnalysisPage() {
       handleAnalyzeExisting(paramResumeId, matched)
     }, 0)
     return () => clearTimeout(timer)
-  }, [handleAnalyzeExisting, isCandidate, loadingSavedResumes, savedResumes, searchParams, setSearchParams])
+  }, [
+    handleAnalyzeExisting,
+    isCandidate,
+    loadingSavedResumes,
+    paramResumeId,
+    savedResumes,
+    savedResumesLoaded,
+    searchParams,
+    setSearchParams,
+  ])
 
   const handleResetFilters = () => {
     setFilters({ ...DEFAULT_CV_FILTERS })
+  }
+
+  const handleOpenResume = async (resumeId) => {
+    if (resumeId == null || openingResumeId !== null) return
+    setError('')
+    setOpeningResumeId(resumeId)
+    try {
+      await openMyResumeFile(resumeId)
+    } catch (err) {
+      if (!err?.isSessionExpired && !err?.isServerError) {
+        setError(err?.message || 'Không thể mở file CV.')
+      }
+    } finally {
+      setOpeningResumeId(null)
+    }
   }
 
   const handleAnalyze = async (file) => {
@@ -180,15 +234,27 @@ export default function CVAnalysisPage() {
 
     try {
       const uploadRes = await uploadResume(file)
+      const newResume = uploadRes?.resume
+      const resumeId = newResume?.resume_id
+      if (!resumeId) {
+        throw new Error('Không nhận được mã CV sau khi tải lên. Vui lòng thử lại.')
+      }
+
       setUploadMeta(uploadRes)
+      setSavedResumes((prev) => {
+        const exists = prev.some((r) => r.resume_id === resumeId)
+        if (exists) return prev
+        return [{ ...newResume, file_name: newResume.file_name || file.name }, ...prev]
+      })
+      setSelectedResumeId(resumeId)
 
       setLoadingMode('analyze')
       const targets = buildAnalyzeTargets(filters)
-      const analyzeRes = await analyzeResume(uploadRes.resume.resume_id, targets)
+      const analyzeRes = await analyzeResume(resumeId, targets)
       setAnalysisResult(analyzeRes)
     } catch (err) {
       if (!err?.isSessionExpired && !err?.isServerError) {
-        setError(err.message || 'Không thể phân tích CV. Vui lòng thử lại.')
+        setError(err?.message || 'Không thể phân tích CV. Vui lòng thử lại.')
       }
     } finally {
       setIsLoading(false)
@@ -253,7 +319,11 @@ export default function CVAnalysisPage() {
                   <div className="mb-3 flex gap-1.5 rounded-2xl border border-[#DCE8D8] bg-white p-1.5 shadow-2xs">
                     <button
                       type="button"
-                      onClick={() => setCvSourceMode('upload')}
+                      aria-pressed={cvSourceMode === 'upload'}
+                      onClick={() => {
+                        setCvSourceMode('upload')
+                        setError('')
+                      }}
                       className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
                         cvSourceMode === 'upload'
                           ? 'bg-[#1E5631] text-white shadow-xs'
@@ -264,7 +334,11 @@ export default function CVAnalysisPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setCvSourceMode('existing')}
+                      aria-pressed={cvSourceMode === 'existing'}
+                      onClick={() => {
+                        setCvSourceMode('existing')
+                        setError('')
+                      }}
                       className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold transition ${
                         cvSourceMode === 'existing'
                           ? 'bg-[#1E5631] text-white shadow-xs'
@@ -290,6 +364,12 @@ export default function CVAnalysisPage() {
                         <p className="py-6 text-center text-xs text-[#786D66]">
                           Đang tải danh sách CV...
                         </p>
+                      ) : savedResumesError ? (
+                        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-center">
+                          <p className="text-xs font-medium text-red-600">
+                            {savedResumesError}
+                          </p>
+                        </div>
                       ) : savedResumes.length === 0 ? (
                         <div className="rounded-2xl border border-dashed border-[#DCE8D8] bg-[#F8FCF9] p-5 text-center">
                           <p className="text-xs text-[#786D66]">
@@ -297,7 +377,10 @@ export default function CVAnalysisPage() {
                           </p>
                           <button
                             type="button"
-                            onClick={() => setCvSourceMode('upload')}
+                            onClick={() => {
+                              setCvSourceMode('upload')
+                              setError('')
+                            }}
                             className="mt-3 rounded-full bg-[#1E5631] px-4 py-1.5 text-xs font-semibold text-white"
                           >
                             Tải lên CV ngay
@@ -306,17 +389,17 @@ export default function CVAnalysisPage() {
                       ) : (
                         savedResumes.map((cv) => {
                           const isSelected = selectedResumeId === cv.resume_id
+                          const isOpening = openingResumeId === cv.resume_id
                           return (
                             <div
                               key={cv.resume_id}
-                              onClick={() => setSelectedResumeId(cv.resume_id)}
-                              className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border p-3 transition ${
+                              className={`flex items-center justify-between gap-2.5 rounded-2xl border p-3 transition ${
                                 isSelected
                                   ? 'border-[#1E5631] bg-[#F2FAEF]'
                                   : 'border-[#EEE8E2] bg-[#FFFCF7] hover:border-[#1E5631]/40'
                               }`}
                             >
-                              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                                 <input
                                   type="radio"
                                   name="selected_saved_cv"
@@ -335,18 +418,14 @@ export default function CVAnalysisPage() {
                                     {cv.file_size_kb ? ` · ${cv.file_size_kb} KB` : ''}
                                   </p>
                                 </div>
-                              </div>
+                              </label>
                               <button
                                 type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  openMyResumeFile(cv.resume_id).catch((err) =>
-                                    setError(err?.message || 'Không thể mở file CV.')
-                                  )
-                                }}
-                                className="shrink-0 rounded-full border border-[#1E5631]/25 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1E5631] hover:bg-[#E6FADD]"
+                                disabled={openingResumeId !== null}
+                                onClick={() => handleOpenResume(cv.resume_id)}
+                                className="shrink-0 rounded-full border border-[#1E5631]/25 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1E5631] hover:bg-[#E6FADD] disabled:cursor-not-allowed disabled:opacity-50"
                               >
-                                Xem CV
+                                {isOpening ? 'Đang mở...' : 'Xem CV'}
                               </button>
                             </div>
                           )

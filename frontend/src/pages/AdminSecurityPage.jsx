@@ -11,7 +11,7 @@ const emptySecurityData = {
   header: { lastUpdated: '' },
   topCards: {
     activeSessions: 0,
-    loginSuccessRate: 100,
+    loginSuccessRate: 0,
     avgLatencyMs: 0,
     criticalErrors: 0,
   },
@@ -124,7 +124,6 @@ function normalizeSecurityData(data) {
 export default function AdminSecurityPage() {
   const { user, isAuthenticated, loading } = useAuth()
   const isAdmin = isAuthenticated && user?.roles?.includes('ADMIN')
-  // const isAdmin = true
 
   const [securityData, setSecurityData] = useState(emptySecurityData)
   const [loadingData, setLoadingData] = useState(false)
@@ -219,7 +218,7 @@ export default function AdminSecurityPage() {
     : matchingIncidents
 
   const incidentTotalPages = Math.max(1, Math.ceil(filteredIncidents.length / incidentPageSize))
-  const safeIncidentPage = Math.min(incidentPage, incidentTotalPages)
+  const safeIncidentPage = Math.max(1, Math.min(incidentPage, incidentTotalPages))
   const paginatedIncidents = filteredIncidents.slice(
     (safeIncidentPage - 1) * incidentPageSize,
     safeIncidentPage * incidentPageSize
@@ -240,7 +239,7 @@ export default function AdminSecurityPage() {
   }, [securityData.activityLogs, activityActionFilter, activitySearch])
 
   const activityTotalPages = Math.max(1, Math.ceil(filteredActivities.length / activityPageSize))
-  const safeActivityPage = Math.min(activityPage, activityTotalPages)
+  const safeActivityPage = Math.max(1, Math.min(activityPage, activityTotalPages))
   const paginatedActivities = filteredActivities.slice(
     (safeActivityPage - 1) * activityPageSize,
     safeActivityPage * activityPageSize
@@ -280,7 +279,7 @@ export default function AdminSecurityPage() {
         item.id,
         item.date,
         item.time,
-        item.severity,
+        getIncidentSeverityLabel(item.severity),
         getServiceLabel(item.service),
         item.errorCode,
         item.message,
@@ -334,7 +333,7 @@ export default function AdminSecurityPage() {
   }, [securityData.endpointLatencies, endpointSortOrder])
 
   const endpointTotalPages = Math.max(1, Math.ceil(sortedEndpointLatencies.length / endpointPageSize))
-  const safeEndpointPage = Math.min(endpointPage, endpointTotalPages)
+  const safeEndpointPage = Math.max(1, Math.min(endpointPage, endpointTotalPages))
   const paginatedEndpointLatencies = sortedEndpointLatencies.slice(
     (safeEndpointPage - 1) * endpointPageSize,
     safeEndpointPage * endpointPageSize
@@ -541,7 +540,7 @@ export default function AdminSecurityPage() {
             <div className="rounded-2xl border border-cview-accent/20 bg-cview-accent/5 p-5 shadow-sm">
               <div className="mb-2 text-xs font-semibold text-cview-accent">Lỗi {getIncidentSeverityLabel('CRITICAL').toLowerCase()}</div>
               <div className="text-3xl font-extrabold text-cview-accent">
-                {String(securityData.topCards.criticalErrors).padStart(2, '0')}
+                {Number(securityData.topCards.criticalErrors).toLocaleString('vi-VN')}
               </div>
             </div>
           </div>
@@ -671,36 +670,36 @@ export default function AdminSecurityPage() {
                       />
                     )}
 
-                  {/* Các điểm dữ liệu & nhãn */}
-                  {chartGeometry.coords.map((pt) => (
-                    <g key={pt.time}>
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r="4"
-                        className="fill-cview-primary stroke-white"
-                        strokeWidth="1.5"
-                      />
-                      <text
-                        x={pt.x}
-                        y={pt.y - 8}
-                        textAnchor="middle"
-                        className="fill-cview-dark text-[9px] font-bold"
-                      >
-                        {pt.ms}
-                      </text>
-                      <text
-                        x={pt.x}
-                        y={chartGeometry.height + 10}
-                        textAnchor="middle"
-                        className="fill-cview-dark/50 text-[9px] font-medium"
-                      >
-                        {pt.time}
-                      </text>
-                    </g>
-                  ))}
-                </svg>
-              </div>
+                    {/* Các điểm dữ liệu & nhãn */}
+                    {chartGeometry.coords.map((pt, idx) => (
+                      <g key={`${pt.time}-${idx}`}>
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r="4"
+                          className="fill-cview-primary stroke-white"
+                          strokeWidth="1.5"
+                        />
+                        <text
+                          x={pt.x}
+                          y={pt.y - 8}
+                          textAnchor="middle"
+                          className="fill-cview-dark text-[9px] font-bold"
+                        >
+                          {pt.ms}
+                        </text>
+                        <text
+                          x={pt.x}
+                          y={chartGeometry.height + 10}
+                          textAnchor="middle"
+                          className="fill-cview-dark/50 text-[9px] font-medium"
+                        >
+                          {pt.time}
+                        </text>
+                      </g>
+                    ))}
+                  </svg>
+                </div>
               ) : (
                 <div className="flex h-44 items-center justify-center rounded-xl border border-dashed border-cview-dark/15 text-xs text-cview-dark/50">
                   Chưa có dữ liệu thời gian phản hồi trong 30 ngày qua.
@@ -769,9 +768,9 @@ export default function AdminSecurityPage() {
                 </div>
                 <div className="space-y-3">
                   {paginatedEndpointLatencies.length > 0 ? (
-                    paginatedEndpointLatencies.map((ep) => (
+                    paginatedEndpointLatencies.map((ep, idx) => (
                       <div
-                        key={`${ep.method}-${ep.path}`}
+                        key={`${ep.method}-${ep.path}-${idx}`}
                         className="flex items-center justify-between rounded-xl bg-cview-background px-4 py-3 text-xs"
                       >
                         <div className="font-mono font-semibold text-cview-dark">
@@ -802,17 +801,17 @@ export default function AdminSecurityPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setEndpointPage((p) => Math.max(1, p - 1))}
+                      onClick={() => setEndpointPage(Math.max(1, safeEndpointPage - 1))}
                       disabled={safeEndpointPage <= 1}
-                      className="rounded-lg border border-cview-dark/15 bg-white px-2.5 py-1 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                      className="rounded-lg border border-cview-dark/15 bg-white px-2.5 py-1 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                     >
                       Trước
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEndpointPage((p) => Math.min(endpointTotalPages, p + 1))}
+                      onClick={() => setEndpointPage(Math.min(endpointTotalPages, safeEndpointPage + 1))}
                       disabled={safeEndpointPage >= endpointTotalPages}
-                      className="rounded-lg border border-cview-dark/15 bg-white px-2.5 py-1 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                      className="rounded-lg border border-cview-dark/15 bg-white px-2.5 py-1 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                     >
                       Sau
                     </button>
@@ -1018,9 +1017,9 @@ export default function AdminSecurityPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setIncidentPage((p) => Math.max(1, p - 1))}
+                    onClick={() => setIncidentPage(Math.max(1, safeIncidentPage - 1))}
                     disabled={safeIncidentPage <= 1}
-                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                   >
                     Trước
                   </button>
@@ -1029,9 +1028,9 @@ export default function AdminSecurityPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setIncidentPage((p) => Math.min(incidentTotalPages, p + 1))}
+                    onClick={() => setIncidentPage(Math.min(incidentTotalPages, safeIncidentPage + 1))}
                     disabled={safeIncidentPage >= incidentTotalPages}
-                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                   >
                     Sau
                   </button>
@@ -1158,9 +1157,9 @@ export default function AdminSecurityPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                    onClick={() => setActivityPage(Math.max(1, safeActivityPage - 1))}
                     disabled={safeActivityPage <= 1}
-                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                   >
                     Trước
                   </button>
@@ -1169,9 +1168,9 @@ export default function AdminSecurityPage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setActivityPage((p) => Math.min(activityTotalPages, p + 1))}
+                    onClick={() => setActivityPage(Math.min(activityTotalPages, safeActivityPage + 1))}
                     disabled={safeActivityPage >= activityTotalPages}
-                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:opacity-45 cursor-pointer"
+                    className="rounded-lg border border-cview-dark/15 bg-white px-3 py-1.5 font-semibold text-cview-dark transition hover:bg-cview-mint/40 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                   >
                     Sau
                   </button>
