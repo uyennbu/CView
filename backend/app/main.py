@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.middlewares import ActivityAndSystemErrorLoggingMiddleware
 from app.routers import auth, candidate, chatbot, jobs, notifications, recruiter, resumes, statistics, pdfs
 from app.services.matching_engine import get_matching_engine
-from app.services.storage import ensure_bucket_exists
+from app.services.storage_service import ensure_bucket_exists
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):

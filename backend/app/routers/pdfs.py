@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.core.database import get_db  # đổi đúng module get_db của CView
 #from app.models.minio import Resume  # đổi đúng model SQLAlchemy ánh xạ bảng resumes
 from app.models.business import Resume
-from app.services.storage import (
+from app.services.storage_service import (
     build_pdf_key,
     delete_pdf_from_minio,
     generate_download_url,
